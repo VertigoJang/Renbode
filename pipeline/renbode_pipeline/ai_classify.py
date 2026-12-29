@@ -196,11 +196,19 @@ def classify(
         shown = known[-KNOWN_SHOWN:]
         if used and settings.classify_pause_seconds > 0:
             time.sleep(settings.classify_pause_seconds)
-        used += 1
-        try:
-            found = _check(chat(settings, SYSTEM, _prompt(batch, shown, sources, profiles)), batch, shown, valid_codes, profiles, stats)
-        except LLMError as exc:
-            errors.append(f"batch {start // BATCH + 1}: {exc}")
+        # A broken answer (cut-off JSON, busy model) is usually gone on the next try, so the batch
+        # is sent once more before its headlines are left for the next run.
+        found = None
+        for attempt in (1, 2):
+            if used >= calls_left:
+                break
+            used += 1
+            try:
+                found = _check(chat(settings, SYSTEM, _prompt(batch, shown, sources, profiles)), batch, shown, valid_codes, profiles, stats)
+                break
+            except LLMError as exc:
+                errors.append(f"batch {start // BATCH + 1} (try {attempt}): {exc}")
+        if found is None:
             continue
         decisions.update(found)
         seen = {group for group, _ in known}

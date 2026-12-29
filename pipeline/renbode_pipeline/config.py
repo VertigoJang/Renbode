@@ -66,8 +66,10 @@ class Settings:
     ai_grace_minutes: int = 15
     # Conflict list, automatic entries: two countries are listed once this many reports from this
     # many different outlets name them, and stay listed this many days after that was last true.
-    auto_conflict_min_reports: int = 5
-    auto_conflict_min_outlets: int = 3
+    # With 5 reports and 3 outlets a single political event (6 reports) was listed in a real run;
+    # a new conflict brings far more coverage than that, so the bar is higher.
+    auto_conflict_min_reports: int = 10
+    auto_conflict_min_outlets: int = 4
     auto_conflict_keep_days: int = 7
     story_window_hours: int = 48
     alert_window_hours: int = 6

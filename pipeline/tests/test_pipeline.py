@@ -207,9 +207,9 @@ class AiClassifyTests(unittest.TestCase):
         decisions, _, _ = self.decide(reply)
         self.assertEqual(list(decisions), ["i1"])
         self.assertEqual((decisions["i1"]["countries"], decisions["i1"]["urgent"]), ([], False))
-        garbage, _, errors = self.decide({"oops": 1})
+        garbage, used, errors = self.decide({"oops": 1})
         self.assertEqual(garbage, {})
-        self.assertEqual(len(errors), 1)
+        self.assertEqual((used, len(errors)), (2, 2))  # asked twice, then left for the next run
 
     def test_time_budget_stops_a_slow_run_after_the_first_call(self):
         many = [dict(self.items[0], id=f"x{n}", url=f"https://example.org/x{n}") for n in range(90)]  # three batches
@@ -219,6 +219,21 @@ class AiClassifyTests(unittest.TestCase):
         _, used, errors = ai_classify.classify(slow, many, FEEDS, [], {"UA"}, 10, lambda *_: calls.append(1) or {"items": []})
         self.assertEqual((used, len(calls)), (1, 1))
         self.assertIn("time budget", errors[0])
+
+    def test_broken_answer_is_asked_again_once(self):
+        from renbode_pipeline.llm import LLMError
+
+        replies = iter([LLMError("model did not return JSON"), {"items": [{"n": 1, "conflict": False}]}])
+
+        def chat(*_):
+            reply = next(replies)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+        decisions, used, errors = ai_classify.classify(self.settings, self.items[:1], FEEDS, [], {"UA"}, 10, chat)
+        self.assertEqual((len(decisions), used, len(errors)), (1, 2, 1))
+        self.assertIn("try 1", errors[0])
 
     def test_budget_zero_makes_no_calls(self):
         decisions, used, errors = self.decide(self.good, calls_left=0)
@@ -320,12 +335,16 @@ class EventStoryTests(unittest.TestCase):
         story = self.story([
             ("un-news", "UN chief says attack violates international law"),   # best tier, but one angle of many
             ("france24", "🔴 Live: US strikes on Cuba, Trump speaks"),         # live page: never the headline
+            ("un-news", "Security Council LIVE: US strikes on Cuba"),          # live page with the marker in the middle
             ("bbc-world", "US strikes on Cuba: what we know"),
             ("guardian-world", "US launches strikes on Cuba"),
             ("nyt-world", "U.S. Strikes Cuba"),
         ])
         self.assertEqual(story["title"], "US launches strikes on Cuba")  # not the UN statement, not the live page
-        self.assertEqual((story["report_count"], len(story["reports"]), len(story["sources"])), (5, 5, 5))
+        self.assertEqual((story["report_count"], len(story["reports"]), len(story["sources"])), (6, 6, 5))
+        self.assertFalse(run_module._noisy("Children in Yemen's Sanaa live in fear of going to school"))
+        self.assertFalse(run_module._noisy("Israeli air strike interrupts live report in eastern Lebanon"))
+        self.assertTrue(run_module._noisy("Iran war live: Araghchi calls US a threat to global peace"))
         self.assertEqual(story["reports"][0]["title"], "U.S. Strikes Cuba")  # newest first
         self.assertEqual(story["credibility"]["score"], 100)  # four or more newsrooms plus an official body
 
@@ -422,8 +441,8 @@ class AutoConflictTests(unittest.TestCase):
             self.story("a", "US launches military attack on Cuba", ["US", "CU"], 80, ["bbc", "nyt", "guardian", "npr"]),
             self.story("b", "Albanese says Australia doesn't support strikes on Cuba", ["CU", "US", "AU"], 1, ["guardian"]),
             self.story("c", "Sudan says paramilitaries attacked from Ethiopia", ["SD", "ET"], 9, ["bbc", "nyt", "france24"]),  # hand-written entry
-            self.story("d", "Putin admits missile entered Finnish airspace", ["RU", "FI"], 3, ["bbc", "npr", "france24"]),   # too few reports
-            self.story("e", "Hasina denied entry", ["BD", "IN"], 9, ["guardian", "nyt"]),                                    # too few outlets
+            self.story("d", "Hasina denied entry into Bangladesh", ["BD", "IN"], 6, ["bbc", "npr", "france24", "nyt", "guardian"]),  # too few reports
+            self.story("e", "Putin admits missile entered Finnish airspace", ["RU", "FI"], 12, ["bbc", "npr", "france24"]),       # too few outlets
         ]
         listed = build_conflicts(self.registry, stories, self.names, Settings(out_dir=Path(".")), {}, self.now)
         self.assertEqual([c["id"] for c in listed], ["auto-CU-US", "sudan"])
@@ -438,7 +457,7 @@ class AutoConflictTests(unittest.TestCase):
 
         memory = {}
         settings = Settings(out_dir=Path("."))
-        big = [self.story("a", "US launches military attack on Cuba", ["US", "CU"], 80, ["bbc", "nyt", "guardian"])]
+        big = [self.story("a", "US launches military attack on Cuba", ["US", "CU"], 80, ["bbc", "nyt", "guardian", "npr"])]
         build_conflicts(self.registry, big, self.names, settings, memory, self.now)
         small = [self.story("a", "US launches military attack on Cuba", ["US", "CU"], 2, ["bbc"])]
         soon = build_conflicts(self.registry, small, self.names, settings, memory, self.now + timedelta(days=3))
@@ -565,7 +584,7 @@ class ModelChoiceTests(unittest.TestCase):
 
         def fake(cfg, system, user, model=None, **_):
             used.append(model)
-            return doc if "briefing" in system or "translator" in system else {"items": [{"n": 1, "conflict": False}]}
+            return {"items": [{"n": 1, "conflict": False}]} if "label news headlines" in system else doc
 
         story = {"id": "s1", "title": "T", "priority": "high", "credibility": {"score": 80}, "sources": [{"name": "A"}]}
         original = (briefing.chat_json, run_module.chat_json)

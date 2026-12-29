@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import os
 import sys
 import tempfile
@@ -88,9 +89,12 @@ _NOISY_START = ("live", "🔴", "replay", "photos", "photo", "watch", "video", "
 MAX_REPORTS_SHOWN = 30
 
 
+_LIVE = re.compile(r"\blive\s*[:–—-]|[–—-]\s*live$|\blive (?:blog|updates?|coverage)\b", re.IGNORECASE)
+
+
 def _noisy(title: str) -> bool:
     text = title.strip().lower()
-    return text.startswith(_NOISY_START) or text.endswith(("– live", "- live", "— live"))
+    return text.startswith(_NOISY_START) or bool(_LIVE.search(title.strip()))
 
 
 def pick_lead(members: list[dict], sources: dict[str, dict], urgent_ids: frozenset[str] | set[str] = frozenset()) -> dict:
