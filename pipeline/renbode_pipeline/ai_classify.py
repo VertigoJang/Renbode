@@ -1,6 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Let a hosted AI model decide, for each NEW headline only: is it about armed conflict, which
-countries, is it urgent, and which already-known story reports the same event.
+countries, is it urgent, and which already-known story covers the same event.
+
+A story is one news event: one specific incident together with what is reported directly about
+it (follow-ups, reactions, explainers). The first runs with real headlines showed why: one large
+event produced some 75 headlines, each a different angle, and grouping only identical reports
+left almost every one of them alone, each marked as carried by a single outlet.
 
 Nothing runs on this machine except sending text and reading the reply, so no GPU is needed.
 Every answer is checked before use; an item with a bad or missing answer falls back to the
@@ -9,6 +14,8 @@ keyword rules in classify.py. Decisions are remembered, so a headline is sent on
 from __future__ import annotations
 
 import hashlib
+import math
+from collections import Counter
 from typing import Callable
 
 from .classify import CONFLICT_TERMS, tokens
@@ -34,18 +41,24 @@ SYSTEM = (
     "first, at most 4, [] if unclear. Judge by meaning: 'Georgia' may be the US state, 'Jordan' a person.\n"
     "- urgent: true only for a new attack, a major escalation, a coup, or a ceasefire starting or "
     "collapsing, reported as happening now.\n"
-    "- same_as: the key (S… of an existing story, or N… of an EARLIER new item) that reports the same "
-    "real-world event — the same incident, statement, meeting or protest, same place, same day — even "
-    "when the wording differs or another outlet wrote it. Check every existing story and earlier item "
-    "before answering null. A different development in the same conflict (a reaction, an analysis, a "
-    "later attack) is NOT the same event: answer null for it.\n"
+    "- same_as: the key (S… of an existing story, or N… of an EARLIER new item) that covers the same "
+    "news event. One event is one specific incident — one attack or operation, one announcement, one "
+    "meeting, one death toll — together with everything reported directly about that incident: "
+    "follow-ups, reactions, statements, protests, explainers, analysis and live updates. Wording and "
+    "outlet do not matter. Check every existing story and earlier item before answering null. A "
+    "separate incident is a separate event even inside the same war (another strike on another day, "
+    "another front, another country): answer null for it.\n"
     'Reply with JSON only: {"items":[{"n":1,"conflict":true,"countries":["XX"],"urgent":false,"same_as":null}]}'
 )
 
 
-def _prompt(batch: list[dict], known: list[tuple[str, str]], sources: dict[str, dict]) -> str:
+def _prompt(batch: list[dict], known: list[tuple[str, str]], sources: dict[str, dict], profiles: dict[str, dict] | None = None) -> str:
     lines = ["EXISTING STORIES:"]
-    lines += [f"S{i}: {title}" for i, (_, title) in enumerate(known, 1)] or ["(none)"]
+    for i, (group, title) in enumerate(known, 1):
+        more = (profiles or {}).get(group, {}).get("n", 1) - 1
+        lines.append(f"S{i}: {title}" + (f" (+{more} more reports)" if more > 0 else ""))
+    if not known:
+        lines.append("(none)")
     lines.append("NEW ITEMS:")
     for n, item in enumerate(batch, 1):
         name = sources.get(item["source_id"], {}).get("name", item["source_id"])
@@ -71,24 +84,26 @@ def specific_words(title: str) -> set[str]:
 def plausible_merge(title: str, countries: list[str], profile: dict | None) -> bool:
     """A cheap sanity check on the model's "same event" answer.
 
-    It cannot prove two headlines report the same event, only catch pairs that clearly do not:
-    they share no specific word (a place, a name) and no report already in the story names the
-    same set of countries. A wrong merge would add a source to a story and raise its support
-    score for no reason.
+    It cannot prove a headline belongs to a story, only catch one that clearly does not: it shares
+    no word that is typical of the story (a place or a name found in at least a quarter of its
+    reports), and no report already in the story names the same set of countries. A wrong merge
+    would add a source to a story and raise its support score for no reason.
     """
-    if profile is None:
+    if profile is None or not profile["n"]:
         return True
-    if specific_words(title) & profile["words"]:
+    needed = max(1, math.ceil(profile["n"] * 0.25))
+    if any(profile["words"][word] >= needed for word in specific_words(title)):
         return True
     return bool(countries) and frozenset(countries) in profile["country_sets"]
 
 
 def new_profile() -> dict:
-    return {"words": set(), "country_sets": set()}
+    return {"n": 0, "words": Counter(), "country_sets": set()}
 
 
 def add_to_profile(profile: dict, title: str, countries: list[str]) -> None:
-    profile["words"] |= specific_words(title)
+    profile["n"] += 1
+    profile["words"].update(specific_words(title))
     if countries:
         profile["country_sets"].add(frozenset(countries))
 
@@ -174,7 +189,7 @@ def classify(
         shown = known[-KNOWN_SHOWN:]
         used += 1
         try:
-            found = _check(chat(settings, SYSTEM, _prompt(batch, shown, sources)), batch, shown, valid_codes, profiles, stats)
+            found = _check(chat(settings, SYSTEM, _prompt(batch, shown, sources, profiles)), batch, shown, valid_codes, profiles, stats)
         except LLMError as exc:
             errors.append(f"batch {start // BATCH + 1}: {exc}")
             continue

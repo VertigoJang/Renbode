@@ -267,6 +267,49 @@ class MergeCheckTests(unittest.TestCase):
         self.assertEqual(stats, {"merges_rejected": 1})
 
 
+class EventStoryTests(unittest.TestCase):
+    """One story is one event with all its coverage (decided after the runs of 2026-12-29)."""
+
+    CUBA = [
+        "US launches military attack on Cuba, in what Trump calls 'precision strikes'",
+        "Trump says US launched strike against Cuba",
+        "Why did the US attack Cuba?",
+        "Thousands march in Havana to condemn US military strikes",
+        "Cuba vows defiance after U.S. military strikes",
+        "World reacts to US strikes on Cuba",
+        "Cuba's leader says country will not surrender, open to talks",
+        "What to Know About the U.S. Military Strikes on Cuba",
+    ]
+
+    def test_large_story_needs_a_typical_word_not_just_any_word(self):
+        story = ai_classify.new_profile()
+        for title in self.CUBA:
+            ai_classify.add_to_profile(story, title, ["US", "CU"])
+        self.assertTrue(ai_classify.plausible_merge("Thousands rally in Europe against US strikes on Cuba", ["CU", "US", "FR"], story))
+        # "talks" is in one of eight reports: not typical of the story, and the countries differ.
+        self.assertFalse(ai_classify.plausible_merge("Iran dismisses leaked US talks proposal as spin", ["US", "IR"], story))
+
+    def story(self, rows):
+        now = datetime.now(timezone.utc)
+        items = [{"id": f"e{n}", "title": title, "summary": "", "url": f"https://example.org/e{n}",
+                  "published": now.replace(microsecond=n).isoformat(), "source_id": src} for n, (src, title) in enumerate(rows, 1)]
+        decisions = {i["id"]: {"conflict": True, "countries": ["US", "CU"], "urgent": False, "group": "g", "title": i["title"]} for i in items}
+        return build_stories(items, list(FEEDS.values()), Gazetteer(DATA_DIR / "countries.json"), Settings(out_dir=Path(".")), now, decisions)[0]
+
+    def test_headline_of_a_large_story_is_a_typical_one(self):
+        story = self.story([
+            ("un-news", "UN chief says attack violates international law"),   # best tier, but one angle of many
+            ("france24", "🔴 Live: US strikes on Cuba, Trump speaks"),         # live page: never the headline
+            ("bbc-world", "US strikes on Cuba: what we know"),
+            ("guardian-world", "US launches strikes on Cuba"),
+            ("nyt-world", "U.S. Strikes Cuba"),
+        ])
+        self.assertEqual(story["title"], "US launches strikes on Cuba")
+        self.assertEqual((story["report_count"], len(story["reports"]), len(story["sources"])), (5, 5, 5))
+        self.assertEqual(story["reports"][0]["title"], "U.S. Strikes Cuba")  # newest first
+        self.assertEqual(story["credibility"]["score"], 100)  # four or more newsrooms plus an official body
+
+
 class RobustnessTests(unittest.TestCase):
     def test_gzip_feed_is_unpacked(self):
         import gzip

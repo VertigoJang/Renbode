@@ -26,10 +26,15 @@ def _story_lines(stories: list[dict], limit: int = 25) -> str:
     lines = []
     for story in stories[:limit]:
         names = ", ".join(s["name"] for s in story["sources"])
-        lines.append(
+        line = (
             f"[{story['id']}] ({story['priority']}, credibility {story['credibility']['score']}) "
             f"{story['title']} — sources: {names}. {story.get('summary', '')}"
         )
+        # A large story carries many headlines: a few of them tell the writer what happened next.
+        others = [r["title"] for r in story.get("reports", []) if r["title"] != story["title"]][:6]
+        if others:
+            line += " Other headlines in this story: " + " | ".join(others)
+        lines.append(line)
     return "\n".join(lines)
 
 

@@ -14,6 +14,8 @@ export interface Story {
   updated: string;
   countries: string[];
   sources: { id: string; name: string; type: string; url: string }[];
+  report_count?: number;
+  reports?: { source: string; title: string; url: string; published: string }[];
   credibility: Credibility;
   priority: Level;
   classified_by?: "ai" | "rule";

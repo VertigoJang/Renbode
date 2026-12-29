@@ -48,6 +48,19 @@ function StoryCard({ story, lang, countryName }: { story: Story; lang: Lang; cou
           </span>
         ))}
       </p>
+      {story.reports && (story.report_count ?? 0) > 1 && (
+        <details className="reports">
+          <summary>{t(lang, "allReports")} ({story.report_count})</summary>
+          <ul>
+            {story.reports.map((r) => (
+              <li key={r.url}>
+                <a href={r.url} target="_blank" rel="noopener noreferrer" dir="auto" lang="en">{r.title}</a>
+                <span> — {r.source} · <time dateTime={r.published}>{when(r.published, lang)}</time></span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </article>
   );
 }

@@ -26,7 +26,7 @@ from . import ai_classify
 from . import aircraft as aircraft_mod
 from . import briefing as briefing_mod
 from . import tts
-from .classify import Gazetteer, cluster, filter_recent, is_conflict
+from .classify import Gazetteer, cluster, filter_recent, is_conflict, tokens
 from .config import LANGUAGES, Settings
 from .credibility import priority, score
 from .fetch import fetch_all, load_feeds, parse_feed
@@ -80,10 +80,45 @@ class State:
 TYPE_ORDER = {"wire": 0, "official": 0, "independent": 1, "public_or_state_funded": 2, "state_media": 3}
 
 
+# Markers of live pages, replays, picture galleries and wire revisions. Such a headline may be
+# part of a story but should not stand for it when a plain one exists.
+_NOISY_START = ("live", "🔴", "replay", "photos", "photo", "watch", "video", "(lead)", "(2nd ld)", "(3rd ld)", "(4th ld)", "(urgent)")
+MAX_REPORTS_SHOWN = 30
+
+
+def _noisy(title: str) -> bool:
+    text = title.strip().lower()
+    return text.startswith(_NOISY_START) or text.endswith(("– live", "- live", "— live"))
+
+
+def pick_lead(members: list[dict], sources: dict[str, dict]) -> dict:
+    """The report whose headline stands for the whole story.
+
+    With three or more reports it is one of the most typical headlines (the most words in
+    common with the others), so one unusual angle or one outlet's strong wording does not
+    name the story. Among those, TYPE_ORDER decides.
+    """
+    def rank(member: dict) -> tuple:
+        src = sources[member["source_id"]]
+        return (int(src.get("tier", 4)), TYPE_ORDER.get(src.get("type", "independent"), 1), member["published"])
+
+    pool = [m for m in members if not _noisy(m["title"])] or members
+    if len(pool) >= 3:
+        words = [tokens(m["title"]) for m in pool]
+        central = []
+        for i, mine in enumerate(words):
+            total = sum(len(mine & other) / len(mine | other) for j, other in enumerate(words) if j != i and (mine | other))
+            central.append(total)
+        best = max(central)
+        if best > 0:
+            pool = [m for m, value in zip(pool, central) if value >= best * 0.8]
+    return min(pool, key=rank)
+
+
 def _story(members: list[dict], sources: dict[str, dict], story_id: str, countries: list[str], cred: dict, prio: str, by: str) -> dict:
     members.sort(key=lambda m: (int(sources[m["source_id"]].get("tier", 4)),
                                 TYPE_ORDER.get(sources[m["source_id"]].get("type", "independent"), 1), m["published"]))
-    lead = members[0]
+    lead = pick_lead(members, sources)
     seen: set[str] = set()
     source_list = []
     for member in members:
@@ -100,6 +135,12 @@ def _story(members: list[dict], sources: dict[str, dict], story_id: str, countri
         "updated": max(m["published"] for m in members),
         "countries": countries[:4],
         "sources": source_list,
+        # Every headline in the story, newest first, so the app can show what each outlet wrote.
+        "report_count": len(members),
+        "reports": [
+            {"source": sources[m["source_id"]]["name"], "title": m["title"], "url": m["url"], "published": m["published"]}
+            for m in sorted(members, key=lambda m: m["published"], reverse=True)[:MAX_REPORTS_SHOWN]
+        ],
         "credibility": cred,
         "priority": prio,
         "classified_by": by,  # "ai" or "rule": how this story was selected and grouped
