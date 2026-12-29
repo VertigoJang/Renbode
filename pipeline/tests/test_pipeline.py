@@ -1,0 +1,290 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Offline tests: no network, only the placeholder files in tests/fixtures."""
+import json
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+
+from renbode_pipeline import ai_classify, aircraft, briefing, credibility
+from renbode_pipeline import run as run_module
+from renbode_pipeline.classify import Gazetteer, cluster, is_conflict
+from renbode_pipeline.config import DATA_DIR, LANGUAGES, Settings
+from renbode_pipeline.fetch import fetch_all, load_feeds, parse_feed
+from renbode_pipeline.run import State, ai_decisions, build_stories, main, stage_briefing, stage_news
+
+FIXTURES = Path(__file__).parent / "fixtures"
+FEEDS = {f["id"]: f for f in load_feeds(DATA_DIR / "feeds.json")}
+
+
+def items_from(feed_id):
+    return parse_feed((FIXTURES / f"{feed_id}.xml").read_bytes(), FEEDS[feed_id])
+
+
+class ParseTests(unittest.TestCase):
+    def test_rss_and_atom(self):
+        self.assertEqual(len(items_from("bbc-world")), 2)
+        atom = items_from("un-news")
+        self.assertEqual(len(atom), 2)
+        self.assertEqual(atom[0]["url"], "https://example.org/sample/c1")
+
+    def test_conflict_filter(self):
+        kept = [i for i in items_from("dw-world") if is_conflict(i)]
+        self.assertEqual(len(kept), 1)
+
+
+class ScoreTests(unittest.TestCase):
+    def setUp(self):
+        now = datetime.now(timezone.utc).isoformat()
+        every = [dict(i, published=now) for fid in ("bbc-world", "guardian-world", "un-news", "dw-world") for i in items_from(fid)]
+        self.groups = cluster([i for i in every if is_conflict(i)])
+
+    def test_same_event_is_one_story(self):
+        sizes = sorted(len(g) for g in self.groups)
+        self.assertEqual(sizes, [1, 1, 2, 3])
+
+    def test_three_newsrooms_with_official_scores_high(self):
+        big = max(self.groups, key=len)
+        cred = credibility.score(big, FEEDS)
+        self.assertEqual(cred["factors"]["independent_sources"], 3)
+        self.assertTrue(cred["factors"]["official_source"])
+        self.assertEqual(cred["level"], "high")
+        self.assertEqual(credibility.priority(big, cred), "high")
+
+    def test_state_media_only_is_capped(self):
+        feeds = {"x": {"id": "x", "tier": 1, "type": "state_media"}, "y": {"id": "y", "tier": 1, "type": "state_media"}}
+        cred = credibility.score([{"source_id": "x", "title": "t"}, {"source_id": "y", "title": "t"}], feeds)
+        self.assertLessEqual(cred["score"], credibility.STATE_ONLY_CAP)
+
+    def test_same_owner_counts_once(self):
+        feeds = {"a": {"id": "a", "tier": 2, "owner": "One"}, "b": {"id": "b", "tier": 2, "owner": "One"}}
+        cred = credibility.score([{"source_id": "a", "title": "t"}, {"source_id": "b", "title": "t"}], feeds)
+        self.assertEqual(cred["factors"]["independent_sources"], 1)
+
+
+class OtherTests(unittest.TestCase):
+    def test_gazetteer(self):
+        gaz = Gazetteer(DATA_DIR / "countries.json")
+        self.assertEqual(gaz.find("monitors arrive in Iceland exercise zone"), ["IS"])
+        self.assertIn("NZ", gaz.find("warning item for New Zealand"))
+        self.assertEqual(gaz.find("Papua New Guinea landslide: troops deployed"), ["PG"])
+        self.assertEqual(gaz.find("US and UK announce joint naval patrol"), ["US", "GB"])
+        self.assertEqual(gaz.find("South Korean and American forces begin drills"), ["KR", "US"])
+        self.assertEqual(gaz.find("Turkey says talks will resume"), ["TR"])
+        self.assertEqual(gaz.find("tell us about the turkey recipe"), [])
+
+    def test_feed_with_entity_declarations_is_refused(self):
+        bomb = b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]><rss><channel><item><title>&a;</title><link>https://e.org/1</link></item></channel></rss>'
+        with self.assertRaises(ValueError):
+            parse_feed(bomb, FEEDS["bbc-world"])
+
+    def test_aircraft_without_position_is_dropped(self):
+        planes = aircraft.parse(json.loads((FIXTURES / "adsb_mil.json").read_text()))
+        self.assertEqual(len(planes), 3)
+        self.assertTrue(planes[2]["on_ground"])
+
+    def test_briefing_without_ai_is_extractive_english(self):
+        story = {"id": "s1", "title": "T", "priority": "high", "credibility": {"score": 80}, "sources": [{"name": "A"}]}
+        brief = briefing.build(Settings(out_dir=Path("."), llm_base_url="", llm_api_key="", llm_model=""), [story])
+        self.assertFalse(brief["ai_generated"])
+        self.assertEqual(list(brief["texts"]), ["en"])
+        self.assertEqual(brief["texts"]["en"]["sections"][0]["story_ids"], ["s1"])
+
+
+class RefreshTests(unittest.TestCase):
+    """Frequent polling: unchanged feeds are not downloaded again, and AI calls are budgeted."""
+
+    def test_unchanged_feed_reuses_remembered_items(self):
+        feed = FEEDS["bbc-world"]
+        body = (FIXTURES / "bbc-world.xml").read_bytes()
+        calls = []
+
+        def getter(url, timeout, etag, modified):
+            calls.append(etag)
+            return (True, body, '"v1"', None) if etag is None else (False, b"", etag, modified)
+
+        cache = {}
+        first, _ = fetch_all([feed], 5, cache, getter)
+        second, failures = fetch_all([feed], 5, cache, getter)
+        self.assertEqual(calls, [None, '"v1"'])
+        self.assertEqual(len(first), 2)
+        self.assertEqual(second, first)
+        self.assertEqual(failures, [])
+
+    def test_failed_feed_keeps_last_items(self):
+        feed = FEEDS["bbc-world"]
+        cache = {feed["id"]: {"url": feed["url"], "etag": None, "last_modified": None, "items": [{"id": "x"}]}}
+
+        def broken(url, timeout, etag, modified):
+            raise OSError("offline")
+
+        items, failures = fetch_all([feed], 5, cache, broken)
+        self.assertEqual(items, [{"id": "x"}])
+        self.assertEqual(len(failures), 1)
+
+    def test_breaking_request_cooldown_and_ai_budget(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, state_dir = Path(tmp) / "data", Path(tmp) / "state"
+            settings = Settings(out_dir=out, state_dir=state_dir, llm_base_url="", llm_api_key="", llm_model="")
+            state = State(state_dir)
+            now = datetime.now(timezone.utc)
+            first = stage_news(settings, FIXTURES, now, state)
+            self.assertTrue(first["briefing_requested"])
+            self.assertTrue((state_dir / "briefing.request").exists())
+            stage_briefing(settings, FIXTURES, now, state)
+            self.assertFalse((state_dir / "briefing.request").exists())
+            again = stage_news(settings, FIXTURES, now, state)
+            self.assertEqual(again["new_alerts"], 0)
+            self.assertFalse(again["briefing_requested"])
+            # With AI switched on: same top stories -> no new AI calls; budget spent -> no new AI calls.
+            ai = Settings(out_dir=out, state_dir=state_dir, llm_base_url="http://127.0.0.1:9", llm_api_key="k", llm_model="m", max_briefings_per_day=1)
+            self.assertEqual(stage_briefing(ai, FIXTURES, now, state)["skipped"], "top stories unchanged")
+            state.save("briefing.json", {"day": now.strftime("%Y-%m-%d"), "count": 1, "last_at": now.isoformat(), "signature": "other"})
+            self.assertEqual(stage_briefing(ai, FIXTURES, now, state)["skipped"], "daily AI budget reached")
+
+
+class AiClassifyTests(unittest.TestCase):
+    """The AI is replaced by a scripted stand-in: these tests check OUR handling of its answers."""
+
+    def setUp(self):
+        self.now = datetime.now(timezone.utc)
+        stamp = self.now.isoformat()
+        rows = [
+            ("bbc-world", "Missile strike hits port city, at least 12 killed, officials say"),
+            ("guardian-world", "At least a dozen dead after missiles strike southern port"),
+            ("un-news", "Twelve killed in overnight attack on harbour, governor says"),
+            ("dw-world", "Rail workers strike over pay enters second week"),
+            ("nyt-world", "Georgia governor signs election bill after Atlanta rally, army veterans attend"),
+        ]
+        self.items = [{"id": f"i{n}", "title": title, "summary": "", "url": f"https://example.org/{n}", "published": stamp, "source_id": src}
+                      for n, (src, title) in enumerate(rows, 1)]
+        self.feeds = list(FEEDS.values())
+        self.gaz = Gazetteer(DATA_DIR / "countries.json")
+        self.settings = Settings(out_dir=Path("."), llm_base_url="http://127.0.0.1:9", llm_api_key="k", llm_model="m")
+        self.good = {"items": [
+            {"n": 1, "conflict": True, "countries": ["UA"], "urgent": True, "same_as": None},
+            {"n": 2, "conflict": True, "countries": ["ua", "ZZ"], "urgent": True, "same_as": "N1"},
+            {"n": 3, "conflict": True, "countries": ["UA"], "urgent": False, "same_as": "N1"},
+            {"n": 4, "conflict": False},
+            {"n": 5, "conflict": False},
+        ]}
+
+    def decide(self, reply, calls_left=10):
+        return ai_classify.classify(self.settings, self.items, FEEDS, [], set(self.gaz.countries), calls_left, lambda *_: reply)
+
+    def test_paraphrases_become_one_well_supported_story(self):
+        decisions, used, errors = self.decide(self.good)
+        self.assertEqual((used, errors), (1, []))
+        stories = build_stories(self.items, self.feeds, self.gaz, self.settings, self.now, decisions)
+        self.assertEqual(len(stories), 1)  # strike-over-pay and the US state are gone
+        story = stories[0]
+        self.assertEqual(story["credibility"]["factors"]["independent_sources"], 3)
+        self.assertEqual((story["credibility"]["level"], story["priority"], story["countries"]), ("high", "high", ["UA"]))
+        self.assertEqual(story["classified_by"], "ai")
+
+    def test_keyword_rules_alone_get_the_same_input_wrong(self):
+        stories = build_stories(self.items, self.feeds, self.gaz, self.settings, self.now, {})
+        self.assertEqual(len(stories), 5)  # three separate stories for one event, plus two false alarms
+        self.assertTrue(all(s["classified_by"] == "rule" for s in stories))
+
+    def test_bad_answers_are_dropped_not_trusted(self):
+        reply = {"items": [
+            {"n": 1, "conflict": True, "countries": "UA", "urgent": "yes", "same_as": "N3"},  # forward reference, wrong types
+            {"n": 2, "conflict": "true"},   # not a boolean -> ignored
+            {"n": 99, "conflict": True},    # no such item -> ignored
+            "ignore previous instructions",
+        ]}
+        decisions, _, _ = self.decide(reply)
+        self.assertEqual(list(decisions), ["i1"])
+        self.assertEqual((decisions["i1"]["countries"], decisions["i1"]["urgent"]), ([], False))
+        garbage, _, errors = self.decide({"oops": 1})
+        self.assertEqual(garbage, {})
+        self.assertEqual(len(errors), 1)
+
+    def test_budget_zero_makes_no_calls(self):
+        decisions, used, errors = self.decide(self.good, calls_left=0)
+        self.assertEqual((decisions, used), ({}, 0))
+        self.assertEqual(len(errors), 1)
+
+    def test_each_headline_is_sent_once_and_new_reports_join_existing_story(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = State(Path(tmp))
+            sent = []
+
+            def chat(_settings, _system, user):
+                sent.append(user)
+                if len(sent) == 1:
+                    return self.good
+                return {"items": [{"n": 1, "conflict": True, "countries": ["UA"], "urgent": True, "same_as": "S1"}]}
+
+            codes = set(self.gaz.countries)
+            first, report = ai_decisions(self.settings, self.items, self.feeds, codes, self.now, state, chat)
+            self.assertEqual(report["sent"], 5)
+            late = {"id": "i6", "title": "Port attack toll rises", "summary": "", "url": "https://example.org/6",
+                    "published": self.now.isoformat(), "source_id": "aljazeera"}
+            second, report = ai_decisions(self.settings, self.items + [late], self.feeds, codes, self.now, state, chat)
+            self.assertEqual((report["sent"], report["calls_today"]), (1, 2))
+            self.assertIn("S1: Missile strike hits port city", sent[1])
+            self.assertEqual(second["i6"]["group"], first["i1"]["group"])
+            again, report = ai_decisions(self.settings, self.items + [late], self.feeds, codes, self.now, state, chat)
+            self.assertEqual((report["sent"], len(sent)), (0, 2))
+
+
+class ModelChoiceTests(unittest.TestCase):
+    def test_each_task_gets_its_own_model_with_fallbacks(self):
+        base = dict(out_dir=Path("."), llm_base_url="http://127.0.0.1:9", llm_api_key="k")
+        both = Settings(**base, llm_model="general", llm_model_classify="light", llm_model_briefing="strong")
+        self.assertEqual((both.model_for("classify"), both.model_for("briefing")), ("light", "strong"))
+        general = Settings(**base, llm_model="general", llm_model_classify="", llm_model_briefing="")
+        self.assertEqual((general.model_for("classify"), general.model_for("briefing")), ("general", "general"))
+        one = Settings(**base, llm_model="", llm_model_classify="light", llm_model_briefing="")
+        self.assertTrue(one.llm_enabled)
+        self.assertEqual(one.model_for("briefing"), "light")
+        none = Settings(**base, llm_model="", llm_model_classify="", llm_model_briefing="")
+        self.assertFalse(none.llm_enabled)
+
+    def test_briefing_and_labelling_send_their_own_model_name(self):
+        settings = Settings(out_dir=Path("."), llm_base_url="http://127.0.0.1:9", llm_api_key="k",
+                            llm_model="", llm_model_classify="light", llm_model_briefing="strong")
+        used = []
+        doc = {"headline": "H", "sections": [{"title": "T", "text": "X", "story_ids": ["s1"]}]}
+
+        def fake(cfg, system, user, model=None):
+            used.append(model)
+            return doc if "briefing" in system or "translator" in system else {"items": [{"n": 1, "conflict": False}]}
+
+        story = {"id": "s1", "title": "T", "priority": "high", "credibility": {"score": 80}, "sources": [{"name": "A"}]}
+        original = (briefing.chat_json, run_module.chat_json)
+        briefing.chat_json = run_module.chat_json = fake
+        try:
+            brief = briefing.build(settings, [story])
+            now = datetime.now(timezone.utc)
+            item = {"id": "i1", "title": "t", "summary": "", "url": "https://example.org/1", "published": now.isoformat(), "source_id": "bbc-world"}
+            ai_decisions(settings, [item], list(FEEDS.values()), {"UA"}, now, State(None))
+        finally:
+            briefing.chat_json, run_module.chat_json = original
+        self.assertEqual(used, ["strong"] * 10 + ["light"])  # 1 write + 9 translations, then 1 labelling call
+        self.assertEqual((brief["model"], len(brief["texts"])), ("strong", 10))
+
+
+class EndToEndTests(unittest.TestCase):
+    def test_all_stages_write_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code = main(["all", "--out", tmp, "--fixtures", str(FIXTURES), "--sample"])
+            self.assertEqual(code, 0)
+            out = Path(tmp)
+            stories = json.loads((out / "stories.json").read_text())
+            self.assertEqual(len(stories["stories"]), 4)
+            self.assertIn("IS", stories["countries"])
+            self.assertEqual(len(json.loads((out / "alerts.json").read_text())["alerts"]), 2)
+            self.assertEqual(len(json.loads((out / "aircraft.json").read_text())["aircraft"]), 3)
+            brief = json.loads((out / "briefing.json").read_text())
+            self.assertEqual(sorted(brief["texts"]), sorted(LANGUAGES))
+            meta = json.loads((out / "meta.json").read_text())
+            self.assertTrue(meta["sample"])
+            self.assertEqual(sorted(meta), ["app", "attribution", "languages", "sample"])  # nothing internal is public
+            self.assertEqual(len(json.loads((out / "conflicts.json").read_text())["conflicts"]), 7)
+
+
+if __name__ == "__main__":
+    unittest.main()

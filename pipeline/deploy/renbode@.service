@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Example only — nothing installs this for you. One unit runs one stage: news, aircraft or briefing.
+[Unit]
+Description=Renbode pipeline stage %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=renbode
+WorkingDirectory=/opt/renbode/pipeline
+EnvironmentFile=-/etc/renbode/env
+ExecStart=/usr/bin/python3 -m renbode_pipeline.run %i --out /var/lib/renbode/data --state /var/lib/renbode/state
+# Keep the job small and cool on a fanless/mini PC that also runs other services.
+Nice=10
+CPUQuota=50%
+MemoryMax=400M
+TimeoutStartSec=900
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/renbode

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Example only. The news stage writes briefing.request when a new high-priority story appears;
+# this starts one extra briefing right away. Cooldown and the daily AI budget are enforced in the program.
+[Unit]
+Description=Renbode extra briefing on breaking news
+
+[Path]
+PathExists=/var/lib/renbode/state/briefing.request
+Unit=renbode@briefing.service
+
+[Install]
+WantedBy=multi-user.target

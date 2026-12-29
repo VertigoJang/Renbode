@@ -1,0 +1,342 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Command line entry point.
+
+  python -m renbode_pipeline.run news      --out /var/www/renbode/data
+  python -m renbode_pipeline.run aircraft  --out /var/www/renbode/data
+  python -m renbode_pipeline.run briefing  --out /var/www/renbode/data
+  python -m renbode_pipeline.run all       --out web/public/data --fixtures tests/fixtures --sample
+
+Working files (feed cache, counters, briefing requests) go to --state, never to the web folder.
+
+Every stage writes complete JSON files and replaces the old ones in one step, so the web app
+never reads a half-written file.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import sys
+import tempfile
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from . import ai_classify
+from . import aircraft as aircraft_mod
+from . import briefing as briefing_mod
+from . import tts
+from .classify import Gazetteer, cluster, filter_recent, is_conflict
+from .config import LANGUAGES, Settings
+from .credibility import priority, score
+from .fetch import fetch_all, load_feeds, parse_feed
+from .llm import chat_json
+
+PRIORITY_ORDER = {"high": 0, "medium": 1, "low": 2}
+ATTRIBUTION = [
+    "News: headlines and links belong to their publishers",
+    "Aircraft: adsb.lol (ODbL)",
+    "Country data: mledoze/countries (ODbL)",
+    "Map: Natural Earth (public domain)",
+]
+
+
+def write_json(path: Path, data: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    with os.fdopen(handle, "w", encoding="utf-8") as out:
+        json.dump(data, out, ensure_ascii=False, separators=(",", ":"))
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+
+
+def read_json(path: Path, default: object) -> object:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+class State:
+    """Small JSON files kept outside the web folder. With no folder nothing is remembered."""
+
+    def __init__(self, folder: Path | None):
+        self.folder = folder
+
+    def load(self, name: str, default: dict) -> dict:
+        if not self.folder:
+            return default
+        data = read_json(self.folder / name, default)
+        return data if isinstance(data, dict) else default
+
+    def save(self, name: str, data: dict) -> None:
+        if self.folder:
+            write_json(self.folder / name, data)
+
+
+def _story(members: list[dict], sources: dict[str, dict], story_id: str, countries: list[str], cred: dict, prio: str, by: str) -> dict:
+    members.sort(key=lambda m: (int(sources[m["source_id"]].get("tier", 4)), m["published"]))
+    lead = members[0]
+    seen: set[str] = set()
+    source_list = []
+    for member in members:
+        src = sources[member["source_id"]]
+        if src["id"] in seen:
+            continue
+        seen.add(src["id"])
+        source_list.append({"id": src["id"], "name": src["name"], "type": src.get("type", "independent"), "url": member["url"]})
+    return {
+        "id": story_id,
+        "title": lead["title"],
+        "summary": lead.get("summary", ""),
+        "published": min(m["published"] for m in members),
+        "updated": max(m["published"] for m in members),
+        "countries": countries[:4],
+        "sources": source_list,
+        "credibility": cred,
+        "priority": prio,
+        "classified_by": by,  # "ai" or "rule": how this story was selected and grouped
+    }
+
+
+def build_stories(items: list[dict], feeds: list[dict], gazetteer: Gazetteer, settings: Settings, now: datetime,
+                  decisions: dict[str, dict] | None = None) -> list[dict]:
+    """Items with an AI decision follow it. Items without one fall back to the keyword rules."""
+    sources = {f["id"]: f for f in feeds}
+    decisions = decisions or {}
+    groups: dict[str, list[dict]] = {}
+    undecided: list[dict] = []
+    seen_urls: set[str] = set()
+    for item in sorted(filter_recent(items, now, settings.story_window_hours), key=lambda i: i["published"]):
+        if item["url"] in seen_urls or item["source_id"] not in sources:
+            continue
+        seen_urls.add(item["url"])
+        decision = decisions.get(item["id"])
+        if decision is None:
+            if is_conflict(item):
+                undecided.append(item)
+        elif decision.get("conflict"):
+            groups.setdefault(decision["group"], []).append(item)
+    stories = []
+    for group_id, members in groups.items():
+        cred = score(members, sources)
+        countries: list[str] = []
+        for member in members:
+            for code in decisions[member["id"]].get("countries", []):
+                if code not in countries:
+                    countries.append(code)
+        urgent = any(decisions[m["id"]].get("urgent") for m in members)
+        independent = cred["factors"].get("independent_sources", 0)
+        prio = "high" if urgent and independent >= 2 else "medium" if urgent or independent >= 2 else "low"
+        stories.append(_story(members, sources, group_id, countries, cred, prio, "ai"))
+    for members in cluster(undecided):
+        cred = score(members, sources)
+        text = " ".join(m["title"] + " " + m.get("summary", "") for m in members)
+        story_id = hashlib.sha1(min(members, key=lambda m: (m["published"], m["url"]))["url"].encode()).hexdigest()[:12]
+        stories.append(_story(members, sources, story_id, gazetteer.find(text), cred, priority(members, cred), "rule"))
+    stories.sort(key=lambda s: s["updated"], reverse=True)
+    return stories[: settings.max_stories]
+
+
+def build_conflicts(registry: list[dict], stories: list[dict]) -> list[dict]:
+    result = []
+    for entry in registry:
+        keywords = [k.lower() for k in entry.get("keywords", [])]
+        codes = set(entry.get("countries", []))
+        timeline = []
+        for story in stories:
+            title = story["title"].lower()
+            # A country match alone is too loose; the story must also hit a keyword when keywords exist.
+            country_hit = bool(codes & set(story["countries"]))
+            keyword_hit = any(k in title for k in keywords)
+            if (country_hit and (keyword_hit or not keywords)) or (keyword_hit and not codes):
+                timeline.append(
+                    {"story_id": story["id"], "time": story["published"], "title": story["title"],
+                     "credibility": story["credibility"]["score"], "priority": story["priority"]}
+                )
+        result.append({**entry, "timeline": timeline[:40], "story_count": len(timeline)})
+    return result
+
+
+def ai_decisions(settings: Settings, items: list[dict], feeds: list[dict], valid_codes: set[str], now: datetime,
+                 state: State, chat=None) -> tuple[dict[str, dict], dict | None]:
+    """Ask the AI about headlines it has not seen yet. Returns (all remembered decisions, report)."""
+    decisions = state.load("ai_items.json", {})
+    recent = sorted(filter_recent(items, now, settings.story_window_hours), key=lambda i: i["published"])
+    report = None
+    if settings.llm_enabled:
+        pending, queued = [], set()
+        for item in recent:
+            if item["id"] not in decisions and item["id"] not in queued:
+                queued.add(item["id"])
+                pending.append(item)
+        known, seen = [], set()
+        for item in recent:
+            decision = decisions.get(item["id"])
+            if decision and decision.get("conflict") and decision["group"] not in seen:
+                seen.add(decision["group"])
+                known.append((decision["group"], decision.get("title", item["title"])))
+        budget = state.load("ai_budget.json", {})
+        today = now.strftime("%Y-%m-%d")
+        used_today = int(budget.get("calls", 0)) if budget.get("day") == today else 0
+        errors: list[str] = []
+        used = 0
+        if pending:
+            found, used, errors = ai_classify.classify(
+                settings, pending, {f["id"]: f for f in feeds}, known, valid_codes,
+                settings.max_classify_calls_per_day - used_today,
+                chat or (lambda cfg, system, user: chat_json(cfg, system, user, model=cfg.model_for("classify"))))
+            decisions.update(found)
+            state.save("ai_budget.json", {"day": today, "calls": used_today + used})
+        report = {"sent": len(pending), "calls": used, "calls_today": used_today + used, "errors": errors}
+    live = {item["id"] for item in recent}
+    decisions = {key: value for key, value in decisions.items() if key in live}  # forget aged-out headlines
+    state.save("ai_items.json", decisions)
+    return decisions, report
+
+
+def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: State, chat=None) -> dict:
+    feeds = load_feeds(settings.feeds_file)
+    failures: list[dict] = []
+    if fixtures:
+        items = []
+        for feed in feeds:
+            file = fixtures / f"{feed['id']}.xml"
+            if file.exists():
+                items.extend(parse_feed(file.read_bytes(), feed))
+    else:
+        cache = state.load("feeds.json", {})
+        items, failures = fetch_all(feeds, settings.http_timeout, cache)
+        state.save("feeds.json", cache)
+    # A feed item without a date gets the time we first saw it, remembered across runs,
+    # so it ages out like everything else instead of looking new forever.
+    first_seen = state.load("first_seen.json", {})
+    current: dict[str, str] = {}
+    dated = []
+    for item in items:
+        if not item.get("published"):
+            stamp = first_seen.get(item["id"], now.isoformat())
+            current[item["id"]] = stamp
+            item = {**item, "published": stamp}
+        dated.append(item)
+    items = dated
+    state.save("first_seen.json", current)
+    previous = read_json(settings.out_dir / "alerts.json", {"alerts": []})
+    known_alerts = {a.get("story_id") for a in previous.get("alerts", [])} if isinstance(previous, dict) else set()
+    gazetteer = Gazetteer(settings.countries_file)
+    decisions, ai_report = ai_decisions(settings, items, feeds, set(gazetteer.countries), now, state, chat)
+    stories = build_stories(items, feeds, gazetteer, settings, now, decisions)
+    registry = json.loads(settings.conflicts_file.read_text(encoding="utf-8"))["conflicts"]
+    cutoff = (now - timedelta(hours=settings.alert_window_hours)).isoformat()
+    alerts = [
+        {"story_id": s["id"], "title": s["title"], "time": s["updated"], "credibility": s["credibility"]["score"]}
+        for s in stories
+        if s["priority"] == "high" and s["updated"] >= cutoff
+    ]
+    countries = {
+        c["code"]: {"lat": c["lat"], "lon": c["lon"], "n3": c.get("n3", ""), "names": c["names"]}
+        for c in gazetteer.countries.values()
+        if any(c["code"] in s["countries"] for s in stories) or any(c["code"] in r.get("countries", []) for r in registry)
+    }
+    write_json(settings.out_dir / "stories.json", {"generated_at": now.isoformat(), "stories": stories, "countries": countries})
+    write_json(settings.out_dir / "conflicts.json", {"generated_at": now.isoformat(), "conflicts": build_conflicts(registry, stories)})
+    write_json(settings.out_dir / "alerts.json", {"generated_at": now.isoformat(), "alerts": alerts})
+    # Breaking news asks for an extra briefing, at most once per cooldown period.
+    requested = False
+    fresh = [a for a in alerts if a["story_id"] not in known_alerts]
+    if fresh and state.folder:
+        last = state.load("briefing.json", {}).get("last_at")
+        waited = (now - datetime.fromisoformat(last)).total_seconds() / 60 if last else None
+        if waited is None or waited >= settings.breaking_cooldown_minutes:
+            state.folder.mkdir(parents=True, exist_ok=True)
+            (state.folder / "briefing.request").write_text(now.isoformat(), encoding="utf-8")
+            requested = True
+    return {"stories": len(stories), "alerts": len(alerts), "new_alerts": len(fresh), "briefing_requested": requested,
+            "failed_feeds": failures, "feeds": len(feeds), "ai": ai_report,
+            "by_ai": sum(1 for s in stories if s["classified_by"] == "ai"),
+            "by_rule": sum(1 for s in stories if s["classified_by"] == "rule")}
+
+
+def stage_aircraft(settings: Settings, fixtures: Path | None, now: datetime, state: State) -> dict:
+    if fixtures:
+        payload = read_json(fixtures / "adsb_mil.json", {"ac": []})
+        snap = {"generated_at": now.isoformat(), "attribution": aircraft_mod.ATTRIBUTION,
+                "note": "Only aircraft that broadcast their position appear. An empty sky proves nothing.",
+                "aircraft": aircraft_mod.parse(payload)}  # type: ignore[arg-type]
+    else:
+        snap = aircraft_mod.snapshot(min(settings.http_timeout, 15))
+    write_json(settings.out_dir / "aircraft.json", snap)
+    return {"aircraft": len(snap["aircraft"])}
+
+
+def stage_briefing(settings: Settings, fixtures: Path | None, now: datetime, state: State) -> dict:
+    stories = read_json(settings.out_dir / "stories.json", {"stories": []})["stories"]  # type: ignore[index]
+    memo = state.load("briefing.json", {})
+    signature = hashlib.sha1(" ".join(s["id"] for s in briefing_mod.rank(stories)[:25]).encode()).hexdigest()
+    today = now.strftime("%Y-%m-%d")
+    used = int(memo.get("count", 0)) if memo.get("day") == today else 0
+    if state.folder:
+        (state.folder / "briefing.request").unlink(missing_ok=True)
+    if settings.llm_enabled and state.folder and (settings.out_dir / "briefing.json").exists():
+        # AI calls are the scarce resource: skip when nothing changed or the daily budget is spent.
+        if memo.get("signature") == signature:
+            return {"skipped": "top stories unchanged", "used_today": used}
+        if used >= settings.max_briefings_per_day:
+            return {"skipped": "daily AI budget reached", "used_today": used}
+    brief = briefing_mod.build(settings, stories, now)
+    if settings.llm_enabled:
+        used += 1
+    state.save("briefing.json", {"day": today, "count": used, "last_at": now.isoformat(), "signature": signature})
+    sample_file = fixtures / "briefing_sample.json" if fixtures else None
+    if settings.sample and sample_file and sample_file.exists():
+        brief["texts"] = json.loads(sample_file.read_text(encoding="utf-8"))
+    engines = tts.load_engines(settings.tts_file)
+    audio_dir = settings.out_dir / "audio"
+    stem = f"briefing-{brief['id']}"
+    for code, doc in brief["texts"].items():
+        name = tts.synthesize(engines, code, briefing_mod.spoken_text(doc), audio_dir, stem)
+        if name:
+            brief["audio"][code] = f"audio/{name}"
+    tts.prune(audio_dir, stem)
+    write_json(settings.out_dir / "briefing.json", brief)
+    return {"languages": sorted(brief["texts"]), "audio": sorted(brief["audio"]), "ai": brief["ai_generated"],
+            "errors": brief["errors"], "used_today": used}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="renbode_pipeline")
+    parser.add_argument("stage", choices=["news", "aircraft", "briefing", "all"])
+    parser.add_argument("--out", required=True, type=Path, help="folder the web app reads (…/data)")
+    parser.add_argument("--fixtures", type=Path, help="read saved files instead of the network")
+    parser.add_argument("--sample", action="store_true", help="mark output as placeholder data")
+    parser.add_argument("--state", type=Path, help="working folder that is NOT served to the web (default: <out>/../state)")
+    args = parser.parse_args(argv)
+
+    # Fixture runs remember nothing unless a state folder is named, so tests stay isolated.
+    state_dir = args.state or (None if args.fixtures else args.out.resolve().parent / "state")
+    settings = Settings(out_dir=args.out, sample=args.sample, state_dir=state_dir)
+    state = State(state_dir)
+    now = datetime.now(timezone.utc)
+    report: dict[str, object] = {}
+    stages = ["news", "aircraft", "briefing"] if args.stage == "all" else [args.stage]
+    failed = False
+    for stage in stages:
+        try:
+            report[stage] = {"news": stage_news, "aircraft": stage_aircraft, "briefing": stage_briefing}[stage](settings, args.fixtures, now, state)
+        except Exception as exc:  # one stage failing must not erase the others' output
+            failed = True
+            report[stage] = {"error": f"{type(exc).__name__}: {exc}"}
+
+    # meta.json is public and identical from every stage, so stages running at the same time
+    # cannot overwrite each other's news. Each data file carries its own generated_at.
+    write_json(settings.out_dir / "meta.json", {"app": "Renbode", "sample": settings.sample,
+                                                "languages": LANGUAGES, "attribution": ATTRIBUTION})
+    # Run reports can contain error text and paths: they stay out of the web folder.
+    for stage in stages:
+        state.save(f"last_report.{stage}.json", {"at": now.isoformat(), "report": report[stage]})
+    print(json.dumps(report, ensure_ascii=False))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

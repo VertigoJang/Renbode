@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+export type Level = "high" | "medium" | "low";
+
+export interface Credibility {
+  score: number;
+  level: Level;
+  factors: { independent_sources?: number; best_tier?: number; official_source?: boolean; state_media_only?: boolean };
+}
+export interface Story {
+  id: string;
+  title: string;
+  summary: string;
+  published: string;
+  updated: string;
+  countries: string[];
+  sources: { id: string; name: string; type: string; url: string }[];
+  credibility: Credibility;
+  priority: Level;
+  classified_by?: "ai" | "rule";
+}
+export interface Country {
+  lat: number;
+  lon: number;
+  n3: string;
+  names: Record<string, string>;
+}
+export interface StoriesFile {
+  generated_at: string;
+  stories: Story[];
+  countries: Record<string, Country>;
+}
+export interface BriefDoc {
+  headline: string;
+  sections: { title: string; text: string; story_ids: string[] }[];
+}
+export interface Briefing {
+  id: string;
+  generated_at: string;
+  ai_generated: boolean;
+  texts: Record<string, BriefDoc>;
+  audio: Record<string, string>;
+}
+export interface Conflict {
+  id: string;
+  names: Record<string, string>;
+  countries: string[];
+  status: string;
+  story_count: number;
+  timeline: { story_id: string; time: string; title: string; credibility: number; priority: Level }[];
+}
+export interface Plane {
+  hex: string;
+  callsign: string;
+  registration: string;
+  type: string;
+  lat: number;
+  lon: number;
+  altitude_ft: number | null;
+  on_ground: boolean;
+  speed_kt: number | null;
+  heading: number | null;
+  position_age_s: number | null;
+}
+export interface Alert {
+  story_id: string;
+  title: string;
+  time: string;
+  credibility: number;
+}
+export interface Meta {
+  sample: boolean;
+  attribution: string[];
+}
+export interface AppData {
+  meta: Meta;
+  stories: StoriesFile;
+  briefing: Briefing | null;
+  conflicts: Conflict[];
+  aircraft: { generated_at: string; attribution: string; aircraft: Plane[] } | null;
+  alerts: Alert[];
+}

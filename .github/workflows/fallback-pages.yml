@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Fallback for when the home server cannot run: GitHub builds the data and hosts the app on Pages.
+# It only runs when started by hand. To make it the main path, uncomment the schedule.
+name: fallback-pages
+on:
+  workflow_dispatch:
+  # schedule:
+  #   - cron: "*/30 * * * *"
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Generate data
+        working-directory: pipeline
+        env:
+          RENBODE_LLM_BASE_URL: ${{ secrets.RENBODE_LLM_BASE_URL }}
+          RENBODE_LLM_API_KEY: ${{ secrets.RENBODE_LLM_API_KEY }}
+          RENBODE_LLM_MODEL: ${{ secrets.RENBODE_LLM_MODEL }}
+        run: python -m renbode_pipeline.run all --out ../web/public/data || true
+      - name: Build web app
+        working-directory: web
+        run: npm ci && npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: web/dist }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4

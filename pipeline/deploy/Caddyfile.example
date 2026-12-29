@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Example only (not yet run on a real machine — check with `caddy validate`).
+# Serves the built web app and the generated data on this machine only (127.0.0.1).
+# Cloudflare Tunnel forwards public HTTPS traffic to this port, so no router port is opened.
+:8787 {
+	bind 127.0.0.1
+	encode zstd gzip
+
+	header {
+		# The app loads nothing from other sites; this makes the browser enforce that.
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self'; media-src 'self'; frame-ancestors 'none'; base-uri 'self'"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# Generated data: always revalidated, so a 30-second refresh costs almost nothing when unchanged.
+	handle_path /data/* {
+		root * /var/lib/renbode/data
+		header Cache-Control "no-cache"
+		file_server
+	}
+
+	# The app itself (copy web/dist here after `npm run build`).
+	handle {
+		root * /var/lib/renbode/site
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+}

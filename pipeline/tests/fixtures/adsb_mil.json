@@ -1,0 +1,6 @@
+{"now": 1798480000000, "ac": [
+  {"hex": "sample1", "flight": "SAMPLE01", "r": "XX-001", "t": "C17", "lat": 64.1, "lon": -21.9, "alt_baro": 31000, "gs": 440, "track": 95, "seen_pos": 4},
+  {"hex": "sample2", "flight": "SAMPLE02", "r": "XX-002", "t": "K35R", "lat": -40.9, "lon": 174.9, "alt_baro": 26000, "gs": 410, "track": 270, "seen_pos": 12},
+  {"hex": "sample3", "flight": "SAMPLE03", "r": "XX-003", "t": "H60", "lat": -34.9, "lon": -56.2, "alt_baro": "ground", "gs": 0, "track": 0, "seen_pos": 30},
+  {"hex": "sample4", "flight": "NOPOS", "t": "F16"}
+]}

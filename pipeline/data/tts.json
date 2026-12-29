@@ -1,0 +1,8 @@
+{
+  "_note": "One command per language. Text arrives on standard input; the command must write a WAV file to {out}. Remove or leave out a language to let the listener's device voice read it instead. The example below is Piper; the model paths are placeholders you must download and point to. Korean and Japanese are not in the original Piper voice list, so they stay on the device voice until an engine is chosen.",
+  "engines": {},
+  "examples": {
+    "en": ["piper", "--model", "/opt/renbode/voices/en_US-lessac-medium.onnx", "--output_file", "{out}"],
+    "de": ["piper", "--model", "/opt/renbode/voices/de_DE-thorsten-medium.onnx", "--output_file", "{out}"]
+  }
+}

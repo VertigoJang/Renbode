@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Example only — compare with Cloudflare's current documentation before use.
+# A named tunnel needs a Cloudflare account and a domain whose DNS is on Cloudflare.
+# The tunnel dials OUT from this machine; no inbound port is opened on the router.
+tunnel: REPLACE-WITH-TUNNEL-UUID
+credentials-file: /etc/cloudflared/REPLACE-WITH-TUNNEL-UUID.json
+ingress:
+  - hostname: REPLACE-WITH-YOUR-HOSTNAME
+    service: http://127.0.0.1:8787
+  - service: http_status:404
