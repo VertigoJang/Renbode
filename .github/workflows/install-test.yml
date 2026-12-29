@@ -4,6 +4,19 @@
 name: install-test
 on:
   workflow_dispatch:
+    inputs:
+      commit:
+        description: "Full commit to clone on the test machine (empty = test the files of this run)"
+        type: string
+        default: ""
+      site_url:
+        description: "Address of the published site.tar.gz (used with commit)"
+        type: string
+        default: ""
+      sha256:
+        description: "sha256 of that file"
+        type: string
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -23,4 +36,7 @@ jobs:
           RENBODE_LLM_MODEL_CLASSIFY: ${{ secrets.RENBODE_LLM_MODEL_CLASSIFY }}
           RENBODE_LLM_MODEL_BRIEFING: ${{ secrets.RENBODE_LLM_MODEL_BRIEFING }}
           RENBODE_LLM_MODEL_TRANSLATE: ${{ secrets.RENBODE_LLM_MODEL_TRANSLATE }}
+          BLOCK_COMMIT: ${{ inputs.commit }}
+          BLOCK_SITE_URL: ${{ inputs.site_url }}
+          BLOCK_SHA: ${{ inputs.sha256 }}
         run: pipeline/deploy/ci/install-test.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/site.tar.gz"

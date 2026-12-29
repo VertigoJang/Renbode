@@ -3,6 +3,9 @@
 # Runs the real install on a throwaway Debian 13 machine (a container with systemd) and checks it.
 # usage: install-test.sh <repo dir> <site.tar.gz>
 # AI settings are taken from the environment (RENBODE_LLM_*); without them the run has no AI.
+#
+# With BLOCK_COMMIT, BLOCK_SITE_URL and BLOCK_SHA set, the machine fetches everything itself the
+# way a real server does: git clone at that commit, and the published web app from that address.
 set -euo pipefail
 repo=$1
 site=$2
@@ -24,16 +27,24 @@ done
 in_box 'echo "system: $(systemctl is-system-running || true)"; . /etc/os-release; echo "$PRETTY_NAME"; systemctl --version | head -1; python3 -V'
 
 step "prerequisite: caddy program without its own service"
-in_box 'systemctl mask caddy.service && apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends caddy >/dev/null && caddy version'
+in_box 'systemctl mask caddy.service && apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq caddy git curl ca-certificates >/dev/null && caddy version'
 expect "caddy.service did not start" '[ "$(docker exec "$box" systemctl is-active caddy.service || true)" != active ]'
 expect "nothing listens on port 80" '[ -z "$(docker exec "$box" ss -ltnH "sport = :80")" ]'
 
 step "put the repository at /opt/renbode"
-docker exec "$box" mkdir -p /opt/renbode
-git -C "$repo" archive HEAD | docker exec -i "$box" tar -x -C /opt/renbode   # exactly what a clone holds
-docker cp "$site" "$box:/root/site.tar.gz"
-in_box 'chown -R root:root /opt/renbode && ls /opt/renbode'
-sum=$(sha256sum "$site" | cut -d" " -f1)
+if [ -n "${BLOCK_COMMIT:-}" ]; then
+  echo "block mode: clone at $BLOCK_COMMIT, web app from $BLOCK_SITE_URL"
+  in_box "git clone -q https://github.com/VertigoJang/Renbode.git /opt/renbode && git -C /opt/renbode checkout -q --detach $BLOCK_COMMIT && git -C /opt/renbode rev-parse HEAD"
+  expect "the checkout is the pinned commit" '[ "$(docker exec "$box" git -C /opt/renbode rev-parse HEAD)" = "$BLOCK_COMMIT" ]'
+  in_box "curl -fsSL -o /root/site.tar.gz '$BLOCK_SITE_URL' && ls -l /root/site.tar.gz && sha256sum /root/site.tar.gz"
+  sum=$BLOCK_SHA
+else
+  docker exec "$box" mkdir -p /opt/renbode
+  git -C "$repo" archive HEAD | docker exec -i "$box" tar -x -C /opt/renbode   # exactly what a clone holds
+  docker cp "$site" "$box:/root/site.tar.gz"
+  in_box 'chown -R root:root /opt/renbode && ls /opt/renbode'
+  sum=$(sha256sum "$site" | cut -d" " -f1)
+fi
 
 step "install.sh --no-start"
 in_box "/opt/renbode/pipeline/deploy/install.sh --site /root/site.tar.gz --sha256 $sum --no-start"
