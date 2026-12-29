@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# One-off check with real data: fetches the real feeds and aircraft source, prints a summary,
+# and keeps the output as a downloadable file. It publishes nothing and only runs when started by hand.
+name: probe-real-data
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Unit tests
+        working-directory: pipeline
+        run: python -m unittest discover -s tests
+      - name: News, aircraft and one briefing with real sources
+        working-directory: pipeline
+        env:
+          RENBODE_LLM_BASE_URL: ${{ secrets.RENBODE_LLM_BASE_URL }}
+          RENBODE_LLM_API_KEY: ${{ secrets.RENBODE_LLM_API_KEY }}
+          RENBODE_LLM_MODEL_CLASSIFY: ${{ secrets.RENBODE_LLM_MODEL_CLASSIFY }}
+          RENBODE_LLM_MODEL_BRIEFING: ${{ secrets.RENBODE_LLM_MODEL_BRIEFING }}
+          RENBODE_LLM_MODEL_TRANSLATE: ${{ secrets.RENBODE_LLM_MODEL_TRANSLATE }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/probe/data"
+          python tools/list_models.py || true
+          python -m renbode_pipeline.run news --out "$RUNNER_TEMP/probe/data" --state "$RUNNER_TEMP/probe/state"
+          python -m renbode_pipeline.run aircraft --out "$RUNNER_TEMP/probe/data" --state "$RUNNER_TEMP/probe/state"
+          python -m renbode_pipeline.run briefing --out "$RUNNER_TEMP/probe/data" --state "$RUNNER_TEMP/probe/state"
+      - name: Summary
+        if: always()
+        run: python pipeline/tools/probe_summary.py "$RUNNER_TEMP/probe"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-output
+          path: ${{ runner.temp }}/probe
+          retention-days: 3

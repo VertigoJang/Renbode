@@ -41,11 +41,14 @@ class Settings:
     # stronger one for writing keeps one task from using up the other's allowance.
     llm_model_classify: str = field(default_factory=lambda: os.environ.get("RENBODE_LLM_MODEL_CLASSIFY", ""))
     llm_model_briefing: str = field(default_factory=lambda: os.environ.get("RENBODE_LLM_MODEL_BRIEFING", ""))
+    # Translating the finished briefing takes 9 of its 10 calls. A separate model here lets a
+    # small daily allowance on the writing model go to writing only. Empty = the briefing model.
+    llm_model_translate: str = field(default_factory=lambda: os.environ.get("RENBODE_LLM_MODEL_TRANSLATE", ""))
     # Working files that are not served to the web (feed cache, counters, briefing requests).
     state_dir: Path | None = None
     # A new high-priority story may trigger an extra briefing, but not more often than this.
     breaking_cooldown_minutes: int = 30
-    # Hard stop for AI use per day (one briefing = 10 AI calls: 1 write + 9 translations).
+    # Hard stop for AI use per day (one briefing = 1 writing call + 9 translation calls).
     max_briefings_per_day: int = field(default_factory=lambda: int(os.environ.get("RENBODE_MAX_BRIEFINGS_PER_DAY", "12")))
     # Hard stop for classification calls per day (one call labels up to 40 new headlines).
     max_classify_calls_per_day: int = field(default_factory=lambda: int(os.environ.get("RENBODE_MAX_CLASSIFY_CALLS_PER_DAY", "300")))
@@ -57,9 +60,18 @@ class Settings:
 
     @property
     def llm_enabled(self) -> bool:
-        return bool(self.llm_base_url and self.llm_api_key and (self.llm_model or self.llm_model_classify or self.llm_model_briefing))
+        models = (self.llm_model, self.llm_model_classify, self.llm_model_briefing, self.llm_model_translate)
+        return bool(self.llm_base_url and self.llm_api_key and any(models))
 
     def model_for(self, task: str) -> str:
-        """task is "classify" or "briefing". Falls back to the general model, then to the other task's."""
-        own, other = (self.llm_model_classify, self.llm_model_briefing) if task == "classify" else (self.llm_model_briefing, self.llm_model_classify)
-        return own or self.llm_model or other
+        """task is "classify", "briefing" or "translate".
+
+        Falls back to the general model, then to whatever other model is set. "translate"
+        first falls back to the briefing model, so two settings behave as before.
+        """
+        order = {
+            "classify": (self.llm_model_classify, self.llm_model, self.llm_model_briefing, self.llm_model_translate),
+            "briefing": (self.llm_model_briefing, self.llm_model, self.llm_model_translate, self.llm_model_classify),
+            "translate": (self.llm_model_translate, self.llm_model_briefing, self.llm_model, self.llm_model_classify),
+        }[task]
+        return next((name for name in order if name), "")

@@ -108,11 +108,13 @@ def build(settings: Settings, stories: list[dict], now: datetime | None = None) 
         import json
 
         source = json.dumps(english, ensure_ascii=False)
+        translator = settings.model_for("translate")
+        result["model_translate"] = translator
         for code, info in LANGUAGES.items():
             if code == "en":
                 continue
             try:
-                translated = chat_json(settings, TRANSLATE_SYSTEM.replace("{language}", info["name"]), source, model=model)
+                translated = chat_json(settings, TRANSLATE_SYSTEM.replace("{language}", info["name"]), source, model=translator)
                 if _valid(translated, known) and len(translated["sections"]) == len(english["sections"]):
                     result["texts"][code] = translated
                 else:

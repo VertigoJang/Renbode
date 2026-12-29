@@ -15,6 +15,9 @@ CONFLICT_TERMS = {
     "artillery", "killed", "casualties", "siege", "occupation", "annexation", "mobilisation",
     "mobilization", "warship", "warships", "blockade", "hostage", "hostages", "peacekeepers",
     "sanctions", "nuclear", "escalation", "incursion", "battle", "fighting", "army", "military",
+    # Added after the first probe with real headlines (2026-12-29): these were missed.
+    "attack", "attacks", "attacked", "struck", "bomb", "bombs", "explosion", "explosions",
+    "blast", "blasts", "conflict", "conflicts",
 }
 # Words that push an item to high priority when several outlets carry it.
 URGENT_TERMS = {

@@ -28,6 +28,9 @@ jobs:
           RENBODE_LLM_BASE_URL: ${{ secrets.RENBODE_LLM_BASE_URL }}
           RENBODE_LLM_API_KEY: ${{ secrets.RENBODE_LLM_API_KEY }}
           RENBODE_LLM_MODEL: ${{ secrets.RENBODE_LLM_MODEL }}
+          RENBODE_LLM_MODEL_CLASSIFY: ${{ secrets.RENBODE_LLM_MODEL_CLASSIFY }}
+          RENBODE_LLM_MODEL_BRIEFING: ${{ secrets.RENBODE_LLM_MODEL_BRIEFING }}
+          RENBODE_LLM_MODEL_TRANSLATE: ${{ secrets.RENBODE_LLM_MODEL_TRANSLATE }}
         run: python -m renbode_pipeline.run all --out ../web/public/data || true
       - name: Build web app
         working-directory: web

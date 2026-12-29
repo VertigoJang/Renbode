@@ -243,6 +243,13 @@ class ModelChoiceTests(unittest.TestCase):
         none = Settings(**base, llm_model="", llm_model_classify="", llm_model_briefing="")
         self.assertFalse(none.llm_enabled)
 
+    def test_translation_can_use_its_own_model(self):
+        base = dict(out_dir=Path("."), llm_base_url="http://127.0.0.1:9", llm_api_key="k", llm_model="")
+        three = Settings(**base, llm_model_classify="light", llm_model_briefing="strong", llm_model_translate="bulk")
+        self.assertEqual([three.model_for(t) for t in ("classify", "briefing", "translate")], ["light", "strong", "bulk"])
+        two = Settings(**base, llm_model_classify="light", llm_model_briefing="strong", llm_model_translate="")
+        self.assertEqual(two.model_for("translate"), "strong")  # unchanged behaviour without the new setting
+
     def test_briefing_and_labelling_send_their_own_model_name(self):
         settings = Settings(out_dir=Path("."), llm_base_url="http://127.0.0.1:9", llm_api_key="k",
                             llm_model="", llm_model_classify="light", llm_model_briefing="strong")
