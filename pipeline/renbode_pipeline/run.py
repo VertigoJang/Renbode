@@ -74,8 +74,15 @@ class State:
             write_json(self.folder / name, data)
 
 
+# Whose headline stands for a story that several outlets carry: the best tier first, and within a
+# tier wire services and official bodies, then independent newsrooms, then publicly or state
+# funded ones, then state media. The earliest report wins a tie.
+TYPE_ORDER = {"wire": 0, "official": 0, "independent": 1, "public_or_state_funded": 2, "state_media": 3}
+
+
 def _story(members: list[dict], sources: dict[str, dict], story_id: str, countries: list[str], cred: dict, prio: str, by: str) -> dict:
-    members.sort(key=lambda m: (int(sources[m["source_id"]].get("tier", 4)), m["published"]))
+    members.sort(key=lambda m: (int(sources[m["source_id"]].get("tier", 4)),
+                                TYPE_ORDER.get(sources[m["source_id"]].get("type", "independent"), 1), m["published"]))
     lead = members[0]
     seen: set[str] = set()
     source_list = []
@@ -171,24 +178,33 @@ def ai_decisions(settings: Settings, items: list[dict], feeds: list[dict], valid
                 queued.add(item["id"])
                 pending.append(item)
         known, seen = [], set()
+        profiles: dict[str, dict] = {}
         for item in recent:
             decision = decisions.get(item["id"])
-            if decision and decision.get("conflict") and decision["group"] not in seen:
+            if not (decision and decision.get("conflict")):
+                continue
+            ai_classify.add_to_profile(profiles.setdefault(decision["group"], ai_classify.new_profile()),
+                                       decision.get("title", item["title"]), decision.get("countries", []))
+            if decision["group"] not in seen:
                 seen.add(decision["group"])
                 known.append((decision["group"], decision.get("title", item["title"])))
         budget = state.load("ai_budget.json", {})
         today = now.strftime("%Y-%m-%d")
         used_today = int(budget.get("calls", 0)) if budget.get("day") == today else 0
         errors: list[str] = []
+        stats: dict = {}
         used = 0
         if pending:
             found, used, errors = ai_classify.classify(
                 settings, pending, {f["id"]: f for f in feeds}, known, valid_codes,
                 settings.max_classify_calls_per_day - used_today,
-                chat or (lambda cfg, system, user: chat_json(cfg, system, user, model=cfg.model_for("classify"))))
+                chat or (lambda cfg, system, user: chat_json(cfg, system, user, model=cfg.model_for("classify"), temperature=0.0)),
+                profiles, stats)
             decisions.update(found)
             state.save("ai_budget.json", {"day": today, "calls": used_today + used})
-        report = {"sent": len(pending), "calls": used, "calls_today": used_today + used, "errors": errors}
+        report = {"sent": len(pending), "calls": used, "calls_today": used_today + used, "errors": errors,
+                  "answered": len(found) if pending else 0,
+                  "merges": stats.get("merges", 0), "merges_rejected": stats.get("merges_rejected", 0)}
     live = {item["id"] for item in recent}
     decisions = {key: value for key, value in decisions.items() if key in live}  # forget aged-out headlines
     state.save("ai_items.json", decisions)
@@ -251,8 +267,11 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
             state.folder.mkdir(parents=True, exist_ok=True)
             (state.folder / "briefing.request").write_text(now.isoformat(), encoding="utf-8")
             requested = True
+    per_feed = {feed["id"]: 0 for feed in feeds}
+    for item in items:
+        per_feed[item["source_id"]] = per_feed.get(item["source_id"], 0) + 1
     return {"stories": len(stories), "alerts": len(alerts), "new_alerts": len(fresh), "briefing_requested": requested,
-            "failed_feeds": failures, "feeds": len(feeds), "ai": ai_report,
+            "failed_feeds": failures, "feeds": len(feeds), "feed_items": per_feed, "ai": ai_report,
             "by_ai": sum(1 for s in stories if s["classified_by"] == "ai"),
             "by_rule": sum(1 for s in stories if s["classified_by"] == "rule")}
 
@@ -298,9 +317,11 @@ def stage_briefing(settings: Settings, fixtures: Path | None, now: datetime, sta
         if name:
             brief["audio"][code] = f"audio/{name}"
     tts.prune(audio_dir, stem)
+    errors = brief.pop("errors")  # error text belongs in the run report, not in a public file
     write_json(settings.out_dir / "briefing.json", brief)
     return {"languages": sorted(brief["texts"]), "audio": sorted(brief["audio"]), "ai": brief["ai_generated"],
-            "errors": brief["errors"], "used_today": used}
+            "model": brief["model"], "model_translate": brief.get("model_translate"),
+            "errors": errors, "used_today": used}
 
 
 def main(argv: list[str] | None = None) -> int:

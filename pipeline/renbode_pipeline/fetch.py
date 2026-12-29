@@ -9,6 +9,7 @@ import re
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
+import zlib
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -19,15 +20,36 @@ _TAG = re.compile(r"<[^>]+>")
 _WS = re.compile(r"\s+")
 
 
+MAX_BODY = 8_000_000
+
+
+def read_body(resp) -> bytes:
+    """Read a response, unpacking gzip. Some servers compress even when not asked to, and a
+    compressed body looks like broken XML. The unpacked size is capped as well."""
+    raw = resp.read(MAX_BODY)
+    encoding = (resp.headers.get("Content-Encoding") or "").lower()
+    if "gzip" in encoding or raw[:2] == b"\x1f\x8b":
+        unpacker = zlib.decompressobj(wbits=31)
+        try:
+            return unpacker.decompress(raw, MAX_BODY)
+        except zlib.error as exc:
+            raise ValueError(f"bad gzip body: {exc}") from exc
+    return raw
+
+
 def http_get(url: str, timeout: int = 20, accept: str = "*/*") -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept})
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept, "Accept-Encoding": "gzip"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (fixed http/https feeds)
-        return resp.read(8_000_000)
+        return read_body(resp)
 
 
 def http_get_conditional(url: str, timeout: int, etag: str | None, last_modified: str | None):
     """Ask only for changes. Returns (changed, body, etag, last_modified)."""
-    headers = {"User-Agent": USER_AGENT, "Accept": "application/rss+xml, application/atom+xml, application/xml"}
+    headers = {
+        "User-Agent": USER_AGENT,
+        "Accept": "application/rss+xml, application/atom+xml, application/xml",
+        "Accept-Encoding": "gzip",
+    }
     if etag:
         headers["If-None-Match"] = etag
     if last_modified:
@@ -35,7 +57,7 @@ def http_get_conditional(url: str, timeout: int, etag: str | None, last_modified
     req = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (fixed http/https feeds)
-            return True, resp.read(8_000_000), resp.headers.get("ETag"), resp.headers.get("Last-Modified")
+            return True, read_body(resp), resp.headers.get("ETag"), resp.headers.get("Last-Modified")
     except urllib.error.HTTPError as exc:
         if exc.code == 304:
             return False, b"", etag, last_modified
@@ -73,7 +95,11 @@ def parse_feed(xml_bytes: bytes, source: dict) -> list[dict]:
     head = xml_bytes[:4096].upper()
     if b"<!DOCTYPE" in head or b"<!ENTITY" in head:
         raise ValueError("feed declares a DOCTYPE/ENTITY; refused")
-    root = ET.fromstring(xml_bytes)
+    try:
+        root = ET.fromstring(xml_bytes)
+    except ET.ParseError as exc:
+        # The first bytes tell a blocked page, an empty reply and packed data apart.
+        raise ValueError(f"not a feed ({exc}); {len(xml_bytes)} bytes, starts {xml_bytes[:24]!r}") from exc
     items: list[dict] = []
     for node in root.iter():
         if _local(node.tag) not in ("item", "entry"):

@@ -1,5 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Print a short, readable summary of one pipeline run. Used by the probe workflow."""
+"""Print a readable audit of one pipeline run. Used by the probe workflow.
+
+Everything needed to judge a run is printed here, because the log is the only thing that
+can always be read afterwards: which feeds answered, what the AI kept, dropped and grouped,
+and the briefing text in every language.
+"""
 import json
 import sys
 from pathlib import Path
@@ -14,19 +19,74 @@ def load(path: Path):
         return None
 
 
+def section(title: str) -> None:
+    print(f"\n== {title}")
+
+
 for stage in ("news", "aircraft", "briefing"):
-    print(f"== report: {stage}")
+    section(f"report: {stage}")
     print(json.dumps(load(root / "state" / f"last_report.{stage}.json"), ensure_ascii=False, indent=1))
+
+feeds = load(root / "state" / "feeds.json") or {}
+items = {}
+section("feeds")
+for feed_id, entry in feeds.items():
+    rows = entry.get("items", [])
+    for row in rows:
+        items[row["id"]] = row
+    newest = max((r["published"] for r in rows if r.get("published")), default="-")
+    undated = sum(1 for r in rows if not r.get("published"))
+    print(f"{feed_id:18} items={len(rows):3} undated={undated:3} newest={newest}")
+
+decisions = load(root / "state" / "ai_items.json") or {}
 stories = (load(root / "data" / "stories.json") or {}).get("stories", [])
-print(f"== stories: {len(stories)}")
-for s in stories[:60]:
+section(f"stories: {len(stories)}  (priority score level sources by countries | title)")
+for s in stories:
     cred = s["credibility"]
-    print(f"{s['priority']:6} {cred['score']:3} {cred['level']:6} src={len(s['sources'])} "
-          f"{s['classified_by']:4} {','.join(s['countries']) or '-':12} | {s['title'][:100]}")
+    print(f"{s['id']} {s['priority']:6} {cred['score']:3} {cred['level']:6} src={len(s['sources'])} "
+          f"{s['classified_by']:4} {','.join(s['countries']) or '-':12} | {s['title'][:110]}")
+
+groups: dict[str, list[str]] = {}
+for item_id, decision in decisions.items():
+    if decision.get("conflict"):
+        groups.setdefault(decision["group"], []).append(item_id)
+merged = {g: members for g, members in groups.items() if len(members) > 1}
+section(f"grouped stories: {len(merged)} of {len(groups)} (every report inside each group)")
+for group, members in sorted(merged.items(), key=lambda pair: -len(pair[1])):
+    print(f"[{group}] {len(members)} reports")
+    for item_id in members:
+        row = items.get(item_id, {})
+        d = decisions[item_id]
+        print(f"    {row.get('source_id', '?'):16} {','.join(d.get('countries', [])) or '-':10} "
+              f"{'URGENT ' if d.get('urgent') else '       '}{d.get('title', '')[:110]}")
+
+dropped = [items[i] for i, d in decisions.items() if not d.get("conflict") and i in items]
+section(f"judged not about conflict: {len(dropped)}")
+for row in sorted(dropped, key=lambda r: r["source_id"]):
+    print(f"    {row['source_id']:16} {row['title'][:120]}")
+undecided = [r for i, r in items.items() if i not in decisions]
+section(f"no AI decision (older than the window, or unanswered): {len(undecided)}")
+
+conflicts = (load(root / "data" / "conflicts.json") or {}).get("conflicts", [])
+section("conflict list")
+for c in conflicts:
+    print(f"{c['id']:22} {c.get('status', ''):10} stories={c.get('story_count', 0):3} {c.get('names', {}).get('en', '')}")
+
+alerts = (load(root / "data" / "alerts.json") or {}).get("alerts", [])
+section(f"alerts: {len(alerts)}")
+for a in alerts:
+    print(f"    {a['credibility']:3} {a['time']} {a['title'][:110]}")
+
 planes = load(root / "data" / "aircraft.json") or {}
-print("== aircraft:", len(planes.get("aircraft", [])), "generated_at", planes.get("generated_at"))
+craft = planes.get("aircraft", [])
+section(f"aircraft: {len(craft)} generated_at {planes.get('generated_at')}")
+for p in craft[:8]:
+    print("   ", json.dumps(p, ensure_ascii=False))
+
 brief = load(root / "data" / "briefing.json") or {}
-print("== briefing: ai_generated", brief.get("ai_generated"), "model", brief.get("model"), "translate", brief.get("model_translate"))
-print("   languages:", ",".join(sorted(brief.get("texts", {}))), "errors:", brief.get("errors"))
-english = brief.get("texts", {}).get("en", {})
-print("   headline:", str(english.get("headline", ""))[:160])
+section(f"briefing: ai_generated={brief.get('ai_generated')} id={brief.get('id')}")
+for code, doc in brief.get("texts", {}).items():
+    print(f"--- [{code}] {doc.get('headline', '')}")
+    for part in doc.get("sections", []):
+        print(f"  # {part.get('title', '')}  ({len(part.get('story_ids', []))} stories)")
+        print(f"    {part.get('text', '')}")

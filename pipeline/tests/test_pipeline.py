@@ -230,6 +230,102 @@ class AiClassifyTests(unittest.TestCase):
             self.assertEqual((report["sent"], len(sent)), (0, 2))
 
 
+class MergeCheckTests(unittest.TestCase):
+    """Cases taken from the first runs with real headlines (2026-12-29)."""
+
+    def profile(self, *reports):
+        made = ai_classify.new_profile()
+        for title, countries in reports:
+            ai_classify.add_to_profile(made, title, countries)
+        return made
+
+    def test_unrelated_headline_cannot_join_a_story(self):
+        cuba = self.profile(("World reacts to US strikes on Cuba", ["US", "CU"]), ("Why did the US attack Cuba?", ["US", "CU"]))
+        temple = "One dead, five injured in 'targeted' attack at a Sikh temple in California"
+        self.assertFalse(ai_classify.plausible_merge(temple, ["US"], cuba))
+        self.assertFalse(ai_classify.plausible_merge(temple, [], cuba))
+
+    def test_same_place_or_same_countries_may_join(self):
+        cuba = self.profile(("US launches military attack on Cuba, in what Trump calls 'precision strikes'", ["US", "CU"]))
+        self.assertTrue(ai_classify.plausible_merge("Trump says US launched strike against Cuba", ["US", "CU"], cuba))
+        kyiv = self.profile(("Russian strikes on Ukraine capital kill 4", ["UA", "RU"]))
+        self.assertTrue(ai_classify.plausible_merge("Kyiv hit by missiles overnight", ["RU", "UA"], kyiv))  # no shared word
+        self.assertTrue(ai_classify.plausible_merge("anything", ["US"], None))  # unknown story: not checked
+
+    def test_rejected_merge_becomes_its_own_story(self):
+        now = datetime.now(timezone.utc).isoformat()
+        rows = [("bbc-world", "World reacts to US strikes on Cuba"),
+                ("guardian-world", "One dead, five injured in 'targeted' attack at a Sikh temple in California")]
+        items = [{"id": f"m{n}", "title": title, "summary": "", "url": f"https://example.org/m{n}", "published": now, "source_id": src}
+                 for n, (src, title) in enumerate(rows, 1)]
+        reply = {"items": [{"n": 1, "conflict": True, "countries": ["US", "CU"], "urgent": True, "same_as": None},
+                           {"n": 2, "conflict": True, "countries": ["US"], "urgent": False, "same_as": "N1"}]}
+        stats = {}
+        settings = Settings(out_dir=Path("."), llm_base_url="http://127.0.0.1:9", llm_api_key="k", llm_model="m")
+        decisions, _, _ = ai_classify.classify(settings, items, FEEDS, [], {"US", "CU"}, 5, lambda *_: reply, None, stats)
+        self.assertNotEqual(decisions["m1"]["group"], decisions["m2"]["group"])
+        self.assertEqual(stats, {"merges_rejected": 1})
+
+
+class RobustnessTests(unittest.TestCase):
+    def test_gzip_feed_is_unpacked(self):
+        import gzip
+        import io
+
+        from renbode_pipeline.fetch import read_body
+
+        class Reply:
+            def __init__(self, body, headers):
+                self.body, self.headers = io.BytesIO(body), headers
+
+            def read(self, limit):
+                return self.body.read(limit)
+
+        raw = (FIXTURES / "bbc-world.xml").read_bytes()
+        packed = gzip.compress(raw)
+        self.assertEqual(read_body(Reply(packed, {})), raw)  # packed although the header does not say so
+        self.assertEqual(read_body(Reply(packed, {"Content-Encoding": "gzip"})), raw)
+        self.assertEqual(read_body(Reply(raw, {})), raw)
+        with self.assertRaisesRegex(ValueError, "not a feed"):
+            parse_feed(packed, FEEDS["bbc-world"])
+
+    def test_busy_writing_model_hands_over_to_translation_model(self):
+        from renbode_pipeline.llm import LLMError
+
+        settings = Settings(out_dir=Path("."), llm_base_url="http://127.0.0.1:9", llm_api_key="k", llm_model="",
+                            llm_model_classify="light", llm_model_briefing="strong", llm_model_translate="bulk")
+        doc = {"headline": "H", "sections": [{"title": "T", "text": "X", "story_ids": ["s1"]}]}
+        used = []
+
+        def fake(cfg, system, user, model=None, **_):
+            used.append(model)
+            if model == "strong":
+                raise LLMError("HTTP 503")
+            return doc
+
+        story = {"id": "s1", "title": "T", "priority": "high", "credibility": {"score": 80}, "sources": [{"name": "A"}]}
+        original = briefing.chat_json
+        briefing.chat_json = fake
+        try:
+            brief = briefing.build(settings, [story])
+        finally:
+            briefing.chat_json = original
+        self.assertEqual(used, ["strong"] + ["bulk"] * 10)
+        self.assertEqual((brief["ai_generated"], brief["model"], len(brief["texts"])), (True, "bulk", 10))
+        self.assertEqual(brief["errors"], ["write #1: HTTP 503"])
+
+    def test_story_title_comes_from_the_independent_newsroom_of_the_best_tier(self):
+        now = datetime.now(timezone.utc)
+        rows = [("aljazeera", "Loaded wording from a publicly funded outlet", 0), ("guardian-world", "Plain wording", 5)]
+        items = [{"id": f"t{n}", "title": title, "summary": "", "url": f"https://example.org/t{n}",
+                  "published": now.replace(microsecond=late).isoformat(), "source_id": src} for n, (src, title, late) in enumerate(rows, 1)]
+        decisions = {i["id"]: {"conflict": True, "countries": ["PS"], "urgent": False, "group": "g", "title": i["title"]} for i in items}
+        settings = Settings(out_dir=Path("."))
+        story = build_stories(items, list(FEEDS.values()), Gazetteer(DATA_DIR / "countries.json"), settings, now, decisions)[0]
+        self.assertEqual(story["title"], "Plain wording")  # although the other report came first
+        self.assertEqual(len(story["sources"]), 2)
+
+
 class ModelChoiceTests(unittest.TestCase):
     def test_each_task_gets_its_own_model_with_fallbacks(self):
         base = dict(out_dir=Path("."), llm_base_url="http://127.0.0.1:9", llm_api_key="k")
@@ -256,7 +352,7 @@ class ModelChoiceTests(unittest.TestCase):
         used = []
         doc = {"headline": "H", "sections": [{"title": "T", "text": "X", "story_ids": ["s1"]}]}
 
-        def fake(cfg, system, user, model=None):
+        def fake(cfg, system, user, model=None, **_):
             used.append(model)
             return doc if "briefing" in system or "translator" in system else {"items": [{"n": 1, "conflict": False}]}
 

@@ -4,6 +4,11 @@
 name: probe-real-data
 on:
   workflow_dispatch:
+    inputs:
+      briefing:
+        description: "Also write one briefing (uses the writing model's small daily allowance)"
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
@@ -25,12 +30,15 @@ jobs:
           RENBODE_LLM_MODEL_CLASSIFY: ${{ secrets.RENBODE_LLM_MODEL_CLASSIFY }}
           RENBODE_LLM_MODEL_BRIEFING: ${{ secrets.RENBODE_LLM_MODEL_BRIEFING }}
           RENBODE_LLM_MODEL_TRANSLATE: ${{ secrets.RENBODE_LLM_MODEL_TRANSLATE }}
+          WITH_BRIEFING: ${{ inputs.briefing }}
         run: |
           mkdir -p "$RUNNER_TEMP/probe/data"
           python tools/list_models.py || true
           python -m renbode_pipeline.run news --out "$RUNNER_TEMP/probe/data" --state "$RUNNER_TEMP/probe/state"
           python -m renbode_pipeline.run aircraft --out "$RUNNER_TEMP/probe/data" --state "$RUNNER_TEMP/probe/state"
-          python -m renbode_pipeline.run briefing --out "$RUNNER_TEMP/probe/data" --state "$RUNNER_TEMP/probe/state"
+          if [ "$WITH_BRIEFING" = "true" ]; then
+            python -m renbode_pipeline.run briefing --out "$RUNNER_TEMP/probe/data" --state "$RUNNER_TEMP/probe/state"
+          fi
       - name: Summary
         if: always()
         run: python pipeline/tools/probe_summary.py "$RUNNER_TEMP/probe"

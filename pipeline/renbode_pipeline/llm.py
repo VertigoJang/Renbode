@@ -25,11 +25,12 @@ class LLMError(RuntimeError):
     pass
 
 
-def chat(settings: Settings, system: str, user: str, retries: int = 3, model: str | None = None) -> str:
+def chat(settings: Settings, system: str, user: str, retries: int = 3, model: str | None = None,
+         temperature: float = 0.2) -> str:
     body = json.dumps(
         {
             "model": model or settings.llm_model,
-            "temperature": 0.2,
+            "temperature": temperature,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         }
     ).encode("utf-8")
@@ -59,8 +60,9 @@ def chat(settings: Settings, system: str, user: str, retries: int = 3, model: st
     raise LLMError(last)
 
 
-def chat_json(settings: Settings, system: str, user: str, model: str | None = None) -> dict:
-    text = _FENCE.sub("", chat(settings, system, user, model=model).strip())
+def chat_json(settings: Settings, system: str, user: str, model: str | None = None, temperature: float = 0.2,
+              retries: int = 3) -> dict:
+    text = _FENCE.sub("", chat(settings, system, user, retries=retries, model=model, temperature=temperature).strip())
     try:
         return json.loads(text)
     except ValueError as exc:

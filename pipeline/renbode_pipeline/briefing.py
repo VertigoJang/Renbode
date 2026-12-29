@@ -88,18 +88,25 @@ def build(settings: Settings, stories: list[dict], now: datetime | None = None) 
         return result
 
     english = None
-    model = settings.model_for("briefing")
     if settings.llm_enabled:
-        try:
-            draft = chat_json(settings, WRITE_SYSTEM, _story_lines(ranked), model=model)
+        # The writing model may allow only a few requests a day and can be busy. When it fails,
+        # the translation model writes instead, so the app still gets a briefing in every language.
+        writers = [settings.model_for("briefing")]
+        if settings.model_for("translate") not in writers:
+            writers.append(settings.model_for("translate"))
+        for position, model in enumerate(writers):
+            last = position == len(writers) - 1
+            try:
+                draft = chat_json(settings, WRITE_SYSTEM, _story_lines(ranked), model=model, retries=3 if last else 2)
+            except LLMError as exc:
+                result["errors"].append(f"write #{position + 1}: {exc}")
+                continue
             if _valid(draft, known):
                 english = draft
                 result["ai_generated"] = True
                 result["model"] = model
-            else:
-                result["errors"].append("write: unexpected JSON shape")
-        except LLMError as exc:
-            result["errors"].append(f"write: {exc}")
+                break
+            result["errors"].append(f"write #{position + 1}: unexpected JSON shape")
     if english is None:
         english = extractive(ranked)
     result["texts"]["en"] = english

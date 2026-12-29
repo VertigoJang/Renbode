@@ -51,7 +51,9 @@ class Settings:
     # Hard stop for AI use per day (one briefing = 1 writing call + 9 translation calls).
     max_briefings_per_day: int = field(default_factory=lambda: int(os.environ.get("RENBODE_MAX_BRIEFINGS_PER_DAY", "12")))
     # Hard stop for classification calls per day (one call labels up to 40 new headlines).
-    max_classify_calls_per_day: int = field(default_factory=lambda: int(os.environ.get("RENBODE_MAX_CLASSIFY_CALLS_PER_DAY", "300")))
+    # A run every 3 minutes makes at most 480 calls a day when every run finds something new;
+    # 400 stays under a 500-a-day allowance with room for retries.
+    max_classify_calls_per_day: int = field(default_factory=lambda: int(os.environ.get("RENBODE_MAX_CLASSIFY_CALLS_PER_DAY", "400")))
     story_window_hours: int = 48
     alert_window_hours: int = 6
     max_stories: int = 300
