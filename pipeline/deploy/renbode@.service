@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# Example only — nothing installs this for you. One unit runs one stage: news, aircraft or briefing.
+# One unit runs one stage: news, aircraft or briefing. Installed by deploy/install.sh.
 [Unit]
 Description=Renbode pipeline stage %i
 After=network-online.target
@@ -8,16 +8,42 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 User=renbode
+Group=renbode
 WorkingDirectory=/opt/renbode/pipeline
+# Read by systemd as root before the job starts; the job itself cannot read the file.
 EnvironmentFile=-/etc/renbode/env
+Environment=PYTHONDONTWRITEBYTECODE=1
 ExecStart=/usr/bin/python3 -m renbode_pipeline.run %i --out /var/lib/renbode/data --state /var/lib/renbode/state
-# Keep the job small and cool on a fanless/mini PC that also runs other services.
+SyslogIdentifier=renbode-%i
+UMask=0022
+# A stage that hangs is stopped; the next timer run starts fresh.
+TimeoutStartSec=900
+
+# Keep the job small on a mini PC that also runs other services.
 Nice=10
 CPUQuota=50%
 MemoryMax=400M
-TimeoutStartSec=900
+TasksMax=32
+
+# The job only needs to read its code, write two folders and reach the internet.
 NoNewPrivileges=yes
 ProtectSystem=strict
+ReadWritePaths=/var/lib/renbode/data /var/lib/renbode/state
 ProtectHome=yes
 PrivateTmp=yes
-ReadWritePaths=/var/lib/renbode
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

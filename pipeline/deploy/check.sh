@@ -1,0 +1,71 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Shows whether an installed Renbode is healthy. Changes nothing. Run as root to see everything:
+#
+#   sudo pipeline/deploy/check.sh
+#
+# Exit code 0 = every check passed, 1 = at least one failed.
+set -uo pipefail
+
+PORT=8787
+bad=0
+ok()   { printf '  ok    %s\n' "$*"; }
+no()   { printf '  FAIL  %s\n' "$*"; bad=1; }
+note() { printf '  note  %s\n' "$*"; }
+
+echo "== units"
+for unit in renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path; do
+  if systemctl is-active --quiet "$unit"; then ok "$unit active"; else no "$unit is $(systemctl is-active "$unit" 2>/dev/null)"; fi
+done
+for stage in news aircraft briefing; do
+  result=$(systemctl show "renbode@$stage.service" -p Result --value 2>/dev/null)
+  when=$(systemctl show "renbode@$stage.service" -p ExecMainExitTimestamp --value 2>/dev/null)
+  if [ -z "$when" ]; then note "renbode@$stage has not run yet"
+  elif [ "$result" = success ]; then ok "renbode@$stage last run ok ($when)"
+  else no "renbode@$stage last run: $result ($when)"; fi
+done
+
+echo "== files"
+now=$(date +%s)
+age() { echo $(( now - $(stat -c %Y "$1") )); }
+check_age() {  # file, limit in seconds
+  if [ ! -f "$1" ]; then no "$1 is missing"; return; fi
+  local seconds; seconds=$(age "$1")
+  if [ "$seconds" -le "$2" ]; then ok "$1 is ${seconds}s old"; else no "$1 is ${seconds}s old (limit ${2}s)"; fi
+}
+check_age /var/lib/renbode/data/stories.json 600
+check_age /var/lib/renbode/data/aircraft.json 300
+if [ -f /var/lib/renbode/data/briefing.json ]; then check_age /var/lib/renbode/data/briefing.json 14400; else note "no briefing yet (the first one comes at the next 3-hour mark or on breaking news)"; fi
+mode=$(stat -c '%a %U:%G' /etc/renbode/env 2>/dev/null)
+if [ "$mode" = "600 root:root" ]; then ok "/etc/renbode/env is $mode"; else no "/etc/renbode/env is '$mode' (expected 600 root:root)"; fi
+if [ -r /etc/renbode/env ]; then
+  if grep -qE '^RENBODE_LLM_API_KEY=.+' /etc/renbode/env; then ok "AI key is set"; else note "AI key is empty: running without AI"; fi
+fi
+
+echo "== listening"
+lines=$(ss -ltnH "sport = :$PORT" 2>/dev/null)
+if [ -z "$lines" ]; then no "nothing listens on port $PORT"
+elif echo "$lines" | awk '{print $4}' | grep -qvE '^(127\.0\.0\.1|\[::1\]):'; then no "port $PORT listens beyond this machine: $(echo "$lines" | awk '{print $4}' | tr '\n' ' ')"
+else ok "port $PORT listens on 127.0.0.1 only"; fi
+
+echo "== web"
+get() { curl -sS -m 10 -o /dev/null -w '%{http_code}' "$@" 2>/dev/null; }
+[ "$(get "http://127.0.0.1:$PORT/")" = 200 ] && ok "app page answers 200" || no "app page: $(get "http://127.0.0.1:$PORT/")"
+[ "$(get "http://127.0.0.1:$PORT/data/stories.json")" = 200 ] && ok "data answers 200" || no "data: $(get "http://127.0.0.1:$PORT/data/stories.json")"
+headers=$(curl -sS -m 10 -D - -o /dev/null "http://127.0.0.1:$PORT/data/stories.json" 2>/dev/null)
+echo "$headers" | grep -qi '^content-security-policy:' && ok "security header present" || no "Content-Security-Policy header missing"
+etag=$(echo "$headers" | tr -d '\r' | awk 'tolower($1)=="etag:" {print $2}')
+if [ -n "$etag" ] && [ "$(get -H "If-None-Match: $etag" "http://127.0.0.1:$PORT/data/stories.json")" = 304 ]; then ok "unchanged data answers 304 (no download)"; else no "conditional request did not answer 304"; fi
+[ "$(get "http://127.0.0.1:$PORT/data/../state/feeds.json")" != 200 ] && [ "$(get "http://127.0.0.1:$PORT/state/feeds.json")" != 200 ] && ok "working files are not served" || no "working files are reachable over the web"
+
+echo "== last reports"
+for stage in news aircraft briefing; do
+  file=/var/lib/renbode/state/last_report.$stage.json
+  [ -r "$file" ] && printf '  %s: %s\n' "$stage" "$(head -c 700 "$file" | tr -d '\n' | tr -s ' ')"
+done
+echo "== load (from the journal, last runs)"
+journalctl -q --no-pager -n 400 -u 'renbode@*' 2>/dev/null | grep -E 'Consumed' | tail -4 | sed 's/^/  /'
+
+[ "$bad" -eq 0 ] && echo "RESULT: all checks passed" || echo "RESULT: at least one check FAILED"
+exit "$bad"

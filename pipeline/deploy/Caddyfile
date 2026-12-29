@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# Example only (not yet run on a real machine — check with `caddy validate`).
 # Serves the built web app and the generated data on this machine only (127.0.0.1).
-# Cloudflare Tunnel forwards public HTTPS traffic to this port, so no router port is opened.
+# A tunnel can later forward public HTTPS traffic to this port, so no router port is opened.
+{
+	# No control port: nothing can change this server while it runs.
+	admin off
+}
+
 :8787 {
 	bind 127.0.0.1
 	encode zstd gzip
@@ -21,7 +25,7 @@
 		file_server
 	}
 
-	# The app itself (copy web/dist here after `npm run build`).
+	# The app itself.
 	handle {
 		root * /var/lib/renbode/site
 		header /assets/* Cache-Control "public, max-age=31536000, immutable"

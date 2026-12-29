@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# Example only. Runs the briefing stage every 3 hours.
+# Runs the briefing stage every 3 hours.
 [Unit]
 Description=Renbode briefing schedule (every 3 hours)
 

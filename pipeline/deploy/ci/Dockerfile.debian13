@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# A Debian 13 machine with systemd as its first process, only for testing deploy/install.sh.
+FROM debian:13
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends systemd systemd-sysv dbus python3 ca-certificates curl iproute2 procps \
+ && rm -rf /var/lib/apt/lists/*
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]

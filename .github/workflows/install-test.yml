@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Tests deploy/install.sh, check.sh and uninstall.sh on a throwaway Debian 13 machine with systemd.
+# Started by hand only. It publishes nothing.
+name: install-test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Build the web app
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+          tar -C dist -czf "$RUNNER_TEMP/site.tar.gz" .
+          sha256sum "$RUNNER_TEMP/site.tar.gz"
+      - name: Install on Debian 13 and check
+        env:
+          RENBODE_LLM_BASE_URL: ${{ secrets.RENBODE_LLM_BASE_URL }}
+          RENBODE_LLM_API_KEY: ${{ secrets.RENBODE_LLM_API_KEY }}
+          RENBODE_LLM_MODEL_CLASSIFY: ${{ secrets.RENBODE_LLM_MODEL_CLASSIFY }}
+          RENBODE_LLM_MODEL_BRIEFING: ${{ secrets.RENBODE_LLM_MODEL_BRIEFING }}
+          RENBODE_LLM_MODEL_TRANSLATE: ${{ secrets.RENBODE_LLM_MODEL_TRANSLATE }}
+        run: pipeline/deploy/ci/install-test.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/site.tar.gz"

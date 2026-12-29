@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# Example only. Runs the news stage every 3 minutes.
+# Runs the news stage every 3 minutes.
 [Unit]
 Description=Renbode news schedule (every 3 minutes)
 

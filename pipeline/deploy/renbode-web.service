@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Serves the app and its data on 127.0.0.1 only. Uses the caddy program but not the
+# caddy.service that the Debian package brings; that one stays untouched.
+[Unit]
+Description=Renbode web server (127.0.0.1:8787 only)
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/caddy run --config /etc/renbode/Caddyfile --adapter caddyfile
+DynamicUser=yes
+StateDirectory=renbode-web
+Environment=XDG_DATA_HOME=/var/lib/renbode-web XDG_CONFIG_HOME=/var/lib/renbode-web HOME=/var/lib/renbode-web
+Restart=on-failure
+RestartSec=5
+SyslogIdentifier=renbode-web
+
+CPUQuota=50%
+MemoryMax=200M
+TasksMax=64
+
+# Loopback only, enforced twice: the config binds 127.0.0.1, and systemd drops any other address.
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target
