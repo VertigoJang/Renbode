@@ -9,7 +9,8 @@ from .llm import LLMError, chat_json
 
 WRITE_SYSTEM = (
     "You write a neutral news briefing about armed conflicts for a general audience. "
-    "Use ONLY the numbered stories you are given. Never add facts, numbers or names that are not in them. "
+    "Use ONLY the numbered stories you are given. Never add facts, numbers or names that are not in them, "
+    "and give numbers exactly as the stories give them, without rounding. "
     "Say 'reported' or 'according to' for anything with credibility below 75, and name no winner or culprit "
     "unless the stories do. Take no side. "
     'Reply with JSON only: {"headline": str, "sections": [{"title": str, "text": str, "story_ids": [str]}]}. '

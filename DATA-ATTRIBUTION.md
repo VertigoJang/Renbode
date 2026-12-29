@@ -10,4 +10,6 @@ Renbode's code is AGPL-3.0-only (see `LICENSE`). The data it shows belongs to ot
 | Globe land shapes | Natural Earth via `world-atlas` | Public domain / ISC |
 | Map engine | MapLibre GL JS | BSD-3-Clause |
 
+Changes made to the country data: reduced to the fields the app uses; the Korean name of KP was changed from "조선" to "북한".
+
 Do not remove the attribution shown in the app.

@@ -1,15 +1,15 @@
 {
-  "_note": "tier: 1 wire/official, 2 major newsroom, 3 specialist, 4 other. type: wire | official | independent | public_or_state_funded | state_media. Only state_media triggers the score cap. owner groups outlets that share one newsroom. URLs marked verified=false have not been fetched yet; the first server run reports which ones fail.",
+  "_note": "tier: 1 wire/official, 2 major newsroom, 3 specialist, 4 other. type: wire | official | independent | public_or_state_funded | state_media. Only state_media triggers the score cap. owner groups outlets that share one newsroom. verified=true means the URL returned a feed with dated items when fetched from a GitHub-hosted runner on 2026-12-29; a home connection may be treated differently.",
   "feeds": [
-    {"id": "un-news", "name": "UN News", "url": "https://news.un.org/feed/subscribe/en/news/all/rss.xml", "tier": 1, "type": "official", "owner": "United Nations", "verified": false},
+    {"id": "un-news", "name": "UN News", "url": "https://news.un.org/feed/subscribe/en/news/all/rss.xml", "tier": 1, "type": "official", "owner": "United Nations", "verified": true},
     {"id": "bbc-world", "name": "BBC News", "url": "https://feeds.bbci.co.uk/news/world/rss.xml", "tier": 2, "type": "public_or_state_funded", "owner": "BBC", "verified": true},
-    {"id": "guardian-world", "name": "The Guardian", "url": "https://www.theguardian.com/world/rss", "tier": 2, "type": "independent", "owner": "Guardian Media Group", "verified": false},
-    {"id": "nyt-world", "name": "The New York Times", "url": "https://rss.nytimes.com/services/xml/rss/nyt/World.xml", "tier": 2, "type": "independent", "owner": "The New York Times Company", "verified": false},
+    {"id": "guardian-world", "name": "The Guardian", "url": "https://www.theguardian.com/world/rss", "tier": 2, "type": "independent", "owner": "Guardian Media Group", "verified": true},
+    {"id": "nyt-world", "name": "The New York Times", "url": "https://rss.nytimes.com/services/xml/rss/nyt/World.xml", "tier": 2, "type": "independent", "owner": "The New York Times Company", "verified": true},
     {"id": "npr-world", "name": "NPR", "url": "https://feeds.npr.org/1004/rss.xml", "tier": 2, "type": "public_or_state_funded", "owner": "NPR", "verified": true},
-    {"id": "dw-world", "name": "Deutsche Welle", "url": "https://rss.dw.com/rdf/rss-en-world", "tier": 2, "type": "public_or_state_funded", "owner": "Deutsche Welle", "verified": false},
-    {"id": "france24", "name": "France 24", "url": "https://www.france24.com/en/rss", "tier": 2, "type": "public_or_state_funded", "owner": "France Médias Monde", "verified": false},
+    {"id": "dw-world", "name": "Deutsche Welle", "url": "https://rss.dw.com/rdf/rss-en-world", "tier": 2, "type": "public_or_state_funded", "owner": "Deutsche Welle", "verified": true},
+    {"id": "france24", "name": "France 24", "url": "https://www.france24.com/en/rss", "tier": 2, "type": "public_or_state_funded", "owner": "France Médias Monde", "verified": true},
     {"id": "aljazeera", "name": "Al Jazeera", "url": "https://www.aljazeera.com/xml/rss/all.xml", "tier": 2, "type": "public_or_state_funded", "owner": "Al Jazeera Media Network", "verified": true},
-    {"id": "yonhap-en", "name": "Yonhap News Agency", "url": "https://en.yna.co.kr/RSS/news.xml", "tier": 2, "type": "public_or_state_funded", "owner": "Yonhap", "verified": false},
+    {"id": "yonhap-en", "name": "Yonhap News Agency", "url": "https://en.yna.co.kr/RSS/news.xml", "tier": 2, "type": "public_or_state_funded", "owner": "Yonhap", "verified": true},
     {"id": "breaking-defense", "name": "Breaking Defense", "url": "https://breakingdefense.com/feed/", "tier": 3, "type": "independent", "owner": "Breaking Media", "verified": true}
   ]
 }

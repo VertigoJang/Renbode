@@ -329,6 +329,15 @@ class EventStoryTests(unittest.TestCase):
         self.assertEqual(story["reports"][0]["title"], "U.S. Strikes Cuba")  # newest first
         self.assertEqual(story["credibility"]["score"], 100)  # four or more newsrooms plus an official body
 
+    def test_story_countries_are_the_ones_most_reports_name(self):
+        now = datetime.now(timezone.utc)
+        items = [{"id": f"c{n}", "title": f"US strikes on Cuba, report {n}", "summary": "", "url": f"https://example.org/c{n}",
+                  "published": now.isoformat(), "source_id": "nyt-world"} for n in range(20)]
+        decisions = {i["id"]: {"conflict": True, "countries": ["US", "CU"], "urgent": False, "group": "g", "title": i["title"]} for i in items}
+        decisions["c7"]["countries"] = ["KR", "CU", "US"]  # one reaction from abroad among twenty reports
+        story = build_stories(items, list(FEEDS.values()), Gazetteer(DATA_DIR / "countries.json"), Settings(out_dir=Path(".")), now, decisions)[0]
+        self.assertEqual(sorted(story["countries"]), ["CU", "US"])
+
     def test_report_of_the_incident_names_the_story_before_explainers_and_statements(self):
         rows = [
             ("nyt-world", "Trump's Goals and Justifications for Strike on Cuba Unclear"),

@@ -177,11 +177,14 @@ def build_stories(items: list[dict], feeds: list[dict], gazetteer: Gazetteer, se
     stories = []
     for group_id, members in groups.items():
         cred = score(members, sources)
-        countries: list[str] = []
+        # The countries the story is about: those named most often. In a large story a country
+        # that only a few reports mention (a reaction from abroad) is left out.
+        mentions: dict[str, int] = {}
         for member in members:
             for code in decisions[member["id"]].get("countries", []):
-                if code not in countries:
-                    countries.append(code)
+                mentions[code] = mentions.get(code, 0) + 1
+        needed = max(1, -(-len(members) * 15 // 100))
+        countries = [code for code, count in sorted(mentions.items(), key=lambda pair: -pair[1]) if count >= needed]
         urgent_ids = {m["id"] for m in members if decisions[m["id"]].get("urgent")}
         independent = cred["factors"].get("independent_sources", 0)
         prio = "high" if urgent_ids and independent >= 2 else "medium" if urgent_ids or independent >= 2 else "low"
