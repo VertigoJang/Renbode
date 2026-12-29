@@ -2,7 +2,7 @@
 # A Debian 13 machine with systemd as its first process, only for testing deploy/install.sh.
 FROM debian:13
 RUN apt-get update \
- && apt-get install -y --no-install-recommends systemd systemd-sysv dbus python3 ca-certificates curl iproute2 procps \
+ && apt-get install -y --no-install-recommends systemd systemd-sysv dbus python3 ca-certificates curl iproute2 procps time \
  && rm -rf /var/lib/apt/lists/*
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]

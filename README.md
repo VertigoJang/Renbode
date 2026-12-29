@@ -22,7 +22,7 @@ pipeline/   서버에서 주기적으로 도는 Python 프로그램 (표준 라�
     tts.py          음성 파일 생성 (설정된 언어만)
     run.py          실행 명령
   data/             feeds.json(매체 목록) conflicts.json(분쟁 목록 초안) tts.json(음성 엔진)
-  deploy/           systemd 예시 (자동 설치 안 됨)
+  deploy/           설치·점검·제거 스크립트와 systemd·웹 서버 설정
   tests/            네트워크 없이 도는 테스트
   tools/            점검용 출력 도구 (실행 결과 요약, 쓸 수 있는 모델 목록)
 web/        PWA 웹앱 (Vite + React + MapLibre). pipeline이 만든 data/*.json만 읽는다.
@@ -100,13 +100,16 @@ AI는 이 장비에서 돌지 않는다. 장비는 글자를 AI 제공사에 보
 
 GitHub 저장소의 Actions에서 `probe-real-data`를 수동 실행하면 실제 피드와 군용기 자료로 한 번 돌리고 결과를 기록에 출력한다. 아무것도 게시하지 않는다. AI까지 시험하려면 저장소 Secrets에 `RENBODE_LLM_API_KEY`, `RENBODE_LLM_BASE_URL`, `RENBODE_LLM_MODEL_CLASSIFY`, `RENBODE_LLM_MODEL_BRIEFING`, `RENBODE_LLM_MODEL_TRANSLATE`를 넣는다.
 
-## 서버에서 제공하기 (예시, 미적용)
+## 서버에 설치하기
 
-`pipeline/deploy/`에 예시가 있다. 자동으로 설치되는 것은 없다.
+`pipeline/deploy/`의 스크립트로 설치한다. 데비안 13(systemd 257, Python 3.13, caddy 2.6.2)에서 설치·재부팅·제거까지 자동 점검했다(`install-test` 워크플로). 실제 가정용 서버에서는 아직 돌려 보지 않았다.
 
-- `renbode@.service`, `renbode-*.timer`, `renbode-briefing.path`: 단계별 실행과 일정
-- `Caddyfile.example`: 127.0.0.1:8787에서만 웹앱과 데이터를 제공. 공개는 터널 서비스가 이 포트로 전달하는 방식으로 하며 공유기 포트는 열지 않는다.
-- `env.example`: AI 키 설정
+- `install.sh`: 사용자 `renbode`, 폴더, 일정(뉴스 3분·군용기 1분·브리핑 3시간), 웹 서버를 설치한다. 패키지는 설치하지 않고 방화벽도 건드리지 않는다. 다시 실행해도 설정과 자료는 유지된다.
+- `check.sh`: 설치 상태를 점검한다. 아무것도 바꾸지 않는다.
+- `uninstall.sh`: 되돌린다. `--purge`를 붙이면 자료·설정·사용자까지 지운다.
+- 웹 서버는 127.0.0.1:8787에서만 듣는다. 다른 컴퓨터에서 보려면 `ssh -L 8787:127.0.0.1:8787 <서버>` 뒤 `http://localhost:8787`을 연다. 공개는 나중에 터널이 이 포트로 전달하는 방식으로 하며 공유기 포트는 열지 않는다.
+- AI 키는 `/etc/renbode/env`(root만 읽음)에 넣는다. 작업 프로세스는 이 파일을 읽을 수 없고 systemd가 환경 변수로만 넘긴다.
+- 웹앱은 미리 빌드한 묶음(`site.tar.gz`)으로 넣는다. `web/scripts/pack-site.sh`가 만든다.
 
 ## 음성
 

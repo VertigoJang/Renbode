@@ -92,9 +92,27 @@ in_box "/opt/renbode/pipeline/deploy/install.sh --site /root/site.tar.gz --sha25
 expect "settings untouched by the second install" '[ "$(docker exec "$box" sh -c "sha256sum /etc/renbode/env | cut -d\" \" -f1")" = "$env_before" ]'
 in_box '/opt/renbode/pipeline/deploy/check.sh' || failed=1
 
+step "restart the machine: everything must come back by itself"
+docker restart "$box" >/dev/null
+for _ in $(seq 1 30); do
+  state=$(docker exec "$box" systemctl is-system-running 2>/dev/null || true)
+  case "$state" in running|degraded) break ;; esac
+  sleep 2
+done
+sleep 75
+in_box '/opt/renbode/pipeline/deploy/check.sh' || failed=1
+
+step "load of one run (measured by running the same command by hand as the job user)"
+in_box 'cd /opt/renbode/pipeline
+set -a; . /etc/renbode/env; set +a
+for stage in aircraft news; do
+  echo "--- $stage"
+  runuser -u renbode --preserve-environment -- /usr/bin/time -f "cpu user %U s, cpu system %S s, wall %e s, peak memory %M KB" \
+    python3 -m renbode_pipeline.run $stage --out /var/lib/renbode/data --state /var/lib/renbode/state >/dev/null
+done'
+
 step "load and logs"
-in_box 'journalctl -q --no-pager -u "renbode@*" | grep -E "Consumed" | tail -12 || true
-echo; systemctl show renbode-web.service -p MemoryCurrent -p CPUUsageNSec -p TasksCurrent
+in_box 'systemctl show renbode-web.service -p MemoryCurrent -p CPUUsageNSec -p TasksCurrent
 echo; du -sh /var/lib/renbode/data /var/lib/renbode/state /var/lib/renbode/site; journalctl --disk-usage
 echo; for u in renbode@news.service renbode-web.service; do systemd-analyze security "$u" --no-pager 2>/dev/null | tail -1; done
 echo; echo "--- journal, warnings and errors of renbode units"; journalctl -q --no-pager -p warning -u "renbode*" | tail -30

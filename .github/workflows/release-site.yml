@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Builds the web app and publishes it as a release file, so a server can install it without
+# Node.js: deploy/install.sh --site site.tar.gz --sha256 <value from the release notes>.
+# Started by hand only.
+name: release-site
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Build
+        run: web/scripts/pack-site.sh "$RUNNER_TEMP/site.tar.gz"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          short=$(git rev-parse --short HEAD)
+          sum=$(sha256sum "$RUNNER_TEMP/site.tar.gz" | cut -d' ' -f1)
+          printf 'Built web app of commit %s.\n\nsha256 of site.tar.gz:\n\n    %s\n' "$GITHUB_SHA" "$sum" > "$RUNNER_TEMP/notes.md"
+          gh release create "site-$short" "$RUNNER_TEMP/site.tar.gz" --target "$GITHUB_SHA" \
+            --title "Web app build $short" --notes-file "$RUNNER_TEMP/notes.md"
+          echo "tag site-$short"
+          echo "sha256 $sum"

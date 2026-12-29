@@ -18,17 +18,21 @@ echo "== units"
 for unit in renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path; do
   if systemctl is-active --quiet "$unit"; then ok "$unit active"; else no "$unit is $(systemctl is-active "$unit" 2>/dev/null)"; fi
 done
-for stage in news aircraft briefing; do
-  result=$(systemctl show "renbode@$stage.service" -p Result --value 2>/dev/null)
-  when=$(systemctl show "renbode@$stage.service" -p ExecMainExitTimestamp --value 2>/dev/null)
-  if [ -z "$when" ]; then note "renbode@$stage has not run yet"
-  elif [ "$result" = success ]; then ok "renbode@$stage last run ok ($when)"
-  else no "renbode@$stage last run: $result ($when)"; fi
-done
-
-echo "== files"
 now=$(date +%s)
 age() { echo $(( now - $(stat -c %Y "$1") )); }
+# A stage is healthy when it is not in the failed state and its last report is recent enough.
+stage_ok() {  # stage, limit in seconds
+  local file=/var/lib/renbode/state/last_report.$1.json
+  if systemctl is-failed --quiet "renbode@$1.service"; then no "renbode@$1 failed (journalctl -u renbode@$1.service -n 30)"; return; fi
+  if [ ! -f "$file" ]; then note "renbode@$1 has not finished a run yet"; return; fi
+  local seconds; seconds=$(age "$file")
+  if [ "$seconds" -le "$2" ]; then ok "renbode@$1 finished a run ${seconds}s ago"; else no "renbode@$1 last finished ${seconds}s ago (limit ${2}s)"; fi
+}
+stage_ok news 600
+stage_ok aircraft 300
+stage_ok briefing 14400
+
+echo "== files"
 check_age() {  # file, limit in seconds
   if [ ! -f "$1" ]; then no "$1 is missing"; return; fi
   local seconds; seconds=$(age "$1")
@@ -64,8 +68,8 @@ for stage in news aircraft briefing; do
   file=/var/lib/renbode/state/last_report.$stage.json
   [ -r "$file" ] && printf '  %s: %s\n' "$stage" "$(head -c 700 "$file" | tr -d '\n' | tr -s ' ')"
 done
-echo "== load (from the journal, last runs)"
-journalctl -q --no-pager -n 400 -u 'renbode@*' 2>/dev/null | grep -E 'Consumed' | tail -4 | sed 's/^/  /'
+echo "== size"
+du -sh /var/lib/renbode/data /var/lib/renbode/state /var/lib/renbode/site 2>/dev/null | sed 's/^/  /'
 
 [ "$bad" -eq 0 ] && echo "RESULT: all checks passed" || echo "RESULT: at least one check FAILED"
 exit "$bad"

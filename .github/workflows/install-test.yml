@@ -15,12 +15,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - name: Build the web app
-        working-directory: web
-        run: |
-          npm ci
-          npm run build
-          tar -C dist -czf "$RUNNER_TEMP/site.tar.gz" .
-          sha256sum "$RUNNER_TEMP/site.tar.gz"
+        run: web/scripts/pack-site.sh "$RUNNER_TEMP/site.tar.gz"
       - name: Install on Debian 13 and check
         env:
           RENBODE_LLM_BASE_URL: ${{ secrets.RENBODE_LLM_BASE_URL }}
