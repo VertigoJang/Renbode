@@ -158,12 +158,16 @@ export function Conflicts({ data, lang, onPick, onOpenStory }: { data: AppData; 
             type="button" className="conflict-head" aria-expanded={open === c.id}
             onClick={() => { setOpen(open === c.id ? null : c.id); onPick(c); }}
           >
-            <b>{c.names[lang] ?? c.names.en}</b>
-            <span className="count">{c.story_count}</span>
+            <b>
+              {c.names[lang] ?? c.names.en}
+              {c.status === "auto" && <span className="auto-tag">{t(lang, "autoTag")}</span>}
+            </b>
+            <span className="count">{c.report_count ?? c.story_count}</span>
           </button>
           {open === c.id && (
             <div>
               {c.status === "unverified" && <p className="warn">{t(lang, "unverified")}</p>}
+              {c.status === "auto" && <p className="warn">{t(lang, "autoAdded")}</p>}
               <h4>{t(lang, "timeline")}</h4>
               {c.timeline.length === 0 && <p className="empty">{t(lang, "noReports")}</p>}
               <ol className="timeline">

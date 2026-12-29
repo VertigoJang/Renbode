@@ -64,6 +64,11 @@ class Settings:
     # A new headline the AI has not answered for yet (busy model, time budget) is held back this
     # long before the keyword rules take it, so a story does not appear by rule and then change.
     ai_grace_minutes: int = 15
+    # Conflict list, automatic entries: two countries are listed once this many reports from this
+    # many different outlets name them, and stay listed this many days after that was last true.
+    auto_conflict_min_reports: int = 5
+    auto_conflict_min_outlets: int = 3
+    auto_conflict_keep_days: int = 7
     story_window_hours: int = 48
     alert_window_hours: int = 6
     max_stories: int = 300

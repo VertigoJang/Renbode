@@ -48,6 +48,8 @@ export interface Conflict {
   countries: string[];
   status: string;
   story_count: number;
+  report_count?: number;
+  outlet_count?: number;
   timeline: { story_id: string; time: string; title: string; credibility: number; priority: Level }[];
 }
 export interface Plane {

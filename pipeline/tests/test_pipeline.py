@@ -11,7 +11,7 @@ from renbode_pipeline import run as run_module
 from renbode_pipeline.classify import Gazetteer, cluster, is_conflict
 from renbode_pipeline.config import DATA_DIR, LANGUAGES, Settings
 from renbode_pipeline.fetch import fetch_all, load_feeds, parse_feed
-from renbode_pipeline.run import State, ai_decisions, build_stories, main, stage_briefing, stage_news
+from renbode_pipeline.run import State, ai_decisions, build_conflicts, build_stories, main, stage_briefing, stage_news
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FEEDS = {f["id"]: f for f in load_feeds(DATA_DIR / "feeds.json")}
@@ -403,6 +403,55 @@ class SecondLookTests(unittest.TestCase):
         groups = {"a": reports(5, ["US", "CU"]), "b": reports(3, ["CU", "US"]), "c": reports(2, ["US", "CU"]), "d": reports(4, ["UA", "RU"])}
         self.assertEqual(ai_classify.merge_candidates(groups, {}), [("a", "b")])
         self.assertEqual(ai_classify.merge_candidates(groups, {ai_classify.pair_key("b", "a"): False}), [])
+
+
+class AutoConflictTests(unittest.TestCase):
+    """Countries in the news that no hand-written entry covers are listed from report volume."""
+
+    def setUp(self):
+        self.names = Gazetteer(DATA_DIR / "countries.json").countries
+        self.registry = [{"id": "sudan", "names": {"en": "Sudan"}, "countries": ["SD"], "keywords": ["sudan"], "status": "unverified"}]
+        self.now = datetime.now(timezone.utc)
+
+    def story(self, sid, title, countries, reports, outlets):
+        return {"id": sid, "title": title, "countries": countries, "published": self.now.isoformat(), "priority": "low",
+                "credibility": {"score": 50}, "report_count": reports, "sources": [{"id": o} for o in outlets]}
+
+    def test_enough_reports_from_enough_outlets_add_an_entry_first(self):
+        stories = [
+            self.story("a", "US launches military attack on Cuba", ["US", "CU"], 80, ["bbc", "nyt", "guardian", "npr"]),
+            self.story("b", "Albanese says Australia doesn't support strikes on Cuba", ["CU", "US", "AU"], 1, ["guardian"]),
+            self.story("c", "Sudan says paramilitaries attacked from Ethiopia", ["SD", "ET"], 9, ["bbc", "nyt", "france24"]),  # hand-written entry
+            self.story("d", "Putin admits missile entered Finnish airspace", ["RU", "FI"], 3, ["bbc", "npr", "france24"]),   # too few reports
+            self.story("e", "Hasina denied entry", ["BD", "IN"], 9, ["guardian", "nyt"]),                                    # too few outlets
+        ]
+        listed = build_conflicts(self.registry, stories, self.names, Settings(out_dir=Path(".")), {}, self.now)
+        self.assertEqual([c["id"] for c in listed], ["auto-CU-US", "sudan"])
+        auto = listed[0]
+        self.assertEqual((auto["status"], auto["story_count"], auto["report_count"], auto["outlet_count"]), ("auto", 2, 81, 4))
+        self.assertEqual((auto["names"]["ko"], auto["names"]["en"]), ("쿠바 – 미국", "Cuba – United States"))
+        self.assertEqual(len(auto["names"]), 10)
+        self.assertEqual((listed[1]["story_count"], listed[1]["report_count"]), (1, 9))
+
+    def test_listed_entry_stays_for_a_week_after_the_reports_stop(self):
+        from datetime import timedelta
+
+        memory = {}
+        settings = Settings(out_dir=Path("."))
+        big = [self.story("a", "US launches military attack on Cuba", ["US", "CU"], 80, ["bbc", "nyt", "guardian"])]
+        build_conflicts(self.registry, big, self.names, settings, memory, self.now)
+        small = [self.story("a", "US launches military attack on Cuba", ["US", "CU"], 2, ["bbc"])]
+        soon = build_conflicts(self.registry, small, self.names, settings, memory, self.now + timedelta(days=3))
+        self.assertEqual((soon[0]["id"], soon[0]["story_count"]), ("auto-CU-US", 1))   # below the bar, still listed
+        quiet = build_conflicts(self.registry, [], self.names, settings, memory, self.now + timedelta(days=6))
+        self.assertEqual((quiet[0]["id"], quiet[0]["story_count"]), ("auto-CU-US", 0))  # no reports left, still listed
+        gone = build_conflicts(self.registry, [], self.names, settings, memory, self.now + timedelta(days=8))
+        self.assertEqual([c["id"] for c in gone], ["sudan"])
+        self.assertEqual(memory, {})
+
+    def test_without_country_names_nothing_is_added(self):
+        stories = [self.story("a", "US launches military attack on Cuba", ["US", "CU"], 80, ["bbc", "nyt", "guardian"])]
+        self.assertEqual([c["id"] for c in build_conflicts(self.registry, stories)], ["sudan"])
 
 
 class RobustnessTests(unittest.TestCase):

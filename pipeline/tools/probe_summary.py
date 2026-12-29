@@ -70,7 +70,11 @@ section(f"no AI decision (older than the window, or unanswered): {len(undecided)
 conflicts = (load(root / "data" / "conflicts.json") or {}).get("conflicts", [])
 section("conflict list")
 for c in conflicts:
-    print(f"{c['id']:22} {c.get('status', ''):10} stories={c.get('story_count', 0):3} {c.get('names', {}).get('en', '')}")
+    print(f"{c['id']:22} {c.get('status', ''):10} stories={c.get('story_count', 0):3} reports={c.get('report_count', 0):3} "
+          f"outlets={c.get('outlet_count', '-')!s:3} {c.get('names', {}).get('en', '')} / {c.get('names', {}).get('ko', '')}")
+    if c.get("status") == "auto":
+        for row in c.get("timeline", []):
+            print(f"        {row['title'][:110]}")
 
 alerts = (load(root / "data" / "alerts.json") or {}).get("alerts", [])
 section(f"alerts: {len(alerts)}")

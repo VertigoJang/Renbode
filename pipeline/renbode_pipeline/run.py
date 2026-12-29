@@ -198,24 +198,85 @@ def build_stories(items: list[dict], feeds: list[dict], gazetteer: Gazetteer, se
     return stories[: settings.max_stories]
 
 
-def build_conflicts(registry: list[dict], stories: list[dict]) -> list[dict]:
+def _timeline_row(story: dict) -> dict:
+    return {"story_id": story["id"], "time": story["published"], "title": story["title"],
+            "credibility": story["credibility"]["score"], "priority": story["priority"]}
+
+
+def _auto_entry(key: str, pair: tuple[str, ...], names: dict[str, dict], members: list[dict], reports: int, outlets: int) -> dict:
+    """An automatic entry is named by its countries only, in every language, never as a "war"."""
+    languages = names[pair[0]]["names"]
+    return {
+        "id": key,
+        "names": {lang: " – ".join(names[code]["names"].get(lang, names[code]["names"]["en"]) for code in pair) for lang in languages},
+        "countries": list(pair), "keywords": [], "status": "auto", "parties": [], "background": {},
+        "timeline": [_timeline_row(s) for s in members][:40], "story_count": len(members),
+        "report_count": reports, "outlet_count": outlets,
+    }
+
+
+def build_conflicts(registry: list[dict], stories: list[dict], names: dict[str, dict] | None = None,
+                    settings: Settings | None = None, remembered: dict | None = None, now: datetime | None = None) -> list[dict]:
+    """The conflict list: the hand-written entries, and before them entries added automatically
+    for countries that are in the news now but in no hand-written entry.
+
+    An automatic entry is made from the volume of reports alone: stories that fit no hand-written
+    entry are put together by the two countries they name most, and a pair is listed once enough
+    reports from enough different outlets have come in. It carries no name of a war, only the
+    country names, and is marked status "auto". `remembered` (kept between runs) lets a listed
+    entry stay for some days after the reports thin out, so it does not come and go.
+    `names` maps a country code to its names per language; without it nothing is added.
+    """
     result = []
+    covered: set[str] = set()
     for entry in registry:
         keywords = [k.lower() for k in entry.get("keywords", [])]
         codes = set(entry.get("countries", []))
         timeline = []
+        reports = 0
         for story in stories:
             title = story["title"].lower()
             # A country match alone is too loose; the story must also hit a keyword when keywords exist.
             country_hit = bool(codes & set(story["countries"]))
             keyword_hit = any(k in title for k in keywords)
             if (country_hit and (keyword_hit or not keywords)) or (keyword_hit and not codes):
-                timeline.append(
-                    {"story_id": story["id"], "time": story["published"], "title": story["title"],
-                     "credibility": story["credibility"]["score"], "priority": story["priority"]}
-                )
-        result.append({**entry, "timeline": timeline[:40], "story_count": len(timeline)})
-    return result
+                timeline.append(_timeline_row(story))
+                reports += story.get("report_count", 1)
+                covered.add(story["id"])
+        result.append({**entry, "timeline": timeline[:40], "story_count": len(timeline), "report_count": reports})
+    if names is None:
+        return result
+
+    settings = settings or Settings(out_dir=Path("."))
+    now = now or datetime.now(timezone.utc)
+    remembered = remembered if remembered is not None else {}
+    grouped: dict[tuple[str, ...], list[dict]] = {}
+    for story in stories:
+        pair = tuple(sorted(code for code in story["countries"][:2] if code in names))
+        if story["id"] not in covered and pair:
+            grouped.setdefault(pair, []).append(story)
+    automatic = []
+    for pair, members in grouped.items():
+        key = "auto-" + "-".join(pair)
+        reports = sum(s.get("report_count", 1) for s in members)
+        outlets = {src["id"] for s in members for src in s["sources"]}
+        if reports >= settings.auto_conflict_min_reports and len(outlets) >= settings.auto_conflict_min_outlets:
+            remembered[key] = now.isoformat()
+        if key not in remembered:
+            continue
+        automatic.append(_auto_entry(key, pair, names, members, reports, len(outlets)))
+    # An entry whose reports have all aged out stays listed, empty, until its time is up.
+    limit = (now - timedelta(days=settings.auto_conflict_keep_days)).isoformat()
+    listed = {entry["id"] for entry in automatic}
+    for key in list(remembered):
+        if remembered[key] < limit:
+            del remembered[key]
+        elif key not in listed:
+            pair = tuple(key.removeprefix("auto-").split("-"))
+            if all(code in names for code in pair):
+                automatic.append(_auto_entry(key, pair, names, [], 0, 0))
+    automatic.sort(key=lambda entry: (-entry["report_count"], entry["id"]))
+    return automatic + result
 
 
 def ai_decisions(settings: Settings, items: list[dict], feeds: list[dict], valid_codes: set[str], now: datetime,
@@ -345,8 +406,16 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
         for c in gazetteer.countries.values()
         if any(c["code"] in s["countries"] for s in stories) or any(c["code"] in r.get("countries", []) for r in registry)
     }
+    auto_memory = state.load("auto_conflicts.json", {})
+    conflicts = build_conflicts(registry, stories, gazetteer.countries, settings, auto_memory, now)
+    state.save("auto_conflicts.json", auto_memory)
+    for entry in conflicts:  # the map needs the position of every country in the list
+        for code in entry.get("countries", []):
+            if code not in countries and code in gazetteer.countries:
+                c = gazetteer.countries[code]
+                countries[code] = {"lat": c["lat"], "lon": c["lon"], "n3": c.get("n3", ""), "names": c["names"]}
     write_json(settings.out_dir / "stories.json", {"generated_at": now.isoformat(), "stories": stories, "countries": countries})
-    write_json(settings.out_dir / "conflicts.json", {"generated_at": now.isoformat(), "conflicts": build_conflicts(registry, stories)})
+    write_json(settings.out_dir / "conflicts.json", {"generated_at": now.isoformat(), "conflicts": conflicts})
     write_json(settings.out_dir / "alerts.json", {"generated_at": now.isoformat(), "alerts": alerts})
     # Breaking news asks for an extra briefing, at most once per cooldown period.
     requested = False
