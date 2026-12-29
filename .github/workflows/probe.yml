@@ -13,12 +13,16 @@ on:
         description: "Try another model for labelling headlines (empty = the saved setting)"
         type: string
         default: ""
+      classify_pause:
+        description: "Seconds between labelling calls (for models with a small per-minute allowance)"
+        type: string
+        default: "0"
 permissions:
   contents: read
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -36,6 +40,7 @@ jobs:
           RENBODE_LLM_MODEL_TRANSLATE: ${{ secrets.RENBODE_LLM_MODEL_TRANSLATE }}
           WITH_BRIEFING: ${{ inputs.briefing }}
           TRY_CLASSIFY_MODEL: ${{ inputs.classify_model }}
+          RENBODE_CLASSIFY_PAUSE: ${{ inputs.classify_pause }}
         run: |
           mkdir -p "$RUNNER_TEMP/probe/data"
           if [ -n "$TRY_CLASSIFY_MODEL" ]; then

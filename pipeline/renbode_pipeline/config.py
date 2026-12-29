@@ -54,6 +54,9 @@ class Settings:
     # A run every 3 minutes makes at most 480 calls a day when every run finds something new;
     # 400 stays under a 500-a-day allowance with room for retries.
     max_classify_calls_per_day: int = field(default_factory=lambda: int(os.environ.get("RENBODE_MAX_CLASSIFY_CALLS_PER_DAY", "400")))
+    # Seconds to wait between labelling calls of one run. Only a first run sends several calls
+    # in a row; a model with a small per-minute allowance needs the pause then.
+    classify_pause_seconds: float = field(default_factory=lambda: float(os.environ.get("RENBODE_CLASSIFY_PAUSE", "0")))
     story_window_hours: int = 48
     alert_window_hours: int = 6
     max_stories: int = 300

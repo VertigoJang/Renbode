@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import time
 from collections import Counter
 from typing import Callable
 
@@ -189,6 +190,8 @@ def classify(
             break
         batch = pending[start : start + BATCH]
         shown = known[-KNOWN_SHOWN:]
+        if used and settings.classify_pause_seconds > 0:
+            time.sleep(settings.classify_pause_seconds)
         used += 1
         try:
             found = _check(chat(settings, SYSTEM, _prompt(batch, shown, sources, profiles)), batch, shown, valid_codes, profiles, stats)
