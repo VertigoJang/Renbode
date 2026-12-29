@@ -308,11 +308,12 @@ class EventStoryTests(unittest.TestCase):
         # "talks" is in one of eight reports: not typical of the story, and the countries differ.
         self.assertFalse(ai_classify.plausible_merge("Iran dismisses leaked US talks proposal as spin", ["US", "IR"], story))
 
-    def story(self, rows):
+    def story(self, rows, urgent=()):
         now = datetime.now(timezone.utc)
         items = [{"id": f"e{n}", "title": title, "summary": "", "url": f"https://example.org/e{n}",
                   "published": now.replace(microsecond=n).isoformat(), "source_id": src} for n, (src, title) in enumerate(rows, 1)]
-        decisions = {i["id"]: {"conflict": True, "countries": ["US", "CU"], "urgent": False, "group": "g", "title": i["title"]} for i in items}
+        decisions = {i["id"]: {"conflict": True, "countries": ["US", "CU"], "urgent": i["title"] in urgent, "group": "g", "title": i["title"]}
+                     for i in items}
         return build_stories(items, list(FEEDS.values()), Gazetteer(DATA_DIR / "countries.json"), Settings(out_dir=Path(".")), now, decisions)[0]
 
     def test_headline_of_a_large_story_is_a_typical_one(self):
@@ -323,10 +324,24 @@ class EventStoryTests(unittest.TestCase):
             ("guardian-world", "US launches strikes on Cuba"),
             ("nyt-world", "U.S. Strikes Cuba"),
         ])
-        self.assertEqual(story["title"], "US launches strikes on Cuba")
+        self.assertEqual(story["title"], "US launches strikes on Cuba")  # not the UN statement, not the live page
         self.assertEqual((story["report_count"], len(story["reports"]), len(story["sources"])), (5, 5, 5))
         self.assertEqual(story["reports"][0]["title"], "U.S. Strikes Cuba")  # newest first
         self.assertEqual(story["credibility"]["score"], 100)  # four or more newsrooms plus an official body
+
+    def test_report_of_the_incident_names_the_story_before_explainers_and_statements(self):
+        rows = [
+            ("nyt-world", "Trump's Goals and Justifications for Strike on Cuba Unclear"),
+            ("nyt-world", "Why Trump has Struggled to Find a Compliant New Leader in Cuba"),
+            ("bbc-world", "Why has the US launched an attack on Cuba?"),
+            ("un-news", "US military attack on Cuba violates international law says UN chief"),
+            ("breaking-defense", "US launches military attack on Cuba, in what Trump calls 'precision strikes'"),
+            ("france24", "US strikes Cuba in a major escalation leading to a diplomatic rupture"),
+        ]
+        urgent = {rows[3][1], rows[4][1], rows[5][1]}  # what the AI marked as the incident itself
+        story = self.story(rows, urgent)
+        self.assertEqual(story["title"], "US launches military attack on Cuba, in what Trump calls 'precision strikes'")
+        self.assertEqual(story["sources"][0]["id"], "un-news")  # the source list still starts with the best tier
 
 
 class RobustnessTests(unittest.TestCase):

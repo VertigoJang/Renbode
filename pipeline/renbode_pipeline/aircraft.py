@@ -44,5 +44,6 @@ def snapshot(timeout: int = 20) -> dict:
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "attribution": ATTRIBUTION,
         "note": "Only aircraft that broadcast their position appear. An empty sky proves nothing.",
+        "received": len(payload.get("ac") or []),  # how many the source listed, with or without a position
         "aircraft": parse(payload),
     }

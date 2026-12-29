@@ -141,7 +141,8 @@ def load_feeds(path: Path) -> list[dict]:
     return json.loads(path.read_text(encoding="utf-8"))["feeds"]
 
 
-def fetch_all(feeds: list[dict], timeout: int = 20, cache: dict | None = None, getter=http_get_conditional) -> tuple[list[dict], list[dict]]:
+def fetch_all(feeds: list[dict], timeout: int = 20, cache: dict | None = None, getter=http_get_conditional,
+              unchanged: list[str] | None = None) -> tuple[list[dict], list[dict]]:
     """Returns (items, failures). One broken feed never stops the run.
 
     `cache` remembers each feed's validators and last items. An unchanged feed answers
@@ -160,6 +161,8 @@ def fetch_all(feeds: list[dict], timeout: int = 20, cache: dict | None = None, g
             if changed:
                 entry = {"url": feed["url"], "etag": etag, "last_modified": modified, "items": parse_feed(raw, feed)}
                 cache[feed["id"]] = entry
+            elif unchanged is not None:
+                unchanged.append(feed["id"])
         except Exception as exc:  # network, HTTP and XML errors are all "feed failed"
             failures.append({"source_id": feed["id"], "error": f"{type(exc).__name__}: {exc}"[:200]})
         items.extend(entry.get("items", []))

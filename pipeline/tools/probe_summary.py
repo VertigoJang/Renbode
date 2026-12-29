@@ -90,3 +90,15 @@ for code, doc in brief.get("texts", {}).items():
     for part in doc.get("sections", []):
         print(f"  # {part.get('title', '')}  ({len(part.get('story_ids', []))} stories)")
         print(f"    {part.get('text', '')}")
+
+first = (load(root / "stories.first.json") or {}).get("stories")
+if first is not None:
+    before = {s["id"]: s for s in first}
+    after = {s["id"]: s for s in stories}
+    section(f"change since the first pass: {len(before)} -> {len(after)} stories")
+    print("    gone:", [before[i]["title"][:60] for i in before if i not in after])
+    print("    new:", [after[i]["title"][:60] for i in after if i not in before])
+    for i in after:
+        if i in before and (before[i]["title"] != after[i]["title"] or before[i].get("report_count") != after[i].get("report_count")):
+            print(f"    changed [{i}] reports {before[i].get('report_count')} -> {after[i].get('report_count')}: "
+                  f"{before[i]['title'][:50]!r} -> {after[i]['title'][:50]!r}")

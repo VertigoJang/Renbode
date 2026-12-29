@@ -74,10 +74,12 @@ class State:
             write_json(self.folder / name, data)
 
 
-# Whose headline stands for a story that several outlets carry: the best tier first, and within a
-# tier wire services and official bodies, then independent newsrooms, then publicly or state
-# funded ones, then state media. The earliest report wins a tie.
+# Order of a story's source list: the best tier first, and within a tier wire services and
+# official bodies, then independent newsrooms, then publicly or state funded ones, then state media.
 TYPE_ORDER = {"wire": 0, "official": 0, "independent": 1, "public_or_state_funded": 2, "state_media": 3}
+# Whose headline names a story: a newsroom's report before an official body's statement, because
+# a statement is one party's words about the event. The kind of outlet counts before its tier.
+LEAD_ORDER = {"wire": 0, "independent": 1, "public_or_state_funded": 2, "official": 3, "state_media": 4}
 
 
 # Markers of live pages, replays, picture galleries and wire revisions. Such a headline may be
@@ -91,18 +93,21 @@ def _noisy(title: str) -> bool:
     return text.startswith(_NOISY_START) or text.endswith(("– live", "- live", "— live"))
 
 
-def pick_lead(members: list[dict], sources: dict[str, dict]) -> dict:
+def pick_lead(members: list[dict], sources: dict[str, dict], urgent_ids: frozenset[str] | set[str] = frozenset()) -> dict:
     """The report whose headline stands for the whole story.
 
-    With three or more reports it is one of the most typical headlines (the most words in
-    common with the others), so one unusual angle or one outlet's strong wording does not
-    name the story. Among those, TYPE_ORDER decides.
+    Reports the AI marked as the incident itself ("urgent": happening now) come first, so a large
+    story is named by the event and not by one of its many explainers. With three or more
+    candidates it is one of the most typical headlines (the most words in common with the
+    others), so one unusual angle or one outlet's strong wording does not name the story.
+    Among those, LEAD_ORDER decides.
     """
     def rank(member: dict) -> tuple:
         src = sources[member["source_id"]]
-        return (int(src.get("tier", 4)), TYPE_ORDER.get(src.get("type", "independent"), 1), member["published"])
+        return (LEAD_ORDER.get(src.get("type", "independent"), 1), int(src.get("tier", 4)), member["published"])
 
     pool = [m for m in members if not _noisy(m["title"])] or members
+    pool = [m for m in pool if m["id"] in urgent_ids] or pool
     if len(pool) >= 3:
         words = [tokens(m["title"]) for m in pool]
         central = []
@@ -115,10 +120,11 @@ def pick_lead(members: list[dict], sources: dict[str, dict]) -> dict:
     return min(pool, key=rank)
 
 
-def _story(members: list[dict], sources: dict[str, dict], story_id: str, countries: list[str], cred: dict, prio: str, by: str) -> dict:
+def _story(members: list[dict], sources: dict[str, dict], story_id: str, countries: list[str], cred: dict, prio: str, by: str,
+           urgent_ids: frozenset[str] | set[str] = frozenset()) -> dict:
     members.sort(key=lambda m: (int(sources[m["source_id"]].get("tier", 4)),
                                 TYPE_ORDER.get(sources[m["source_id"]].get("type", "independent"), 1), m["published"]))
-    lead = pick_lead(members, sources)
+    lead = pick_lead(members, sources, urgent_ids)
     seen: set[str] = set()
     source_list = []
     for member in members:
@@ -176,10 +182,10 @@ def build_stories(items: list[dict], feeds: list[dict], gazetteer: Gazetteer, se
             for code in decisions[member["id"]].get("countries", []):
                 if code not in countries:
                     countries.append(code)
-        urgent = any(decisions[m["id"]].get("urgent") for m in members)
+        urgent_ids = {m["id"] for m in members if decisions[m["id"]].get("urgent")}
         independent = cred["factors"].get("independent_sources", 0)
-        prio = "high" if urgent and independent >= 2 else "medium" if urgent or independent >= 2 else "low"
-        stories.append(_story(members, sources, group_id, countries, cred, prio, "ai"))
+        prio = "high" if urgent_ids and independent >= 2 else "medium" if urgent_ids or independent >= 2 else "low"
+        stories.append(_story(members, sources, group_id, countries, cred, prio, "ai", urgent_ids))
     for members in cluster(undecided):
         cred = score(members, sources)
         text = " ".join(m["title"] + " " + m.get("summary", "") for m in members)
@@ -259,6 +265,7 @@ def ai_decisions(settings: Settings, items: list[dict], feeds: list[dict], valid
 def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: State, chat=None) -> dict:
     feeds = load_feeds(settings.feeds_file)
     failures: list[dict] = []
+    unchanged: list[str] = []  # feeds that answered "nothing new" to a conditional request
     if fixtures:
         items = []
         for feed in feeds:
@@ -267,7 +274,7 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
                 items.extend(parse_feed(file.read_bytes(), feed))
     else:
         cache = state.load("feeds.json", {})
-        items, failures = fetch_all(feeds, settings.http_timeout, cache)
+        items, failures = fetch_all(feeds, settings.http_timeout, cache, unchanged=unchanged)
         state.save("feeds.json", cache)
     # A feed item without a date gets the time we first saw it, remembered across runs,
     # so it ages out like everything else instead of looking new forever.
@@ -316,7 +323,7 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
     for item in items:
         per_feed[item["source_id"]] = per_feed.get(item["source_id"], 0) + 1
     return {"stories": len(stories), "alerts": len(alerts), "new_alerts": len(fresh), "briefing_requested": requested,
-            "failed_feeds": failures, "feeds": len(feeds), "feed_items": per_feed, "ai": ai_report,
+            "failed_feeds": failures, "feeds": len(feeds), "unchanged_feeds": unchanged, "feed_items": per_feed, "ai": ai_report,
             "by_ai": sum(1 for s in stories if s["classified_by"] == "ai"),
             "by_rule": sum(1 for s in stories if s["classified_by"] == "rule")}
 
@@ -330,7 +337,7 @@ def stage_aircraft(settings: Settings, fixtures: Path | None, now: datetime, sta
     else:
         snap = aircraft_mod.snapshot(min(settings.http_timeout, 15))
     write_json(settings.out_dir / "aircraft.json", snap)
-    return {"aircraft": len(snap["aircraft"])}
+    return {"aircraft": len(snap["aircraft"]), "received": snap.get("received")}
 
 
 def stage_briefing(settings: Settings, fixtures: Path | None, now: datetime, state: State) -> dict:
