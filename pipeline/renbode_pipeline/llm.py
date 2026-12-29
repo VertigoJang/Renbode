@@ -26,7 +26,7 @@ class LLMError(RuntimeError):
 
 
 def chat(settings: Settings, system: str, user: str, retries: int = 3, model: str | None = None,
-         temperature: float = 0.2) -> str:
+         temperature: float = 0.2, timeout: int = 120) -> str:
     body = json.dumps(
         {
             "model": model or settings.llm_model,
@@ -47,7 +47,7 @@ def chat(settings: Settings, system: str, user: str, retries: int = 3, model: st
             },
         )
         try:
-            with urllib.request.urlopen(req, timeout=120) as resp:  # noqa: S310
+            with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
                 data = json.loads(resp.read())
             return data["choices"][0]["message"]["content"]
         except urllib.error.HTTPError as exc:
@@ -66,8 +66,8 @@ def chat(settings: Settings, system: str, user: str, retries: int = 3, model: st
 
 
 def chat_json(settings: Settings, system: str, user: str, model: str | None = None, temperature: float = 0.2,
-              retries: int = 3) -> dict:
-    text = _FENCE.sub("", chat(settings, system, user, retries=retries, model=model, temperature=temperature).strip())
+              retries: int = 3, timeout: int = 120) -> dict:
+    text = _FENCE.sub("", chat(settings, system, user, retries=retries, model=model, temperature=temperature, timeout=timeout).strip())
     try:
         return json.loads(text)
     except ValueError as exc:

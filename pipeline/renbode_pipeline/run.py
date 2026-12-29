@@ -161,6 +161,9 @@ def build_stories(items: list[dict], feeds: list[dict], gazetteer: Gazetteer, se
         seen_urls.add(item["url"])
         decision = decisions.get(item["id"])
         if decision is None:
+            fresh = now - datetime.fromisoformat(item["published"]) < timedelta(minutes=settings.ai_grace_minutes)
+            if settings.llm_enabled and fresh:
+                continue  # the AI gets another chance on the next runs
             if is_conflict(item):
                 undecided.append(item)
         elif decision.get("conflict"):
@@ -239,7 +242,8 @@ def ai_decisions(settings: Settings, items: list[dict], feeds: list[dict], valid
             found, used, errors = ai_classify.classify(
                 settings, pending, {f["id"]: f for f in feeds}, known, valid_codes,
                 settings.max_classify_calls_per_day - used_today,
-                chat or (lambda cfg, system, user: chat_json(cfg, system, user, model=cfg.model_for("classify"), temperature=0.0)),
+                chat or (lambda cfg, system, user: chat_json(cfg, system, user, model=cfg.model_for("classify"), temperature=0.0,
+                                                             retries=2, timeout=cfg.classify_call_timeout)),
                 profiles, stats)
             decisions.update(found)
             state.save("ai_budget.json", {"day": today, "calls": used_today + used})

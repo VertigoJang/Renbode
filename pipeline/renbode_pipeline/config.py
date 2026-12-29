@@ -57,6 +57,13 @@ class Settings:
     # Seconds to wait between labelling calls of one run. Only a first run sends several calls
     # in a row; a model with a small per-minute allowance needs the pause then.
     classify_pause_seconds: float = field(default_factory=lambda: float(os.environ.get("RENBODE_CLASSIFY_PAUSE", "0")))
+    # Labelling must not hold up the news run: one call may take this long at most, and when the
+    # whole run has spent the budget the remaining headlines wait for the next run.
+    classify_call_timeout: int = 45
+    classify_time_budget_seconds: float = field(default_factory=lambda: float(os.environ.get("RENBODE_CLASSIFY_TIME_BUDGET", "150")))
+    # A new headline the AI has not answered for yet (busy model, time budget) is held back this
+    # long before the keyword rules take it, so a story does not appear by rule and then change.
+    ai_grace_minutes: int = 15
     story_window_hours: int = 48
     alert_window_hours: int = 6
     max_stories: int = 300

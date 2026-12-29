@@ -184,9 +184,13 @@ def classify(
     errors: list[str] = []
     used = 0
     known = list(known)
+    started = time.monotonic()
     for start in range(0, len(pending), BATCH):
         if used >= calls_left:
             errors.append("daily classification budget reached; remaining items use keyword rules")
+            break
+        if used and time.monotonic() - started > settings.classify_time_budget_seconds:
+            errors.append("time budget for this run reached; remaining items wait for the next run")
             break
         batch = pending[start : start + BATCH]
         shown = known[-KNOWN_SHOWN:]

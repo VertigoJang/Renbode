@@ -183,9 +183,19 @@ class AiClassifyTests(unittest.TestCase):
         self.assertEqual(story["classified_by"], "ai")
 
     def test_keyword_rules_alone_get_the_same_input_wrong(self):
-        stories = build_stories(self.items, self.feeds, self.gaz, self.settings, self.now, {})
+        no_ai = Settings(out_dir=Path("."), llm_base_url="", llm_api_key="", llm_model="")
+        stories = build_stories(self.items, self.feeds, self.gaz, no_ai, self.now, {})
         self.assertEqual(len(stories), 5)  # three separate stories for one event, plus two false alarms
         self.assertTrue(all(s["classified_by"] == "rule" for s in stories))
+
+    def test_unanswered_new_headline_waits_before_rules_take_it(self):
+        from datetime import timedelta
+
+        # With AI configured, a headline it has not answered for is held back for a while...
+        self.assertEqual(build_stories(self.items, self.feeds, self.gaz, self.settings, self.now, {}), [])
+        # ...and handled by the keyword rules once it is older than the grace period.
+        later = self.now + timedelta(minutes=self.settings.ai_grace_minutes + 1)
+        self.assertEqual(len(build_stories(self.items, self.feeds, self.gaz, self.settings, later, {})), 5)
 
     def test_bad_answers_are_dropped_not_trusted(self):
         reply = {"items": [
@@ -200,6 +210,15 @@ class AiClassifyTests(unittest.TestCase):
         garbage, _, errors = self.decide({"oops": 1})
         self.assertEqual(garbage, {})
         self.assertEqual(len(errors), 1)
+
+    def test_time_budget_stops_a_slow_run_after_the_first_call(self):
+        many = [dict(self.items[0], id=f"x{n}", url=f"https://example.org/x{n}") for n in range(90)]  # three batches
+        slow = Settings(out_dir=Path("."), llm_base_url="http://127.0.0.1:9", llm_api_key="k", llm_model="m",
+                        classify_time_budget_seconds=-1)
+        calls = []
+        _, used, errors = ai_classify.classify(slow, many, FEEDS, [], {"UA"}, 10, lambda *_: calls.append(1) or {"items": []})
+        self.assertEqual((used, len(calls)), (1, 1))
+        self.assertIn("time budget", errors[0])
 
     def test_budget_zero_makes_no_calls(self):
         decisions, used, errors = self.decide(self.good, calls_left=0)
