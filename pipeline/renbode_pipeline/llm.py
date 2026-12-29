@@ -51,7 +51,12 @@ def chat(settings: Settings, system: str, user: str, retries: int = 3, model: st
                 data = json.loads(resp.read())
             return data["choices"][0]["message"]["content"]
         except urllib.error.HTTPError as exc:
-            last = f"HTTP {exc.code}"
+            # The provider's own words say why (busy, quota, unknown model). Never contains the key.
+            try:
+                detail = " ".join(exc.read(600).decode("utf-8", "replace").split())[:240]
+            except OSError:
+                detail = ""
+            last = f"HTTP {exc.code}" + (f" {detail}" if detail else "")
             if exc.code not in (429, 500, 502, 503):
                 break
         except (urllib.error.URLError, KeyError, IndexError, ValueError, TimeoutError) as exc:

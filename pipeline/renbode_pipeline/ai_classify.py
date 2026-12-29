@@ -47,7 +47,9 @@ SYSTEM = (
     "follow-ups, reactions, statements, protests, explainers, analysis and live updates. Wording and "
     "outlet do not matter. Check every existing story and earlier item before answering null. A "
     "separate incident is a separate event even inside the same war (another strike on another day, "
-    "another front, another country): answer null for it.\n"
+    "another front, another country): answer null for it. Example: 'Russian strikes kill 4 in Kyiv' "
+    "and 'How Ukraine is fighting Russia around the world' are two events. A feature, briefing or "
+    "analysis about a whole war joins a story only when it is about that story's incident.\n"
     'Reply with JSON only: {"items":[{"n":1,"conflict":true,"countries":["XX"],"urgent":false,"same_as":null}]}'
 )
 

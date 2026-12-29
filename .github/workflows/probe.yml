@@ -9,6 +9,10 @@ on:
         description: "Also write one briefing (uses the writing model's small daily allowance)"
         type: boolean
         default: true
+      classify_model:
+        description: "Try another model for labelling headlines (empty = the saved setting)"
+        type: string
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -31,8 +35,13 @@ jobs:
           RENBODE_LLM_MODEL_BRIEFING: ${{ secrets.RENBODE_LLM_MODEL_BRIEFING }}
           RENBODE_LLM_MODEL_TRANSLATE: ${{ secrets.RENBODE_LLM_MODEL_TRANSLATE }}
           WITH_BRIEFING: ${{ inputs.briefing }}
+          TRY_CLASSIFY_MODEL: ${{ inputs.classify_model }}
         run: |
           mkdir -p "$RUNNER_TEMP/probe/data"
+          if [ -n "$TRY_CLASSIFY_MODEL" ]; then
+            export RENBODE_LLM_MODEL_CLASSIFY="$TRY_CLASSIFY_MODEL"
+            echo "labelling model for this run: $TRY_CLASSIFY_MODEL"
+          fi
           python tools/list_models.py || true
           python -m renbode_pipeline.run news --out "$RUNNER_TEMP/probe/data" --state "$RUNNER_TEMP/probe/state"
           python -m renbode_pipeline.run aircraft --out "$RUNNER_TEMP/probe/data" --state "$RUNNER_TEMP/probe/state"
