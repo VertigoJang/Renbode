@@ -244,6 +244,7 @@ def ai_decisions(settings: Settings, items: list[dict], feeds: list[dict], valid
         errors: list[str] = []
         stats: dict = {}
         used = 0
+        found: dict[str, dict] = {}
         if pending:
             found, used, errors = ai_classify.classify(
                 settings, pending, {f["id"]: f for f in feeds}, known, valid_codes,
@@ -253,9 +254,44 @@ def ai_decisions(settings: Settings, items: list[dict], feeds: list[dict], valid
                 profiles, stats)
             decisions.update(found)
             state.save("ai_budget.json", {"day": today, "calls": used_today + used})
+        # Second look at large stories that may be one event (see ai_classify.merge_candidates).
+        joined = 0
+        memo = state.load("ai_merges.json", {})
+        asked = memo.get("asked") if isinstance(memo.get("asked"), dict) else {}
+        groups: dict[str, list[dict]] = {}
+        for item in recent:
+            decision = decisions.get(item["id"])
+            if decision and decision.get("conflict"):
+                groups.setdefault(decision["group"], []).append({**decision, "title": decision.get("title", item["title"]), "id": item["id"]})
+        pairs = ai_classify.merge_candidates(groups, asked)
+        if pairs and used_today + used < settings.max_classify_calls_per_day:
+            used += 1
+            try:
+                ask = chat or (lambda cfg, system, user: chat_json(cfg, system, user, model=cfg.model_for("classify"), temperature=0.0,
+                                                                   retries=2, timeout=cfg.classify_call_timeout))
+                answers = ai_classify.ask_same_event(settings, pairs, groups, ask)
+            except ai_classify.LLMError as exc:
+                answers = {}
+                errors.append(f"second look: {exc}")
+            asked.update(answers)
+            moved: dict[str, str] = {}  # dropped story -> story it joined
+            for larger, smaller in pairs:
+                if answers.get(ai_classify.pair_key(larger, smaller)):
+                    keep = moved.get(larger, larger)
+                    if moved.get(smaller, smaller) == keep:
+                        continue
+                    for report_row in groups[smaller]:
+                        decisions[report_row["id"]]["group"] = keep
+                    moved[smaller] = keep
+                    joined += 1
+            live_groups = {d["group"] for d in decisions.values() if d.get("conflict")}
+            asked = {key: value for key, value in asked.items() if all(part in live_groups for part in key.split("|"))}
+            state.save("ai_merges.json", {"asked": asked})
+            state.save("ai_budget.json", {"day": today, "calls": used_today + used})
         report = {"sent": len(pending), "calls": used, "calls_today": used_today + used, "errors": errors,
                   "answered": len(found) if pending else 0,
-                  "merges": stats.get("merges", 0), "merges_rejected": stats.get("merges_rejected", 0)}
+                  "merges": stats.get("merges", 0), "merges_rejected": stats.get("merges_rejected", 0),
+                  "stories_compared": len(pairs), "stories_joined": joined}
     live = {item["id"] for item in recent}
     decisions = {key: value for key, value in decisions.items() if key in live}  # forget aged-out headlines
     state.save("ai_items.json", decisions)

@@ -344,6 +344,58 @@ class EventStoryTests(unittest.TestCase):
         self.assertEqual(story["sources"][0]["id"], "un-news")  # the source list still starts with the best tier
 
 
+class SecondLookTests(unittest.TestCase):
+    """Two large stories about one event are joined after a second question to the model."""
+
+    TITLES = ["US ambassador says Cuba's regime is shaky", "Key moments leading to the U.S. strike on Cuba",
+              "Trump says U.S. strike on Cuba targeted weapons", "US launches military attack on Cuba",
+              "Witnesses in Havana say they saw drones", "Why has the US launched an attack on Cuba?"]
+
+    def run_twice(self, same):
+        now = datetime.now(timezone.utc)
+        feeds = ["bbc-world", "nyt-world", "guardian-world", "breaking-defense", "npr-world", "france24"]
+        items = [{"id": f"s{n}", "title": title, "summary": "", "url": f"https://example.org/s{n}", "published": now.isoformat(),
+                  "source_id": feeds[n]} for n, title in enumerate(self.TITLES)]
+        label = {"items": [{"n": n + 1, "conflict": True, "countries": ["US", "CU"], "urgent": n == 3,
+                            "same_as": None if n in (0, 3) else ("N1" if n < 3 else "N4")} for n in range(6)]}
+        asked = []
+
+        def chat(_settings, _system, user):
+            if user.startswith("PAIR"):
+                asked.append(user)
+                return {"pairs": [{"n": 1, "same": same}]}
+            return label
+
+        settings = Settings(out_dir=Path("."), llm_base_url="http://127.0.0.1:9", llm_api_key="k", llm_model="m")
+        with tempfile.TemporaryDirectory() as tmp:
+            state = State(Path(tmp))
+            decisions, report = ai_decisions(settings, items, list(FEEDS.values()), {"US", "CU"}, now, state, chat)
+            _, again = ai_decisions(settings, items, list(FEEDS.values()), {"US", "CU"}, now, state, chat)
+        stories = build_stories(items, list(FEEDS.values()), Gazetteer(DATA_DIR / "countries.json"), settings, now, decisions)
+        return stories, report, again, asked
+
+    def test_same_event_becomes_one_story_and_is_asked_once(self):
+        stories, report, again, asked = self.run_twice(same=True)
+        self.assertEqual((len(stories), stories[0]["report_count"]), (1, 6))
+        self.assertEqual(stories[0]["title"], "US launches military attack on Cuba")  # the report marked as the incident
+        self.assertEqual((report["stories_compared"], report["stories_joined"], report["calls"]), (1, 1, 2))
+        self.assertEqual((len(asked), again["stories_compared"], again["calls"]), (1, 0, 0))
+        self.assertIn("A (3 reports)", asked[0])
+
+    def test_different_events_stay_apart_and_the_answer_is_remembered(self):
+        stories, report, again, asked = self.run_twice(same=False)
+        self.assertEqual(sorted(s["report_count"] for s in stories), [3, 3])
+        self.assertEqual((report["stories_joined"], len(asked), again["stories_compared"]), (0, 1, 0))
+
+    def test_small_or_unrelated_stories_are_not_compared(self):
+        def reports(n, countries):
+            return [{"title": "t", "countries": countries}] * n
+
+        groups = {"a": reports(5, ["US", "CU"]), "b": reports(3, ["CU", "US"]), "c": reports(2, ["US", "CU"]), "d": reports(4, ["UA", "RU"])}
+        self.assertEqual(ai_classify.merge_candidates(groups, {}), [("a", "b")])
+        self.assertEqual(ai_classify.merge_candidates(groups, {ai_classify.pair_key("b", "a"): False}), [])
+
+
 class RobustnessTests(unittest.TestCase):
     def test_gzip_feed_is_unpacked(self):
         import gzip
@@ -390,6 +442,30 @@ class RobustnessTests(unittest.TestCase):
         self.assertEqual(used, ["strong"] + ["bulk"] * 10)
         self.assertEqual((brief["ai_generated"], brief["model"], len(brief["texts"])), (True, "bulk", 10))
         self.assertEqual(brief["errors"], ["write #1: HTTP 503"])
+
+    def test_failed_translation_gets_a_second_try(self):
+        from renbode_pipeline.llm import LLMError
+
+        settings = Settings(out_dir=Path("."), llm_base_url="http://127.0.0.1:9", llm_api_key="k", llm_model="m")
+        doc = {"headline": "H", "sections": [{"title": "T", "text": "X", "story_ids": ["s1"]}]}
+        seen = []
+
+        def fake(cfg, system, user, model=None, **_):
+            seen.append(system)
+            if "pt-BR" in system and sum("pt-BR" in s for s in seen) == 1:
+                raise LLMError("TimeoutError: The read operation timed out")
+            return doc
+
+        story = {"id": "s1", "title": "T", "priority": "high", "credibility": {"score": 80}, "sources": [{"name": "A"}]}
+        original = briefing.chat_json
+        briefing.chat_json = fake
+        try:
+            brief = briefing.build(settings, [story])
+        finally:
+            briefing.chat_json = original
+        self.assertEqual(len(brief["texts"]), 10)
+        self.assertEqual(len(seen), 11)  # 1 write + 9 translations + 1 repeat
+        self.assertEqual(len(brief["errors"]), 1)
 
     def test_story_title_comes_from_the_independent_newsroom_of_the_best_tier(self):
         now = datetime.now(timezone.utc)

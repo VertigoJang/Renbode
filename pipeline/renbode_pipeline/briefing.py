@@ -18,7 +18,8 @@ WRITE_SYSTEM = (
 TRANSLATE_SYSTEM = (
     "You are a professional news translator. Translate the JSON values into {language}. "
     "Keep the JSON keys, the story_ids and the structure exactly. Keep proper names accurate and use the "
-    "usual exonyms of {language}. Translate faithfully: add nothing, drop nothing. Reply with JSON only."
+    "usual exonyms of {language}. Translate faithfully: add nothing, drop nothing, and do not add a reason, "
+    "motive or judgement that the source does not state. Reply with JSON only."
 )
 
 
@@ -102,7 +103,7 @@ def build(settings: Settings, stories: list[dict], now: datetime | None = None) 
         for position, model in enumerate(writers):
             last = position == len(writers) - 1
             try:
-                draft = chat_json(settings, WRITE_SYSTEM, _story_lines(ranked), model=model, retries=3 if last else 2)
+                draft = chat_json(settings, WRITE_SYSTEM, _story_lines(ranked), model=model, retries=3 if last else 2, timeout=90)
             except LLMError as exc:
                 result["errors"].append(f"write #{position + 1}: {exc}")
                 continue
@@ -122,17 +123,28 @@ def build(settings: Settings, stories: list[dict], now: datetime | None = None) 
         source = json.dumps(english, ensure_ascii=False)
         translator = settings.model_for("translate")
         result["model_translate"] = translator
-        for code, info in LANGUAGES.items():
-            if code == "en":
-                continue
-            try:
-                translated = chat_json(settings, TRANSLATE_SYSTEM.replace("{language}", info["name"]), source, model=translator)
+        # Two rounds: a language that failed (busy model, slow answer) gets one more try at the
+        # end. A single call may not hang for long, because nine of them run one after another.
+        waiting = [code for code in LANGUAGES if code != "en"]
+        for attempt in (1, 2):
+            failed = []
+            for code in waiting:
+                # The tag settles the variety: Brazilian Portuguese, Simplified Chinese.
+                prompt = TRANSLATE_SYSTEM.replace("{language}", f"{LANGUAGES[code]['name']} ({LANGUAGES[code]['bcp47']})")
+                try:
+                    translated = chat_json(settings, prompt, source, model=translator, retries=2, timeout=60)
+                except LLMError as exc:
+                    failed.append(code)
+                    result["errors"].append(f"translate {code} (try {attempt}): {exc}")
+                    continue
                 if _valid(translated, known) and len(translated["sections"]) == len(english["sections"]):
                     result["texts"][code] = translated
                 else:
-                    result["errors"].append(f"translate {code}: unexpected JSON shape")
-            except LLMError as exc:
-                result["errors"].append(f"translate {code}: {exc}")
+                    failed.append(code)
+                    result["errors"].append(f"translate {code} (try {attempt}): unexpected JSON shape")
+            waiting = failed
+            if not waiting:
+                break
     return result
 
 
