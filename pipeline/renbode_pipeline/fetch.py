@@ -17,6 +17,7 @@ from pathlib import Path
 from .config import USER_AGENT
 
 _TAG = re.compile(r"<[^>]+>")
+_ELEMENT = re.compile(rb"<[A-Za-z_]")
 _WS = re.compile(r"\s+")
 
 
@@ -92,7 +93,9 @@ def _parse_date(value: str | None) -> datetime | None:
 
 def parse_feed(xml_bytes: bytes, source: dict) -> list[dict]:
     """Parse RSS 2.0, RDF/RSS 1.0 or Atom. Items without a title or link are dropped."""
-    head = xml_bytes[:4096].upper()
+    # A document type may only stand before the first element, however much comes before it.
+    first = _ELEMENT.search(xml_bytes)
+    head = xml_bytes[: first.start() if first else len(xml_bytes)].upper()
     if b"<!DOCTYPE" in head or b"<!ENTITY" in head:
         raise ValueError("feed declares a DOCTYPE/ENTITY; refused")
     try:

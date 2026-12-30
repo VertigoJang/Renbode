@@ -5,7 +5,7 @@ import Info from "./components/Info";
 import { BriefingPanel, Conflicts, Reports, ago, headline, when, type PickSound } from "./components/Panels";
 import { loadAll, dataUrl } from "./data";
 import { LANGS, LANG_INFO, initialLang, t, type Lang } from "./i18n";
-import { IconBell, IconVoice, IconVoiceOff, IconX } from "./icons";
+import { BrandMark, IconBell, IconVoice, IconVoiceOff, IconX } from "./icons";
 import type { Alert, AppData, ServerVoice } from "./types";
 import { announce, engineMissing, hasVoice, onSoundLog, onVoiceState, playNow, setVoice, soundLog, voiceState, voiceSupported, type Line, type Outcome, type SoundEvent, type VoiceState } from "./voice";
 
@@ -42,12 +42,17 @@ function save(key: string, value: string): void {
     /* storage is a convenience only */
   }
 }
+// Alerts already announced. Kept in the page as well: where the browser stores nothing (some
+// private windows), the same alert would otherwise be announced again at every refresh.
+const heardHere = new Set<string>();
 function heardIds(): Set<string> {
+  let stored: unknown = [];
   try {
-    return new Set(JSON.parse(load("renbode.heard") ?? "[]") as string[]);
+    stored = JSON.parse(load("renbode.heard") ?? "[]");
   } catch {
-    return new Set();
+    /* an unreadable list counts as empty */
   }
+  return new Set([...(Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : []), ...heardHere]);
 }
 
 function alertLines(alert: Alert, lang: Lang): Line[] {
@@ -159,7 +164,10 @@ export default function App() {
       }
     }
     for (const alert of fresh) if (!queue.includes(alert)) heard.add(alert.story_id);
-    save("renbode.heard", JSON.stringify([...heard].slice(-300)));
+    const kept = [...heard].slice(-300);
+    heardHere.clear();
+    kept.forEach((id) => heardHere.add(id));
+    save("renbode.heard", JSON.stringify(kept));
 
     const brief = next.briefing;
     if (brief && lastBrief.current && brief.id !== lastBrief.current && voiceRef.current.on && voiceRef.current.brief) {
@@ -426,7 +434,7 @@ export default function App() {
       {/* Top: a slim bar with the state and the key numbers only. */}
       <div className="head" ref={headRef}>
         <header className="telemetry glass">
-          <h1>Renbode</h1>
+          <h1><BrandMark />Renbode</h1>
           <span className={`badge${isStale || cut ? " badge-off" : ""}`} title={data ? when(data.stories.generated_at, lang) : ""}>
             <i aria-hidden="true" />
             {t(lang, "live")}

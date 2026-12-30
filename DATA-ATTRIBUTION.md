@@ -4,7 +4,7 @@ Renbode's code is AGPL-3.0-only (see `LICENSE`). The data it shows belongs to ot
 
 | Data | Source | Terms |
 |---|---|---|
-| Headlines and links | Each publisher's public RSS feed (`pipeline/data/feeds.json`) | Headline, link and publisher name only; articles are never copied |
+| Headlines and links | Each publisher's public RSS feed (`pipeline/data/feeds.json`) | Headline, link and publisher name only; articles are never copied. The feed's own short description of an item is read by the AI steps on the server (labelling, writing the briefing) and is kept in the server's working folder; it is not in the files the app serves |
 | Military aircraft positions | adsb.lol | ODbL 1.0 — show "adsb.lol (ODbL)" |
 | Country names, coordinates, codes | mledoze/countries | ODbL 1.0 |
 | Country borders on the globe | Natural Earth via `world-atlas` | Public domain / ISC |
@@ -20,5 +20,7 @@ Changes made to the imagery: the night lights were reduced to brightness only an
 Changes made to the country data: reduced to the fields the app uses; the Korean name of KP was changed from "조선" to "북한".
 
 Speech made on the server is machine-made, and the app says so where a server voice is chosen. The OpenRAIL-M licence of the Supertonic 3 model requires that, and forbids among other things using the speech to impersonate a person or to deceive; whoever runs a server with these voices takes on those terms.
+
+The mark (a runner carrying the globe, `web/public/icons/icon.svg`) was drawn for Renbode by its author; the app icons and the small picture in the terminal version are made from it.
 
 Do not remove the attribution shown in the app.

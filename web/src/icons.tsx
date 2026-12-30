@@ -26,3 +26,20 @@ export const IconBell = () => <Svg><path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.
 export const IconPlay = () => <Svg fill><path d="M8 5.500v13l11-6.500z" /></Svg>;
 export const IconStop = () => <Svg fill><rect x="6.500" y="6.500" width="11" height="11" rx="1.500" /></Svg>;
 export const IconChevron = () => <Svg><path d="M6 9l6 6 6-6" /></Svg>;
+
+/** Renbode's mark: a runner carrying the globe. The colours are the mark's own. */
+export function BrandMark() {
+  return (
+    <svg className="brand-mark" viewBox="6.5 -3.5 200 200" aria-hidden="true" focusable="false">
+      <path
+        fill="none" stroke="#F8FAFC" strokeWidth="13" strokeLinecap="round" strokeLinejoin="round"
+        d="M150.7 81.4L125.3 90.6L104 74L77.3 77.8L59.2 97.9M104 74L84 114M114.6 151.7L121 115.3L84 114L65.5 146L32 161.6"
+      />
+      <circle cx="115" cy="47" r="12" fill="#F8FAFC" />
+      <g transform="translate(163.1 50.8)" fill="none" stroke="#06B6D4" strokeWidth="5">
+        <circle r="25" />
+        <path d="M0-23C-15-12-15 12 0 23C15 12 15-12 0-23M-25 0H25" />
+      </g>
+    </svg>
+  );
+}

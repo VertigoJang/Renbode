@@ -31,7 +31,9 @@ jobs:
           RENBODE_LLM_MODEL_CLASSIFY: ${{ secrets.RENBODE_LLM_MODEL_CLASSIFY }}
           RENBODE_LLM_MODEL_BRIEFING: ${{ secrets.RENBODE_LLM_MODEL_BRIEFING }}
           RENBODE_LLM_MODEL_TRANSLATE: ${{ secrets.RENBODE_LLM_MODEL_TRANSLATE }}
-        run: python -m renbode_pipeline.run all --out ../web/public/data || true
+        # The working folder (feed cache, run reports) is named outside the web folder: without
+        # --state it would be web/public/state, and everything in web/public is published.
+        run: python -m renbode_pipeline.run all --out ../web/public/data --state "$RUNNER_TEMP/renbode-state" || true
       - name: Build web app
         working-directory: web
         run: npm ci && npm run build

@@ -381,8 +381,17 @@ def run_command(jobs: list[Job], timeout: float, run=subprocess.run) -> str | No
         return f"engine did not start: {type(exc).__name__}: {exc}"[:200]
     if done.returncode != 0:
         tail = (done.stderr or b"").decode("utf-8", "replace").strip().splitlines()
-        return f"engine ended with {done.returncode}: {tail[-1] if tail else ''}"[:200]
+        # Renbode's own engine says "model ready" once it can work; after that a failure is the text's.
+        loaded = f" {LOADED}" if any(line.startswith("model ready") for line in tail) else ""
+        return f"engine ended with {done.returncode}{loaded}: {tail[-1] if tail else ''}"[:200]
     return None
+
+
+def engine_down(error: str | None, made: int) -> bool:
+    """True when the engine itself did not work (it did not start, ran out of time, or ended with
+    an error without making a single file). Then no file has had its chance: a model that cannot
+    be loaded for ten minutes must not make every waiting file count as hopeless."""
+    return bool(error) and ("out of time" in error or "did not start" in error or (made == 0 and LOADED not in error))
 
 
 def as_wav(data: bytes) -> bytes:
@@ -447,6 +456,8 @@ def can_ask(memory: dict, voice: Voice, now: datetime) -> bool:
 
 
 GIVE_UP_AFTER = 3
+LOADED = "after loading its model"
+FAILED_REMEMBERED = 2000
 
 
 def worth_trying(jobs: list[Job], memory: dict) -> list[Job]:
@@ -517,16 +528,20 @@ def make(settings: Settings, jobs: list[Job], memory: dict, now: datetime, clock
             report["errors"].append(f"{group[0].voice.id}: {error}")
         failed = memory.setdefault("failed", {})
         characters = 0
+        done = [job for job in group if job.path.is_file() and job.path.stat().st_size >= 1000]
+        down = engine_down(error, len(done))
         for job in group:
-            if job.path.is_file() and job.path.stat().st_size >= 1000:
+            if job in done:
                 report["made"] += 1
                 characters += len(job.text)
                 failed.pop(job.path.name, None)
             else:
                 job.path.unlink(missing_ok=True)
                 report["left"] += 1
-                if not (error and "out of time" in error):  # the engine had its chance at this one
+                if not down:  # the engine worked and had its chance at this one
                     failed[job.path.name] = int(failed.get(job.path.name, 0)) + 1
+        for name in list(failed)[:-FAILED_REMEMBERED]:  # the oldest go: their texts are long gone
+            del failed[name]
         if characters and clock() - began > 1:
             memory["seconds_per_character"] = round((clock() - began) / characters, 4)
         for folder in folders:

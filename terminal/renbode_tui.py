@@ -49,7 +49,7 @@ import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 REFRESH_SECONDS = 30
 ALERT_MAX_AGE = 6 * 3600
 STALE_NEWS = 15 * 60
@@ -934,6 +934,86 @@ def picture_commands(x: int, y: int, cols: int, rows: int, width: int, height: i
 
 PICTURE_OFF = f"\x1b_Ga=d,d=I,i={PICTURE_ID},q=2\x1b\\"
 
+# Renbode's mark (a runner carrying the globe), 96 x 96 pixels, see-through around the drawing:
+# made from web/public/icons/icon.svg without its background. Shown beside the name where the
+# terminal can show pictures.
+ICON_ID = 7718
+ICON_SIDE = 96
+ICON_COLS, ICON_ROWS = 2, 1   # two characters side by side are about a square
+ICON = (
+    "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"
+)
+ICON_OFF = f"\x1b_Ga=d,d=I,i={ICON_ID},q=2\x1b\\"
+
+
+def icon_pixels(width: int, height: int) -> bytes:
+    """The mark as width x height pixels (red, green, blue, cover), as large as fits and in the
+    middle, averaged down from the kept picture so that it stays clean at the size of a letter."""
+    source = zlib.decompress(base64.b64decode(ICON))
+    side = max(1, min(width, height, ICON_SIDE))
+    left, top = (width - side) // 2, (height - side) // 2
+    out = bytearray(width * height * 4)
+    for py in range(side):
+        y0 = py * ICON_SIDE // side
+        y1 = max(y0 + 1, (py + 1) * ICON_SIDE // side)
+        for px in range(side):
+            x0 = px * ICON_SIDE // side
+            x1 = max(x0 + 1, (px + 1) * ICON_SIDE // side)
+            red = green = blue = cover = 0
+            for sy in range(y0, y1):
+                at = (sy * ICON_SIDE + x0) * 4
+                for _ in range(x0, x1):
+                    a = source[at + 3]
+                    red += source[at] * a
+                    green += source[at + 1] * a
+                    blue += source[at + 2] * a
+                    cover += a
+                    at += 4
+            if cover:
+                place = ((top + py) * width + left + px) * 4
+                out[place:place + 4] = bytes((red // cover, green // cover, blue // cover, cover // ((y1 - y0) * (x1 - x0))))
+    return bytes(out)
+
+
+def icon_commands(x: int, y: int, cell: tuple[float, float]) -> str:
+    """What to write to show the mark at a character position, two characters wide and one high."""
+    width, height = max(2, round(cell[0] * ICON_COLS)), max(2, round(cell[1] * ICON_ROWS))
+    data = base64.b64encode(zlib.compress(icon_pixels(width, height), 1)).decode("ascii")
+    head = f"a=T,f=32,o=z,i={ICON_ID},p=1,s={width},v={height},c={ICON_COLS},r={ICON_ROWS},z=-1,C=1,q=2"
+    parts = [f"\x1b[{y + 1};{x + 1}H"]
+    for start in range(0, len(data), 4096):
+        more = 1 if start + 4096 < len(data) else 0
+        parts.append(f"\x1b_G{head + ',' if start == 0 else ''}m={more};{data[start:start + 4096]}\x1b\\")
+    return "".join(parts)
+
 
 def cell_pixels(out) -> tuple[float, float] | None:
     """The size of one character in pixels, when the terminal tells the size of its window."""
@@ -1375,6 +1455,7 @@ class App:
         self.globe_want = str(config.get("globe") or "auto")   # auto, picture, lines or dots
         self.picture_cell: tuple[float, float] | None = None    # a character's size in pixels, when the terminal shows pictures
         self.picture: tuple[int, int, int, int] | None = None   # where this frame wants the globe's picture (x, y, columns, rows)
+        self.icon: tuple[int, int] | None = None                # where this frame wants the mark (x, y)
         self.mode = 1                   # 0 briefing, 1 reports, 2 conflicts
         self.pick = [0, 0, 0]           # selected row of the reports and conflicts lists
         self.list_top = [0, 0, 0]
@@ -1628,6 +1709,15 @@ class App:
         if self.stories():
             return self.stories()[min(self.pick[1], len(self.stories()) - 1)].get("countries", [])
         return []
+
+    def brand(self, screen: Screen, x: int, y: int, width: int, height: int) -> None:
+        """The frame that carries the name, with the mark to the left of the name where the
+        terminal can show pictures."""
+        if self.picture_cell and width >= 24:
+            screen.frame(x, y, width, height, " " * (ICON_COLS + 1) + "RENBODE")
+            self.icon = (x + 3, y)
+        else:
+            screen.frame(x, y, width, height, "RENBODE")
 
     # -- drawing: the globe --
     def globe_kind(self) -> str:
@@ -1902,7 +1992,7 @@ class App:
 
     def draw_top(self, screen: Screen, x: int, y: int, width: int, height: int, now: float) -> None:
         """One frame with the globe, the numbers beside it and, where there is room, the briefing."""
-        screen.frame(x, y, width, height, "RENBODE")
+        self.brand(screen, x, y, width, height)
         rows = height - 2
         inner = width - 4
         globe_cols = min(rows * 2, inner) if inner >= 40 else 0
@@ -1938,6 +2028,7 @@ class App:
         screen.clear()
         self.single = False
         self.picture = None
+        self.icon = None
         width, height = screen.width, screen.height
         if width < 30 or height < 8:
             screen.put(0, 0, clip(f"Renbode: {self.t(self.state)}", width), BOLD)
@@ -1947,7 +2038,7 @@ class App:
         if help_row:
             screen.put(1, height - 1, clip(self.t("help").replace("  q ", "  p ▶  q "), width - 2), DIM)
         if self.only == "globe":
-            screen.frame(0, 0, width, body, "RENBODE")
+            self.brand(screen, 0, 0, width, body)
             self.draw_globe(screen, 1, 1, width - 2, body - 2, now, labels=True)
             return
         if self.only == "detail":
@@ -1963,7 +2054,11 @@ class App:
             y = top
         else:
             state = self.t(self.state) if self.state != "live" else self.t("live")
-            x = screen.put(1, 0, "Renbode", BOLD)
+            start = 1
+            if self.picture_cell:   # the mark first, then the name
+                self.icon = (1, 0)
+                start = 1 + ICON_COLS + 1
+            x = screen.put(start, 0, "Renbode", BOLD)
             x = screen.put(x + 2, 0, state, BOLD_REVERSE if self.state == "offline" else NORMAL)
             screen.put(x + 2, 0, datetime.fromtimestamp(now, timezone.utc).strftime("%H:%M:%S UTC"), DIM)
             y = 1
@@ -2146,10 +2241,10 @@ def run(app: App, once: tuple[int, int] | None) -> None:
     threading.Thread(target=app.poll, daemon=True).start()
     out.write("\x1b[?1049h\x1b[?25l\x1b[?7l")
     shown = None   # the picture of the globe the terminal has now: where, how big, and the globe's position
+    marked = None  # the mark the terminal has now: where, and for which size of a character
     try:
         tty.setcbreak(fd)
-        if app.globe_want in ("auto", "picture"):
-            app.picture_cell = picture_cell(fd, out)
+        app.picture_cell = picture_cell(fd, out)   # also for the mark beside the name, whatever draws the globe
         size = shutil.get_terminal_size()
         screen = Screen(size.columns, size.lines)
         last = time.monotonic()
@@ -2163,8 +2258,8 @@ def run(app: App, once: tuple[int, int] | None) -> None:
                 drawn_second = -1
                 if app.picture_cell:   # a character may have another size now; clearing the screen took the picture away
                     app.picture_cell = cell_pixels(out) or app.picture_cell
-                    out.write(PICTURE_OFF)
-                    shown = None
+                    out.write(PICTURE_OFF + ICON_OFF)
+                    shown = marked = None
             moving = bool(app.target) or (app.rotate and time.time() >= app.hold_until)
             ready, _, _ = select.select([fd], [], [], 0.12 if moving else 0.25)
             dirty = False
@@ -2197,6 +2292,10 @@ def run(app: App, once: tuple[int, int] | None) -> None:
                             scale = min(1.0, 1400 / (cols * globe.cell[0]), 1400 / (rows * globe.cell[1]))
                             drawing = picture_commands(x, y, cols, rows, *globe.picture(cols, rows, scale))
                         shown = wanted
+                    mark = (app.icon, app.picture_cell) if app.icon and app.picture_cell else None
+                    if mark != marked:
+                        drawing += icon_commands(*app.icon, app.picture_cell) if mark else ICON_OFF
+                        marked = mark
                 if app.bell:
                     app.bell = False
                     out.write("\a")
@@ -2207,7 +2306,7 @@ def run(app: App, once: tuple[int, int] | None) -> None:
                     out.flush()
     finally:
         termios.tcsetattr(fd, termios.TCSADRAIN, saved)
-        out.write((PICTURE_OFF if app.picture_cell else "") + "\x1b[?7h\x1b[?25h\x1b[?1049l")
+        out.write((PICTURE_OFF + ICON_OFF if app.picture_cell else "") + "\x1b[?7h\x1b[?25h\x1b[?1049l")
         out.flush()
         app.link.close()
 

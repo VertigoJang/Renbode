@@ -839,5 +839,87 @@ class EndToEndTests(unittest.TestCase):
             self.assertEqual(len(json.loads((out / "conflicts.json").read_text())["conflicts"]), 7)
 
 
+class AuditTests(unittest.TestCase):
+    """Faults found by reading the code again (2026-12-31)."""
+
+    def answers(self, *bodies):
+        import io
+        from unittest import mock
+
+        replies = [io.BytesIO(json.dumps(body).encode()) for body in bodies]
+        return mock.patch("urllib.request.urlopen", side_effect=lambda *a, **k: replies.pop(0))
+
+    def test_an_answer_without_text_is_an_error_not_a_crash(self):
+        from unittest import mock
+
+        from renbode_pipeline import llm
+
+        settings = Settings(out_dir=Path("."), llm_base_url="http://x/v1", llm_api_key="k", llm_model="m")
+        empty = {"choices": [{"finish_reason": "content_filter", "message": {"content": None}}]}
+        with self.answers(empty, {"choices": [{"message": None}]}), mock.patch("time.sleep") as sleep:
+            with self.assertRaisesRegex(llm.LLMError, "empty answer.*content_filter|empty answer"):
+                llm.chat_json(settings, "s", "u", retries=2)
+            self.assertEqual(sleep.call_count, 1)  # between the tries, not after the last one
+        with self.answers(empty, {"choices": [{"message": {"content": '{"ok": true}'}}]}), mock.patch("time.sleep"):
+            self.assertEqual(llm.chat_json(settings, "s", "u", retries=2), {"ok": True})
+        with self.answers({"error": "odd"}, []), mock.patch("time.sleep"):
+            with self.assertRaises(llm.LLMError):
+                llm.chat_json(settings, "s", "u", retries=2)
+
+    def test_document_type_far_into_the_feed_is_still_refused(self):
+        padded = b"<?xml version='1.0'?><!--" + b"x" * 6000 + b"--><!DOCTYPE rss [<!ENTITY a 'b'>]><rss><channel/></rss>"
+        with self.assertRaisesRegex(ValueError, "DOCTYPE"):
+            parse_feed(padded, FEEDS["bbc-world"])
+        harmless = (FIXTURES / "bbc-world.xml").read_bytes().replace(b"</channel>", b"<item><title>What is a &lt;!DOCTYPE declaration</title></item></channel>")
+        self.assertTrue(parse_feed(harmless, FEEDS["bbc-world"]))  # the words inside a headline are no declaration
+
+    def test_publishers_descriptions_stay_out_of_the_public_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, state = Path(tmp) / "data", State(Path(tmp) / "state")
+            now = datetime(2026, 12, 29, 12, 0, tzinfo=timezone.utc)
+            stage_news(Settings(out_dir=out), FIXTURES, now, state)
+            public = json.loads((out / "stories.json").read_text())["stories"]
+            self.assertTrue(public)
+            self.assertFalse([story for story in public if "summary" in story])
+            kept = state.load("summaries.json", {})
+            self.assertEqual(sorted(kept), sorted(story["id"] for story in public))
+            self.assertTrue(any(kept.values()))
+            # The briefing writer still gets them.
+            seen = []
+            original = briefing.build
+            try:
+                briefing.build = lambda settings, stories, when=None: seen.extend(stories) or original(settings, stories, when)
+                run_module.briefing_mod.build = briefing.build
+                stage_briefing(Settings(out_dir=out), None, now, state)
+            finally:
+                briefing.build = run_module.briefing_mod.build = original
+            self.assertEqual({story["id"]: story["summary"] for story in seen}, kept)
+            self.assertNotIn("summary", (out / "briefing.json").read_text())
+
+    def test_only_one_stage_at_a_time_changes_the_alert_list(self):
+        import threading
+        import time as clock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            first, second = State(Path(tmp)), State(Path(tmp))  # two stages, two processes in real life
+            order = []
+
+            def other():
+                with second.publishing():
+                    order.append("second in")
+
+            with first.publishing():
+                with first.publishing():  # the stage that holds it may enter again
+                    order.append("first in")
+                thread = threading.Thread(target=other)
+                thread.start()
+                clock.sleep(0.3)
+                order.append("first out")
+            thread.join(5)
+            self.assertEqual(order, ["first in", "first out", "second in"])
+            with State(None).publishing():  # without a working folder there is nothing to share
+                pass
+
+
 if __name__ == "__main__":
     unittest.main()

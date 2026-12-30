@@ -213,6 +213,42 @@ class MakeTests(Case):
         self.assertEqual(report["made"], 0)
         self.assertIn("model not found", report["errors"][0])
 
+    def test_a_broken_engine_does_not_make_the_waiting_files_hopeless(self):
+        self.write_config(gemini=False)
+        working = self.engine.read_text()
+        self.engine.write_text("#!/bin/sh\necho 'model not found' >&2\nexit 3\n")
+        alerts, memory = [alert("a", 2)], {}
+        for _ in range(speech.GIVE_UP_AFTER + 1):  # the model cannot be loaded for a while
+            jobs = speech.worth_trying(speech.attach(self.out, alerts, self.voices()), memory)
+            self.assertEqual(len(jobs), 4)
+            speech.make(self.settings(), jobs, memory, NOW)
+        self.assertEqual(memory.get("failed"), {})
+        self.engine.write_text(working)  # repaired: everything is made
+        jobs = speech.worth_trying(speech.attach(self.out, alerts, self.voices()), memory)
+        self.assertEqual(speech.make(self.settings(), jobs, memory, NOW)["made"], 4)
+
+    def test_an_engine_that_loads_and_then_fails_at_the_only_file_gives_it_up(self):
+        self.write_config(gemini=False, languages=("ko",))
+        self.engine.write_text("#!/bin/sh\ncat >/dev/null\necho 'model ready in 1.0s' >&2\necho 'F1 ko failed: ValueError' >&2\nexit 1\n")
+        alerts, memory = [alert("a", 2)], {}
+        for _ in range(speech.GIVE_UP_AFTER):
+            jobs = speech.worth_trying(speech.attach(self.out, alerts, self.voices()), memory)
+            self.assertEqual(len(jobs), 2)
+            report = speech.make(self.settings(), jobs, memory, NOW)
+            self.assertIn(speech.LOADED, report["errors"][0])
+        self.assertEqual(speech.worth_trying(speech.attach(self.out, alerts, self.voices()), memory), [])
+
+    def test_a_file_a_working_engine_cannot_make_is_given_up_after_three_tries(self):
+        self.write_config(gemini=False)
+        os.environ["FAKE_FAIL"] = "en"
+        alerts, memory = [alert("a", 2)], {}
+        for attempt in range(speech.GIVE_UP_AFTER):
+            jobs = speech.worth_trying(speech.attach(self.out, alerts, self.voices()), memory)
+            self.assertEqual(len(jobs), 4 if attempt == 0 else 2)
+            speech.make(self.settings(), jobs, memory, NOW)
+        self.assertEqual(speech.worth_trying(speech.attach(self.out, alerts, self.voices()), memory), [])
+        self.assertEqual(sorted(set(memory["failed"].values())), [speech.GIVE_UP_AFTER])
+
     def gemini_jobs(self, count):
         alerts = [alert(f"s{n}", n + 1, ko=f"제목 {n}") for n in range(count)]
         return [job for job in speech.attach(self.out, alerts, self.voices()) if job.voice.api]

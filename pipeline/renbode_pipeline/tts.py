@@ -45,7 +45,7 @@ def synthesize(engines: dict[str, list[str]], lang: str, text: str, out_dir: Pat
         mp3 = wav.with_suffix(".mp3")
         done = subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav), "-ac", "1", "-b:a", "48k", str(mp3)],
-            capture_output=True,
+            capture_output=True, check=False, timeout=300,
         )
         if done.returncode == 0 and mp3.exists():
             wav.unlink(missing_ok=True)

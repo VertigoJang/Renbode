@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { dataUrl } from "../data";
 import { LANG_INFO, t, type Lang } from "../i18n";
 import { IconChevron, IconPlay, IconStop } from "../icons";
@@ -63,12 +63,22 @@ function StoryCard({ story, lang, countryName, onCountry, sound }: { story: Stor
   const shown = headline(story, lang);
   const more = (story.report_count ?? 0) > 1 && story.reports;
   const [playing, setPlaying] = useState(false);
+  const mine = useRef(false); // true while this card's reading is the one being played
+  // A card that leaves the screen (another tab, another country) takes its reading with it:
+  // otherwise it would go on with no button left to stop it.
+  useEffect(() => () => {
+    if (mine.current) stopListening();
+  }, []);
   const listen = () => {
     if (playing) return stopListening();
     if (!sound) return;
     stopSpeech();
     setPlaying(true);
-    listenTo(sound, "report", () => setPlaying(false));
+    mine.current = true;
+    listenTo(sound, "report", () => {
+      mine.current = false;
+      setPlaying(false);
+    });
   };
   return (
     <article className={`story story-${story.priority}`} id={`story-${story.id}`}>

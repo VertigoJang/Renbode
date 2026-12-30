@@ -68,7 +68,7 @@ time { font-variant-numeric: tabular-nums; }
 .head > * { pointer-events: auto; }
 .telemetry { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 4px 6px 4px 14px; border-radius: var(--r); }
 .telemetry h1 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: 0.01em; display: flex; align-items: center; gap: 8px; }
-.telemetry h1::before { content: ""; width: 8px; height: 8px; background: var(--amber); transform: rotate(45deg); }
+.brand-mark { width: 26px; height: 26px; flex: none; margin-inline-start: -4px; }
 .badge {
   display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700;
   color: var(--cyan); border: 1px solid rgba(6, 182, 212, 0.45); background: rgba(6, 182, 212, 0.1); white-space: nowrap;

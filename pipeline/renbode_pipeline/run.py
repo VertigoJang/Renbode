@@ -14,6 +14,8 @@ never reads a half-written file.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import hashlib
 import http.client
 import json
@@ -70,6 +72,32 @@ class State:
 
     def __init__(self, folder: Path | None):
         self.folder = folder
+        self._held = 0
+
+    @contextlib.contextmanager
+    def publishing(self):
+        """One stage at a time reads, changes and writes alerts.json and listen.json.
+
+        The news stage and the speech stage run at the same time. Without this the speech stage
+        could read the alert list, the news stage write a newer one, and the speech stage write
+        its older copy back with the sound files added: a new alert would be gone until the next
+        news run. May be entered again by the stage that holds it."""
+        if not self.folder or self._held:
+            self._held += 1
+            try:
+                yield
+            finally:
+                self._held -= 1
+            return
+        self.folder.mkdir(parents=True, exist_ok=True)
+        with open(self.folder / "publish.lock", "w", encoding="utf-8") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            self._held = 1
+            try:
+                yield
+            finally:
+                self._held = 0
+                fcntl.flock(handle, fcntl.LOCK_UN)
 
     def load(self, name: str, default: dict) -> dict:
         if not self.folder:
@@ -435,15 +463,19 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
     # How many news sources answered this time. With none, the stories below are the remembered
     # ones and the app says that collection is interrupted.
     reached = len(feeds) - len(failures)
+    # The publisher's own short description helps the briefing writer but is the publisher's text:
+    # it stays in the working folder. The public file carries headline, link and outlet only.
+    state.save("summaries.json", {s["id"]: s.pop("summary", "") for s in stories})
     write_json(settings.out_dir / "stories.json", {"generated_at": now.isoformat(), "sources_total": len(feeds),
                                                    "sources_reached": reached, "stories": stories, "countries": countries})
     write_json(settings.out_dir / "conflicts.json", {"generated_at": now.isoformat(), "conflicts": conflicts})
     # Spoken alerts: name the sound files that exist; the speech stage makes the missing ones.
     voices = speech_mod.usable(speech_mod.load_voices(settings.tts_file), settings)
-    unspoken = speech_mod.attach(settings.out_dir, alerts, voices) if voices else []
-    untried = speech_mod.test_jobs(settings.out_dir, voices)
-    write_json(settings.out_dir / "alerts.json", {"generated_at": now.isoformat(), "voices": speech_mod.listing(voices, settings.out_dir), "alerts": alerts})
-    unread = speech_mod.worth_trying(publish_listen(settings, voices, now)[1], state.load("speech.json", {}))
+    with state.publishing():
+        unspoken = speech_mod.attach(settings.out_dir, alerts, voices) if voices else []
+        untried = speech_mod.test_jobs(settings.out_dir, voices)
+        write_json(settings.out_dir / "alerts.json", {"generated_at": now.isoformat(), "voices": speech_mod.listing(voices, settings.out_dir), "alerts": alerts})
+        unread = speech_mod.worth_trying(publish_listen(settings, voices, now)[1], state.load("speech.json", {}))
     if (unspoken or untried or unread) and state.folder:
         state.folder.mkdir(parents=True, exist_ok=True)
         (state.folder / "speech.request").write_text(now.isoformat(), encoding="utf-8")
@@ -502,6 +534,9 @@ def stage_aircraft(settings: Settings, fixtures: Path | None, now: datetime, sta
 
 def stage_briefing(settings: Settings, fixtures: Path | None, now: datetime, state: State) -> dict:
     stories = read_json(settings.out_dir / "stories.json", {"stories": []})["stories"]  # type: ignore[index]
+    notes = state.load("summaries.json", {})
+    for story in stories:
+        story["summary"] = str(notes.get(story["id"], ""))
     memo = state.load("briefing.json", {})
     signature = hashlib.sha1(" ".join(s["id"] for s in briefing_mod.rank(stories)[:25]).encode()).hexdigest()
     today = now.strftime("%Y-%m-%d")
@@ -533,8 +568,11 @@ def stage_briefing(settings: Settings, fixtures: Path | None, now: datetime, sta
     write_json(settings.out_dir / "briefing.json", brief)
     # A new briefing is read aloud by the server's voices: ask the speech stage for the files.
     voices = speech_mod.usable(speech_mod.load_voices(settings.tts_file), settings)
-    if voices and state.folder and speech_mod.worth_trying(publish_listen(settings, voices, now)[1], state.load("speech.json", {})):
-        (state.folder / "speech.request").write_text(now.isoformat(), encoding="utf-8")
+    if voices and state.folder:
+        with state.publishing():
+            unread = speech_mod.worth_trying(publish_listen(settings, voices, now)[1], state.load("speech.json", {}))
+        if unread:
+            (state.folder / "speech.request").write_text(now.isoformat(), encoding="utf-8")
     return {"languages": sorted(brief["texts"]), "audio": sorted(brief["audio"]), "ai": brief["ai_generated"],
             "model": brief["model"], "model_translate": brief.get("model_translate"),
             "errors": errors, "used_today": used}
@@ -563,25 +601,28 @@ def stage_speech(settings: Settings, fixtures: Path | None, now: datetime, state
     report: dict = {"voices": [v.id for v in voices], "made": 0, "left": 0, "errors": []}
 
     def current() -> tuple[dict, list]:
-        doc = read_json(path, {})
-        if not isinstance(doc, dict) or not isinstance(doc.get("alerts"), list):
-            return {}, []
-        # Alerts first; the sentences for trying a voice are made once and can wait behind them;
-        # last comes what is only heard when somebody asks for it.
-        return doc, speech_mod.worth_trying(speech_mod.attach(settings.out_dir, doc["alerts"], voices) + speech_mod.test_jobs(settings.out_dir, voices)
-                                            + publish_listen(settings, voices, now)[1], memory)
+        with state.publishing():
+            doc = read_json(path, {})
+            if not isinstance(doc, dict) or not isinstance(doc.get("alerts"), list):
+                return {}, []
+            # Alerts first; the sentences for trying a voice are made once and can wait behind them;
+            # last comes what is only heard when somebody asks for it.
+            return doc, speech_mod.worth_trying(speech_mod.attach(settings.out_dir, doc["alerts"], voices) + speech_mod.test_jobs(settings.out_dir, voices)
+                                                + publish_listen(settings, voices, now)[1], memory)
 
     def publish() -> list:
-        # The news stage may have written a newer list meanwhile: name the files in what is there now.
-        doc = read_json(path, {})
-        if not isinstance(doc, dict) or not isinstance(doc.get("alerts"), list):
-            return []
-        before = json.dumps(doc, sort_keys=True)
-        missing = speech_mod.attach(settings.out_dir, doc["alerts"], voices)
-        doc["voices"] = speech_mod.listing(voices, settings.out_dir)
-        if json.dumps(doc, sort_keys=True) != before:
-            write_json(path, doc)
-        return missing + speech_mod.test_jobs(settings.out_dir, voices) + publish_listen(settings, voices, now)[1]
+        # The news stage may have written a newer list meanwhile: name the files in what is there
+        # now, and let nobody write between this reading and this writing.
+        with state.publishing():
+            doc = read_json(path, {})
+            if not isinstance(doc, dict) or not isinstance(doc.get("alerts"), list):
+                return []
+            before = json.dumps(doc, sort_keys=True)
+            missing = speech_mod.attach(settings.out_dir, doc["alerts"], voices)
+            doc["voices"] = speech_mod.listing(voices, settings.out_dir)
+            if json.dumps(doc, sort_keys=True) != before:
+                write_json(path, doc)
+            return missing + speech_mod.test_jobs(settings.out_dir, voices) + publish_listen(settings, voices, now)[1]
 
     if not voices:
         if request:
@@ -605,9 +646,10 @@ def stage_speech(settings: Settings, fixtures: Path | None, now: datetime, state
         if result["errors"] and not result["made"]:
             break  # an engine that does not work: do not try the long list with it
     missing = publish()
-    doc = read_json(path, {})
-    if isinstance(doc, dict) and isinstance(doc.get("alerts"), list):
-        report["removed"] = speech_mod.prune(settings.out_dir, doc["alerts"], voices=voices, listen=publish_listen(settings, voices, now)[0])
+    with state.publishing():
+        doc = read_json(path, {})
+        if isinstance(doc, dict) and isinstance(doc.get("alerts"), list):
+            report["removed"] = speech_mod.prune(settings.out_dir, doc["alerts"], voices=voices, listen=publish_listen(settings, voices, now)[0])
     report["left"] = speech_mod.waiting(missing, memory, now)
     report["seconds"] = round(clock() - started, 1)
     report["speech_model_calls_today"] = dict(memory.get("calls", {}))

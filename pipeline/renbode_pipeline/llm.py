@@ -10,6 +10,7 @@ RENBODE_LLM_MODEL (all tasks), or RENBODE_LLM_MODEL_CLASSIFY / _BRIEFING per tas
 """
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import time
@@ -49,7 +50,12 @@ def chat(settings: Settings, system: str, user: str, retries: int = 3, model: st
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
                 data = json.loads(resp.read())
-            return data["choices"][0]["message"]["content"]
+            choice = data["choices"][0]
+            content = (choice.get("message") or {}).get("content")
+            if not isinstance(content, str) or not content.strip():
+                # A provider may answer without any text (its content filter, or an empty reply).
+                raise ValueError(f"empty answer (finish_reason {choice.get('finish_reason')!r})")
+            return content
         except urllib.error.HTTPError as exc:
             # The provider's own words say why (busy, quota, unknown model). Never contains the key.
             try:
@@ -59,9 +65,10 @@ def chat(settings: Settings, system: str, user: str, retries: int = 3, model: st
             last = f"HTTP {exc.code}" + (f" {detail}" if detail else "")
             if exc.code not in (429, 500, 502, 503):
                 break
-        except (urllib.error.URLError, KeyError, IndexError, ValueError, TimeoutError) as exc:
+        except (urllib.error.URLError, http.client.HTTPException, KeyError, IndexError, ValueError, TypeError, AttributeError, TimeoutError, ConnectionError) as exc:
             last = f"{type(exc).__name__}: {exc}"
-        time.sleep(5 * (attempt + 1))  # free tiers rate-limit: back off instead of hammering
+        if attempt + 1 < retries:
+            time.sleep(5 * (attempt + 1))  # free tiers rate-limit: back off instead of hammering
     raise LLMError(last)
 
 

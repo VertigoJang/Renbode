@@ -11,7 +11,6 @@ export interface Story {
   title: string;
   /** The headline in the other app languages, translated by AI. Missing until translated. */
   titles?: Record<string, string>;
-  summary: string;
   published: string;
   updated: string;
   countries: string[];

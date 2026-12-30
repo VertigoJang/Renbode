@@ -174,6 +174,58 @@ class GlobeTests(unittest.TestCase):
         self.assertEqual(set(pixels[0::4]) | set(pixels[1::4]) | set(pixels[2::4]), {255})   # white only
         self.assertIn(f"i={tui.PICTURE_ID}", tui.PICTURE_OFF)
 
+    def test_the_mark_is_a_small_clean_picture_in_its_own_colours(self):
+        import base64
+        import zlib
+        whole = zlib.decompress(base64.b64decode(tui.ICON))
+        self.assertEqual(len(whole), tui.ICON_SIDE * tui.ICON_SIDE * 4)
+        self.assertEqual(tui.icon_pixels(tui.ICON_SIDE, tui.ICON_SIDE), whole)       # at its own size: untouched
+        small = tui.icon_pixels(20, 21)                                              # two characters of 10 x 21 pixels
+        self.assertEqual(len(small), 20 * 21 * 4)
+        pixels = [tuple(small[i:i + 4]) for i in range(0, len(small), 4)]
+        self.assertEqual(pixels[0][3], 0)                                            # see-through around the drawing
+        solid = [p for p in pixels if p[3] > 128]
+        self.assertGreater(len(solid), 40)
+        self.assertTrue(any(min(p[:3]) > 200 for p in solid), "the white runner is missing")
+        self.assertTrue(any(p[2] > 150 and p[0] < 90 for p in pixels if p[3] > 60), "the cyan globe is missing")
+        self.assertEqual({p[3] for p in pixels[20 * 20:]}, {0})                      # the square sits in the middle: one empty line below
+        text = tui.icon_commands(3, 0, (10.0, 21.0))
+        self.assertTrue(text.startswith("\x1b[1;4H\x1b_Ga=T,f=32,o=z,"))
+        parts = re.findall("\x1b_G([^;]*);([^\x1b]*)\x1b\\\\", text)
+        head = dict(pair.split("=") for pair in parts[0][0].split(","))
+        self.assertEqual({key: head[key] for key in ("s", "v", "c", "r", "C", "q", "i")},
+                         {"s": "20", "v": "21", "c": "2", "r": "1", "C": "1", "q": "2", "i": str(tui.ICON_ID)})
+        self.assertEqual(zlib.decompress(base64.b64decode("".join(data for _, data in parts))), small)
+        self.assertNotEqual(tui.ICON_ID, tui.PICTURE_ID)
+        self.assertIn(f"i={tui.ICON_ID}", tui.ICON_OFF)
+
+    def test_the_mark_stands_left_of_the_name_only_where_pictures_are_shown(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sample_folder(tmp)
+            app = tui.App(tui.Link(tmp, []), {}, "en", False)
+            self.assertTrue(app.load_once())
+            screen = tui.Screen(120, 40)
+            app.draw(screen, 0.0)
+            self.assertIsNone(app.icon)
+            self.assertTrue(re.sub(r"\x1b\[[0-9;]*m", "", screen.row_text(0)).startswith("╭─ RENBODE ─"))
+            app.picture_cell = (10.0, 21.0)
+            app.draw(screen, 0.0)
+            self.assertEqual(app.icon, (3, 0))
+            self.assertTrue(re.sub(r"\x1b\[[0-9;]*m", "", screen.row_text(0)).startswith("╭─    RENBODE ─"))   # two empty characters for the mark
+            app.only = "globe"
+            app.draw(screen, 0.0)
+            self.assertEqual(app.icon, (3, 0))
+            app.only = "detail"
+            app.draw(screen, 0.0)
+            self.assertIsNone(app.icon)                                              # no name on this screen: no mark
+            app.only = ""
+            short = tui.Screen(80, 20)                                               # no top frame: the name stands in the first line
+            app.draw(short, 0.0)
+            self.assertEqual(app.icon, (1, 0))
+            self.assertTrue(re.sub(r"\x1b\[[0-9;]*m", "", short.row_text(0)).startswith("    Renbode  "))
+            app.draw(tui.Screen(20, 5), 0.0)
+            self.assertIsNone(app.icon)
+
     def test_the_terminal_is_asked_whether_it_shows_pictures(self):
         import fcntl
         import pty
