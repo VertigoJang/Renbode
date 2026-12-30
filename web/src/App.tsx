@@ -313,10 +313,12 @@ export default function App() {
     setVoice(on, true);
     if (!on) return;
     // Heard at once in the voice that will read the alerts, when the server has one.
-    announce([{ text: t(lang, "voiceReady"), bcp47: LANG_INFO[lang].bcp47 }], trialSound(voiceKind));
+    const trial = trialSound(voiceKind);
+    announce([{ text: t(lang, "voiceReady"), bcp47: LANG_INFO[lang].bcp47 }], trial);
     const latest = data?.alerts[0];
     if (latest && Date.now() - Date.parse(latest.time) < ALERT_MAX_AGE_MS) {
-      announce(alertLines(latest, lang), serverSound(latest, lang, voiceKind, data?.voices ?? []).url);
+      const sound = serverSound(latest, lang, voiceKind, data?.voices ?? []).url;
+      if (!sound || sound !== trial) announce(alertLines(latest, lang), sound);  // not twice when the alert itself served as the trial
     }
   };
   const serverVoices = (data?.voices ?? []).filter((v) => v.languages.includes(lang));
