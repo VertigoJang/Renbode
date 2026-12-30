@@ -423,7 +423,7 @@ def ai_decisions(settings: Settings, items: list[dict], feeds: list[dict], valid
     return decisions, report
 
 
-def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: State, chat=None, title_chat=None) -> dict:
+def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: State, chat=None, title_chat=None, social_getter=None) -> dict:
     feeds = load_feeds(settings.feeds_file)
     failures: list[dict] = []
     unchanged: list[str] = []  # feeds that answered "nothing new" to a conditional request
@@ -449,8 +449,13 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
                 posts.extend(social_mod.parse_posts(json.loads(file.read_text(encoding="utf-8")), account))
     elif accounts:
         memory = state.load("social.json", {})
-        posts, social_failures = social_mod.fetch_posts(accounts, memory, budget=settings.social_time_budget_seconds)
-        state.save("social.json", memory)
+        last = memory.get("read_at")
+        if not last or (now - datetime.fromisoformat(last)).total_seconds() >= settings.social_every_minutes * 60 - 30:
+            posts, social_failures = social_mod.fetch_posts(accounts, memory, budget=settings.social_time_budget_seconds, getter=social_getter or social_mod._get)
+            memory["read_at"] = now.isoformat()
+            state.save("social.json", memory)
+        else:  # between two readings the posts read last time stand
+            posts = [item for account in accounts for item in memory.get("posts", {}).get(account["id"], [])]
     relevant = [post for post in posts if is_conflict(post) and social_mod.is_report(post["title"])]
     items = items + relevant
     everyone = feeds + accounts  # every source a story can name

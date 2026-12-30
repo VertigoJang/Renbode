@@ -315,6 +315,23 @@ class StoryTests(unittest.TestCase):
         self.assertNotIn("unverified", odesa)
         self.assertEqual(report["social"]["lead"], {"stories_with_both": 1, "post_first": 1, "median_minutes": 30})
 
+    def test_the_accounts_are_asked_every_few_minutes_not_at_every_run(self):
+        from unittest import mock
+
+        asked = []
+
+        def getter(method, params, timeout):
+            asked.append(params["actor"])
+            return {"feed": [post(params["actor"], "t1", f"Drone attack reported near the border by {params['actor']}")]}
+
+        settings = Settings(out_dir=self.root / "data", social_file=self.social)
+        state = State(self.root / "state")
+        with mock.patch("renbode_pipeline.run.fetch_all", return_value=([], [])):
+            for minute, expected in ((0, 4), (3, 4), (6, 4), (9, 8), (12, 8)):
+                report = stage_news(settings, None, NOW + timedelta(minutes=minute), state, social_getter=getter)
+                self.assertEqual(len(asked), expected, minute)
+                self.assertEqual(report["social"]["posts"], 4)        # between two readings the remembered posts stand
+
     def test_the_threshold_is_a_setting(self):
         _, stories, _ = self.run_news(unverified_min_score=60)
         self.assertEqual([s for s in stories.values() if s.get("unverified")], [])

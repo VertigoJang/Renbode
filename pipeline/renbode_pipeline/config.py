@@ -55,6 +55,10 @@ class Settings:
     # Bluesky accounts read beside the feeds (see social.py). An empty list reads none.
     social_file: Path = field(default_factory=lambda: _social_file())
     social_time_budget_seconds: float = 40
+    # The accounts are asked this often, not at every news run: nearly every run would otherwise
+    # bring one new post and with it one more labelling call (a daily allowance of 400 calls is
+    # used up by the feeds and the posts together). With a paid key this can go down to 3.
+    social_every_minutes: float = field(default_factory=lambda: float(os.environ.get("RENBODE_SOCIAL_EVERY", "9")))
     # What only observers (reporters, analysts) say is shown as unverified, and only from this
     # support score on: one observer of the first rank, or two independent ones (credibility.py).
     unverified_min_score: int = 40
