@@ -100,7 +100,7 @@ class GlobeTests(unittest.TestCase):
 
 class LinkTests(unittest.TestCase):
     def test_server_names(self):
-        for good in ("user@192.168.0.10", "hyeongi-debian@192.168.35.33", "myserver", "user@host.example:2222", "user@[fe80::1]"):
+        for good in ("user@192.168.0.10", "some-user@10.0.0.7", "Debian@100.64.0.9", "myserver", "user@host.example:2222", "user@[fe80::1]"):
             self.assertTrue(tui.SERVER_NAME.match(good), good)
         for bad in ("-oProxyCommand=evil", "user@host; rm -rf ~", "a b", "", "$(id)"):
             self.assertFalse(tui.SERVER_NAME.match(bad), bad)
