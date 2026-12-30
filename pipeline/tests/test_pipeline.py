@@ -725,6 +725,31 @@ class TitleTests(unittest.TestCase):
             return {"items": items}
         return chat
 
+    def test_one_unreadable_answer_does_not_stop_the_rest(self):
+        from renbode_pipeline.llm import LLMError
+
+        calls, good = [], self.fake([])
+
+        def chat(cfg, system, user, **kw):
+            calls.append(user)
+            if len(calls) == 1:
+                raise LLMError("model did not return JSON: Expecting ',' delimiter")
+            return good(cfg, system, user, **kw)
+
+        stories = self.stories(self.titles.BATCH * 2)
+        report = self.titles.translate(self.settings, stories, {}, {}, self.now, chat=chat)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(report["translated"], self.titles.BATCH)
+        self.assertEqual(report["waiting"], self.titles.BATCH)
+
+        def always_garbled(cfg, system, user, **kw):
+            calls.append(user)
+            raise LLMError("model did not return JSON: nothing")
+
+        calls.clear()
+        self.titles.translate(self.settings, self.stories(self.titles.BATCH * 6), {}, {}, self.now, chat=always_garbled)
+        self.assertEqual(len(calls), 3)  # gives up for this run after three
+
     def test_translates_once_and_remembers(self):
         calls, memory, budget = [], {}, {}
         stories = self.stories(10)

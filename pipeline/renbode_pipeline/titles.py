@@ -69,6 +69,7 @@ def translate(settings: Settings, stories: list[dict], memory: dict, budget: dic
     pending.sort(key=lambda s: s.get("updated", ""), reverse=True)
     pending.sort(key=lambda s: PRIORITY.get(s.get("priority"), 3))
     started = clock()
+    garbled = 0
     if settings.llm_enabled:
         for offset in range(0, len(pending), BATCH):
             if budget["calls"] >= settings.max_title_calls_per_day:
@@ -86,6 +87,9 @@ def translate(settings: Settings, stories: list[dict], memory: dict, budget: dic
                               timeout=settings.title_call_timeout)
             except LLMError as exc:
                 report["errors"].append(str(exc)[:160])
+                garbled += "did not return JSON" in str(exc)
+                if "did not return JSON" in str(exc) and garbled < 3:
+                    continue  # one unreadable answer: these headlines wait, the next group is still tried
                 break  # a busy or limited model: the rest waits for the next run
             rows = answer.get("items") if isinstance(answer, dict) else None
             for n, story in enumerate(batch, 1):
