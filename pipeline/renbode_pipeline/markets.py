@@ -1,0 +1,196 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""How markets stand: share indices, the volatility index, oil and gas, interest and the dollar,
+and exchange rates. Daily values, not live prices: every figure carries the day it is from.
+
+Three sources, each with its own terms:
+  FRED   Federal Reserve Bank of St. Louis (needs a free key). Share indices and the VIX there
+         belong to their owners (S&P Dow Jones Indices, Nasdaq, Nikkei, Cboe); FRED's terms
+         require the notice in SOURCES["fred"]["notice"] to be shown.
+  EIA    U.S. Energy Information Administration (needs a free key). U.S. government data.
+  ECB    European Central Bank reference rates (no key). Rates are per euro; the pairs shown
+         here against the dollar are worked out from them.
+
+A key is put into the address only when the request is made and never into a report: an
+error is recorded by its kind and its HTTP code alone.
+"""
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+
+from .config import USER_AGENT
+
+SOURCES = {
+    "fred": {"name": "FRED, Federal Reserve Bank of St. Louis", "url": "https://fred.stlouisfed.org/",
+             "notice": "This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis."},
+    "eia": {"name": "U.S. Energy Information Administration (EIA)", "url": "https://www.eia.gov/opendata/"},
+    "ecb": {"name": "European Central Bank, euro foreign exchange reference rates", "url": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/"},
+}
+FRED_URL = "https://api.stlouisfed.org/fred/series/observations"
+EIA_OIL = "https://api.eia.gov/v2/petroleum/pri/spt/data/"
+EIA_GAS = "https://api.eia.gov/v2/natural-gas/pri/fut/data/"
+ECB_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml"
+
+# (group, id, name, unit, digits). Names are the instruments' own names and are not translated.
+FRED_SERIES = [
+    ("indices", "SP500", "S&P 500", "", 2), ("indices", "NASDAQCOM", "Nasdaq Composite", "", 2),
+    ("indices", "DJIA", "Dow Jones Industrial Average", "", 2), ("indices", "NIKKEI225", "Nikkei 225", "", 2),
+    ("volatility", "VIXCLS", "VIX", "", 2),
+    ("rates", "DGS10", "US 10-year Treasury yield", "%", 2), ("rates", "DTWEXBGS", "US dollar index (broad)", "", 2),
+]
+EIA_SERIES = [
+    ("energy", "RBRTE", "Brent crude", "$/bbl", 2, EIA_OIL), ("energy", "RWTC", "WTI crude", "$/bbl", 2, EIA_OIL),
+    ("energy", "RNGWHHD", "Henry Hub natural gas", "$/MMBtu", 2, EIA_GAS),
+]
+# Currency pairs against the dollar: (id, name, the ECB's code, True when quoted as dollars per unit).
+FX_PAIRS = [
+    ("USDKRW", "USD/KRW", "KRW", False, 1), ("USDJPY", "USD/JPY", "JPY", False, 2), ("EURUSD", "EUR/USD", "EUR", True, 4),
+    ("USDCNY", "USD/CNY", "CNY", False, 4), ("USDILS", "USD/ILS", "ILS", False, 4), ("USDTRY", "USD/TRY", "TRY", False, 3),
+    ("USDCHF", "USD/CHF", "CHF", False, 4),
+]
+GROUPS = ["indices", "volatility", "energy", "rates", "fx"]
+KEEP = 30  # days of each series kept for the small chart
+
+
+def get(url: str, params: dict | list | None = None, timeout: float = 25) -> bytes:
+    if params:
+        url = url + "?" + urllib.parse.urlencode(params)
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
+    with urllib.request.urlopen(request, timeout=timeout) as reply:  # noqa: S310 (fixed https addresses)
+        return reply.read(3_000_000)
+
+
+def problem(exc: BaseException) -> str:
+    """An error as its kind and HTTP code only: its text could repeat the address, and with it a key."""
+    return f"HTTP {exc.code}" if isinstance(exc, urllib.error.HTTPError) else type(exc).__name__
+
+
+def _item(group: str, ident: str, name: str, unit: str, digits: int, source: str, rows: list[tuple[str, float]]) -> dict | None:
+    """rows are (day, value), oldest first. The change is against the day before in the series."""
+    rows = sorted({day: value for day, value in rows}.items())[-KEEP:]
+    if not rows:
+        return None
+    day, value = rows[-1]
+    change = None
+    if len(rows) >= 2 and rows[-2][1]:
+        change = round((value - rows[-2][1]) / abs(rows[-2][1]) * 100, 2)
+    return {"id": ident, "group": group, "name": name, "unit": unit, "digits": digits, "source": source,
+            "date": day, "value": round(value, digits + 2), "change": change,
+            "series": [round(v, digits + 2) for _, v in rows]}
+
+
+def parse_fred(body: bytes) -> list[tuple[str, float]]:
+    rows = []
+    for row in json.loads(body).get("observations", []):
+        try:
+            rows.append((str(row["date"])[:10], float(row["value"])))
+        except (KeyError, TypeError, ValueError):
+            continue  # a day without a value is written as "."
+    return rows
+
+
+def parse_eia(body: bytes) -> dict[str, list[tuple[str, float]]]:
+    found: dict[str, list[tuple[str, float]]] = {}
+    for row in json.loads(body).get("response", {}).get("data", []):
+        try:
+            found.setdefault(str(row["series"]), []).append((str(row["period"])[:10], float(row["value"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return found
+
+
+def parse_ecb(body: bytes) -> dict[str, list[tuple[str, float]]]:
+    """{currency: [(day, units of it per euro)]}."""
+    head = body[:4096].upper()
+    if b"<!DOCTYPE" in head or b"<!ENTITY" in head:
+        raise ValueError("document declares a DOCTYPE/ENTITY; refused")
+    found: dict[str, list[tuple[str, float]]] = {}
+    for day in ET.fromstring(body).iter("{http://www.ecb.int/vocabulary/2002-08-01/eurofxref}Cube"):
+        when = day.attrib.get("time")
+        if not when:
+            continue
+        for rate in day:
+            try:
+                found.setdefault(rate.attrib["currency"], []).append((when[:10], float(rate.attrib["rate"])))
+            except (KeyError, ValueError):
+                continue
+    return found
+
+
+def fx_rows(per_euro: dict[str, list[tuple[str, float]]], code: str, dollars_per_unit: bool) -> list[tuple[str, float]]:
+    """A pair against the dollar from the euro rates of the same day."""
+    dollars = dict(per_euro.get("USD", []))
+    if code == "EUR":
+        return sorted(dollars.items())
+    rows = []
+    for day, units in per_euro.get(code, []):
+        if day in dollars and dollars[day] and units:
+            per_dollar = units / dollars[day]
+            rows.append((day, 1 / per_dollar if dollars_per_unit else per_dollar))
+    return rows
+
+
+def read_all(fred_key: str, eia_key: str, fetch=get) -> tuple[list[dict], dict[str, str]]:
+    """Every figure that could be read, and for each source that failed, why. A source without
+    its key is left out and named as "no key"."""
+    items: list[dict] = []
+    errors: dict[str, str] = {}
+    if fred_key:
+        for group, ident, name, unit, digits in FRED_SERIES:
+            try:
+                rows = parse_fred(fetch(FRED_URL, {"series_id": ident, "api_key": fred_key, "file_type": "json", "sort_order": "desc", "limit": "45"}))
+                item = _item(group, ident, name, unit, digits, "fred", rows)
+                if item:
+                    items.append(item)
+                else:
+                    errors[f"fred:{ident}"] = "no values"
+            except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, ValueError, KeyError, AttributeError, TypeError) as exc:
+                errors[f"fred:{ident}"] = problem(exc)
+    else:
+        errors["fred"] = "no key"
+    if eia_key:
+        for url in (EIA_OIL, EIA_GAS):
+            wanted = [entry for entry in EIA_SERIES if entry[5] == url]
+            params = [("api_key", eia_key), ("frequency", "daily"), ("data[0]", "value"), ("sort[0][column]", "period"),
+                      ("sort[0][direction]", "desc"), ("length", str(45 * len(wanted)))] + [("facets[series][]", entry[1]) for entry in wanted]
+            try:
+                by_series = parse_eia(fetch(url, params))
+                for group, ident, name, unit, digits, _ in wanted:
+                    item = _item(group, ident, name, unit, digits, "eia", by_series.get(ident, []))
+                    if item:
+                        items.append(item)
+                    else:
+                        errors[f"eia:{ident}"] = "no values"
+            except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, ValueError, KeyError, AttributeError, TypeError) as exc:
+                errors["eia:" + ("oil" if url == EIA_OIL else "gas")] = problem(exc)
+    else:
+        errors["eia"] = "no key"
+    try:
+        per_euro = parse_ecb(fetch(ECB_URL))
+        for ident, name, code, dollars_per_unit, digits in FX_PAIRS:
+            item = _item("fx", ident, name, "", digits, "ecb", fx_rows(per_euro, code, dollars_per_unit))
+            if item:
+                items.append(item)
+    except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, ValueError, ET.ParseError, KeyError, AttributeError, TypeError) as exc:
+        errors["ecb"] = problem(exc)
+    return items, errors
+
+
+def publish(items: list[dict], remembered: dict[str, dict], errors: dict[str, str], now_iso: str) -> dict:
+    """The public file. A figure that could not be read this time keeps its last value (with its
+    own date), so one source being away does not empty the page."""
+    for item in items:
+        remembered[item["id"]] = item
+    order = {ident: place for place, ident in enumerate([s[1] for s in FRED_SERIES] + [s[1] for s in EIA_SERIES] + [p[0] for p in FX_PAIRS])}
+    shown = sorted((item for ident, item in remembered.items() if ident in order), key=lambda item: order[item["id"]])
+    used = {item["source"] for item in shown}
+    return {
+        "generated_at": now_iso,
+        "groups": [{"id": group, "items": [item for item in shown if item["group"] == group]} for group in GROUPS
+                   if any(item["group"] == group for item in shown)],
+        "sources": {key: {**info, **({"error": True} if any(name == key or name.startswith(key + ":") for name in errors if errors[name] != "no key") else {})}
+                    for key, info in SOURCES.items() if key in used},
+    }

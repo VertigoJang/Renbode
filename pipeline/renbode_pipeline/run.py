@@ -33,6 +33,7 @@ from . import advisories as advisories_mod
 from . import ai_classify
 from . import aircraft as aircraft_mod
 from . import briefing as briefing_mod
+from . import markets as markets_mod
 from . import social as social_mod
 from . import titles as titles_mod
 from . import speech as speech_mod
@@ -49,6 +50,7 @@ ATTRIBUTION = [
     "Aircraft: adsb.lol (ODbL)",
     "Posts: their writers, read through Bluesky's public service",
     "Travel advice: U.S. Department of State, UK FCDO (OGL v3.0), German Federal Foreign Office, Global Affairs Canada",
+    "Markets: FRED (Federal Reserve Bank of St. Louis), U.S. Energy Information Administration, European Central Bank",
     "Country data: mledoze/countries (ODbL)",
     "Map: Natural Earth (public domain)",
     "Satellite imagery: NASA Earth Observatory (Blue Marble, Earth at Night)",
@@ -702,6 +704,25 @@ def stage_advisories(settings: Settings, fixtures: Path | None, now: datetime, s
             "errors": errors, "listed": len(doc["countries"]), "events": len(doc["events"])}
 
 
+def stage_markets(settings: Settings, fixtures: Path | None, now: datetime, state: State, fetch=None) -> dict:
+    """Daily market figures (markets.py). Writes markets.json. The keys never reach a report."""
+    fred_key, eia_key = settings.fred_key, settings.eia_key
+    if fetch is None and fixtures:
+        folder = fixtures / "markets"
+        fred_key = eia_key = "fixture"
+
+        def fetch(url: str, params=None) -> bytes:
+            if url == markets_mod.FRED_URL:
+                return (folder / f"fred-{dict(params)['series_id']}.json").read_bytes()
+            return (folder / {markets_mod.EIA_OIL: "eia-oil.json", markets_mod.EIA_GAS: "eia-gas.json", markets_mod.ECB_URL: "ecb.xml"}[url]).read_bytes()
+    items, errors = markets_mod.read_all(fred_key, eia_key, fetch or markets_mod.get)
+    remembered = state.load("markets.json", {})
+    doc = markets_mod.publish(items, remembered, errors, now.isoformat())
+    state.save("markets.json", remembered)
+    write_json(settings.out_dir / "markets.json", doc)
+    return {"read": len(items), "shown": sum(len(group["items"]) for group in doc["groups"]), "errors": errors}
+
+
 def publish_listen(settings: Settings, voices: list, now: datetime) -> tuple[dict, list]:
     """Writes listen.json (what can be heard on request, as far as the files exist) and returns it
     with the files still to be made. Any stage may call it: it only looks at what is published."""
@@ -785,7 +806,7 @@ def stage_speech(settings: Settings, fixtures: Path | None, now: datetime, state
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="renbode_pipeline")
-    parser.add_argument("stage", choices=["news", "aircraft", "briefing", "speech", "advisories", "all"])
+    parser.add_argument("stage", choices=["news", "aircraft", "briefing", "speech", "advisories", "markets", "all"])
     parser.add_argument("--out", required=True, type=Path, help="folder the web app reads (…/data)")
     parser.add_argument("--fixtures", type=Path, help="read saved files instead of the network")
     parser.add_argument("--sample", action="store_true", help="mark output as placeholder data")
@@ -798,12 +819,12 @@ def main(argv: list[str] | None = None) -> int:
     state = State(state_dir)
     now = datetime.now(timezone.utc)
     report: dict[str, object] = {}
-    stages = ["news", "aircraft", "briefing", "advisories"] if args.stage == "all" else [args.stage]
+    stages = ["news", "aircraft", "briefing", "advisories", "markets"] if args.stage == "all" else [args.stage]
     failed = False
     for stage in stages:
         try:
             report[stage] = {"news": stage_news, "aircraft": stage_aircraft, "briefing": stage_briefing,
-                             "speech": stage_speech, "advisories": stage_advisories}[stage](settings, args.fixtures, now, state)
+                             "speech": stage_speech, "advisories": stage_advisories, "markets": stage_markets}[stage](settings, args.fixtures, now, state)
         except OUTAGE_ERRORS as exc:  # the outside world did not answer: recorded, not a failure
             report[stage] = {"outage": outage_text(exc)}
         except Exception as exc:  # one stage failing must not erase the others' output

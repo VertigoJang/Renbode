@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+[Unit]
+Description=Renbode market figures (every hour; the figures are daily)
+
+[Timer]
+OnCalendar=*:22
+Unit=renbode@markets.service
+AccuracySec=30s
+RandomizedDelaySec=60
+Persistent=false
+
+[Install]
+WantedBy=timers.target

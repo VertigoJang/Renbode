@@ -39,3 +39,20 @@ jobs:
               print(r["code"], r["names"]["en"][:22].ljust(22), str(r["score"]).rjust(3),
                     " ".join(f"{g}{e['level']}{'p' if e.get('partial') else ''}{'+' + ','.join(f[:3] for f in e['flags']) if e['flags'] else ''}" for g, e in sorted(r["levels"].items())))
           PY
+      - name: Market figures, read once (prints what would be shown; never a key)
+        if: ${{ inputs.handles == '' }}
+        working-directory: pipeline
+        env:
+          RENBODE_FRED_KEY: ${{ secrets.RENBODE_FRED_KEY }}
+          RENBODE_EIA_KEY: ${{ secrets.RENBODE_EIA_KEY }}
+        run: |
+          echo "FRED key set: $([ -n "$RENBODE_FRED_KEY" ] && echo yes || echo no)   EIA key set: $([ -n "$RENBODE_EIA_KEY" ] && echo yes || echo no)"
+          python -m renbode_pipeline.run markets --out "$RUNNER_TEMP/mk/data" --state "$RUNNER_TEMP/mk/state"
+          python - <<'PY'
+          import json, os
+          d = json.load(open(os.environ["RUNNER_TEMP"] + "/mk/data/markets.json"))
+          for group in d["groups"]:
+              for item in group["items"]:
+                  print("MK", group["id"].ljust(10), item["name"][:30].ljust(30), str(item["value"]).rjust(12), item["unit"].ljust(8), str(item["change"]).rjust(7), item["date"], len(item["series"]))
+          print("MK sources", {key: value.get("error") for key, value in d["sources"].items()})
+          PY

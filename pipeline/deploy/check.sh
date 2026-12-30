@@ -15,7 +15,7 @@ no()   { printf '  FAIL  %s\n' "$*"; bad=1; }
 note() { printf '  note  %s\n' "$*"; }
 
 echo "== units"
-for unit in renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-advisories.timer renbode-briefing.path renbode-speech.path; do
+for unit in renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-advisories.timer renbode-markets.timer renbode-briefing.path renbode-speech.path; do
   if systemctl is-active --quiet "$unit"; then ok "$unit active"; else no "$unit is $(systemctl is-active "$unit" 2>/dev/null)"; fi
 done
 now=$(date +%s)
@@ -32,6 +32,7 @@ stage_ok news 600
 stage_ok aircraft 300
 stage_ok briefing 14400
 stage_ok advisories 5400
+stage_ok markets 7800
 
 echo "== files"
 check_age() {  # file, limit in seconds
@@ -73,7 +74,7 @@ if [ -n "$etag" ] && [ "$(get -H "If-None-Match: $etag" "http://127.0.0.1:$PORT/
 [ "$(get "http://127.0.0.1:$PORT/data/../state/feeds.json")" != 200 ] && [ "$(get "http://127.0.0.1:$PORT/state/feeds.json")" != 200 ] && ok "working files are not served" || no "working files are reachable over the web"
 
 echo "== last reports"
-for stage in news aircraft briefing advisories; do
+for stage in news aircraft briefing advisories markets; do
   file=/var/lib/renbode/state/last_report.$stage.json
   [ -r "$file" ] && printf '  %s: %s\n' "$stage" "$(head -c 700 "$file" | tr -d '\n' | tr -s ' ')"
 done

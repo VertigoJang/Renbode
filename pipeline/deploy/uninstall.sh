@@ -13,8 +13,8 @@ purge=no
 [ "${1:-}" = "--purge" ] && purge=yes
 [ "$(id -u)" -eq 0 ] || { echo "STOP: run as root (sudo)" >&2; exit 1; }
 
-ACTIVE=(renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-advisories.timer renbode-briefing.path renbode-speech.path renbode-web.service)
-FILES=(renbode@.service renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-advisories.timer renbode-briefing.path renbode-speech.path)
+ACTIVE=(renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-advisories.timer renbode-markets.timer renbode-briefing.path renbode-speech.path renbode-web.service)
+FILES=(renbode@.service renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-advisories.timer renbode-markets.timer renbode-briefing.path renbode-speech.path)
 
 echo "== stopping"
 systemctl disable --now "${ACTIVE[@]}" 2>/dev/null || true
