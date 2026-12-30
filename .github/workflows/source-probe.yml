@@ -13,6 +13,10 @@ on:
         description: "How much of each answer to print"
         type: string
         default: "700"
+      find:
+        description: "Also print the places where this pattern occurs (extended regular expression, case ignored)"
+        type: string
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -24,10 +28,15 @@ jobs:
         env:
           URLS: ${{ inputs.urls }}
           BYTES: ${{ inputs.bytes }}
+          FIND: ${{ inputs.find }}
         run: |
           for url in $URLS; do
             echo "######## $url"
             code=$(curl -sS -L -m 25 -A "Renbode/0.1 (+https://github.com/VertigoJang/Renbode)" -o /tmp/body -w '%{http_code} %{content_type} %{size_download}' "$url" || true)
             echo "answer: $code"
             head -c "${BYTES:-700}" /tmp/body | tr -d '\r' | tr '\n' ' ' | cut -c1-"${BYTES:-700}"; echo
+            if [ -n "$FIND" ]; then
+              echo "-- $(tr '\n' ' ' < /tmp/body | grep -o -i -E "$FIND" | wc -l) places with: $FIND"
+              tr '\n' ' ' < /tmp/body | grep -o -i -E ".{0,160}($FIND).{0,220}" | head -14
+            fi
           done
