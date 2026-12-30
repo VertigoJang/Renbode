@@ -106,6 +106,22 @@ class LinkTests(unittest.TestCase):
             self.assertFalse(tui.SERVER_NAME.match(bad), bad)
         self.assertEqual(tui.Link(None, ["ok@host", "-bad", "x y"]).servers, ["ok@host"])
 
+    def test_the_servers_address_stays_off_the_screen(self):
+        link = tui.Link(None, ["someone@192.168.7.7"])
+        link.source = tui.Source("http://127.0.0.1:1")
+        link.tunnel = object()
+        link.label = "someone@192.168.7.7"
+        link.error = "someone@192.168.7.7: ssh: connect to host 192.168.7.7 port 22: Connection timed out"
+        app = tui.App(link, {}, "en", False)
+        self.assertEqual(app.server_text(), "SSH")
+        hidden = app.private(link.error)
+        self.assertNotIn("192.168.7.7", hidden)
+        self.assertNotIn("someone", hidden)
+        self.assertIn("Connection timed out", hidden)
+        app.show_server = True
+        self.assertEqual(app.server_text(), "someone@192.168.7.7")
+        self.assertEqual(app.private(link.error), link.error)
+
     def test_the_tunnel_takes_the_servers_port_when_it_is_free(self):
         import socket
 

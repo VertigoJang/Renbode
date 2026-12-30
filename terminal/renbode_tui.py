@@ -42,7 +42,7 @@ import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 REFRESH_SECONDS = 30
 ALERT_MAX_AGE = 6 * 3600
 STALE_NEWS = 15 * 60
@@ -1011,6 +1011,7 @@ class App:
         self.globe = Globe()
         self.voice = Voice()
         self.voice.on = voice_on
+        self.show_server = bool(config.get("show_server"))
         self.mode = 1                   # 0 briefing, 1 reports, 2 conflicts
         self.pick = [0, 0, 0]           # selected row of the reports and conflicts lists
         self.list_top = [0, 0, 0]
@@ -1066,6 +1067,27 @@ class App:
             (cache_dir() / "heard.json").write_text(json.dumps(sorted(self.heard)[-300:]))
         except OSError:
             pass
+
+    # -- the server's address stays off the screen unless asked for (screens get recorded and shared) --
+    def server_text(self) -> str:
+        if self.show_server:
+            return self.link.label or "–"
+        if self.link.source is None:
+            return "–"
+        if self.link.tunnel is not None:
+            return "SSH"
+        if self.link.fixed:
+            return "URL" if self.link.fixed.remote else "–"
+        return "localhost"
+
+    def private(self, text: str) -> str:
+        if self.show_server:
+            return text
+        for name in self.link.servers:
+            parts = {name} | set(re.split(r"[@:\[\]]", name))
+            for part in sorted((p for p in parts if len(p) >= 3), key=len, reverse=True):
+                text = text.replace(part, "•••")
+        return text
 
     def handle_news(self, data: dict) -> None:
         """New breaking reports: say them, ring, and turn the globe to where they happened."""
@@ -1236,7 +1258,7 @@ class App:
             (self.t("language"), LANG_NAMES[self.lang], NORMAL),
             (self.t("rotation"), self.t("on") if self.rotate else self.t("off"), NORMAL),
             (self.t("centre"), f"{north} {east}", NORMAL),
-            (self.t("server"), self.link.label or "–", DIM),
+            (self.t("server"), self.server_text(), DIM),
         ]
         return rows
 
@@ -1266,7 +1288,7 @@ class App:
             lines = [(self.t(self.state), DIM)]
             if self.state == "offline" and not self.link.fixed:
                 if self.link.error:
-                    lines += [("", NORMAL), (self.t("ssh_failed"), NORMAL)] + [(part, DIM) for part in wrap(self.link.error, width)]
+                    lines += [("", NORMAL), (self.t("ssh_failed"), NORMAL)] + [(part, DIM) for part in wrap(self.private(self.link.error), width)]
                 if not self.link.servers:
                     lines += [("", NORMAL)] + [(part, NORMAL) for part in wrap(self.t("no_server"), width)]
             return self.t("detail"), lines
@@ -1707,6 +1729,7 @@ def main() -> int:
                         help="read from this address (or a folder that holds data/) instead of finding the server")
     parser.add_argument("--lang", choices=LANGS, help="language (remembered; default: from the system, else English)")
     parser.add_argument("--voice", action="store_true", help="read breaking reports aloud (remembered; the v key switches it)")
+    parser.add_argument("--show-server", action="store_true", help="show the server's address on the screen (hidden otherwise)")
     parser.add_argument("--once", metavar="COLSxROWS", help="draw one frame of that size to standard output and exit")
     parser.add_argument("--colors", help=argparse.SUPPRESS)  # accepted for old command lines; there are no colours any more
     parser.add_argument("--version", action="version", version=f"renbode {VERSION}")
@@ -1753,6 +1776,7 @@ def main() -> int:
     if args.what == "web":
         return show_web(link, lang)
     app = App(link, config, lang, bool(args.voice or config.get("voice")))
+    app.show_server = app.show_server or args.show_server
     if args.lang or args.voice:
         app.remember()
     try:
