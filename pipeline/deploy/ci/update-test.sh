@@ -47,9 +47,11 @@ print("AI key set:", bool(os.environ.get("K")))
 '
 env_before=$(in_box 'sha256sum /etc/renbode/env | cut -d" " -f1')
 in_box 'systemctl start renbode@aircraft.service; systemctl start renbode@news.service
-systemctl enable --now renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path 2>&1 | tail -1'
+systemctl enable --now renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path 2>&1 | tail -1
+# An earlier version that already has spoken alerts expects its own unit to be on.
+if [ -e /etc/systemd/system/renbode-speech.path ]; then systemctl enable --now renbode-speech.path 2>&1 | tail -1; fi'
 sleep 5
-in_box '/opt/renbode/pipeline/deploy/check.sh | tail -3' || failed=1
+in_box '/opt/renbode/pipeline/deploy/check.sh | grep -E "FAIL|RESULT"' || failed=1
 old_page=$(in_box 'curl -s http://127.0.0.1:8787/ | sha256sum | cut -d" " -f1')
 decisions_before=$(in_box 'python3 -c "import json; print(len(json.load(open(\"/var/lib/renbode/state/ai_items.json\"))))" 2>/dev/null || echo 0')
 echo "headlines already judged by the AI: $decisions_before"
