@@ -88,6 +88,13 @@ export interface Alert {
   credibility: number;
   countries?: string[];
   outlets?: number;
+  /** Sound files made on the server: voice id -> language -> path below data/. */
+  audio?: Record<string, Record<string, string>>;
+}
+/** A voice the server can speak alerts with, and the languages it has. */
+export interface ServerVoice {
+  id: string;
+  languages: string[];
 }
 export interface Meta {
   sample: boolean;
@@ -100,4 +107,5 @@ export interface AppData {
   conflicts: Conflict[];
   aircraft: AircraftFile | null;
   alerts: Alert[];
+  voices: ServerVoice[];
 }

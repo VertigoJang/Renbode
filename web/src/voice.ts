@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Spoken alerts. Once switched on, new breaking reports are read aloud with the device's own
-// voice as soon as they arrive — nothing to tap. Browsers allow speech only after the page has
-// been touched once, so after a reload the first tap anywhere re-arms it.
+// Spoken alerts. Once switched on, new breaking reports are read aloud as soon as they arrive —
+// nothing to tap. An announcement is a sound file the server made, when there is one, and
+// otherwise the device's own voice. Browsers allow sound only after the page has been touched
+// once, so after a reload the first tap anywhere re-arms it.
 
 export interface Line {
   text: string;
@@ -15,7 +16,12 @@ const supported = typeof window !== "undefined" && "speechSynthesis" in window;
 let enabled = false;
 let armed = false; // true once the browser has let us speak in this page
 let state: VoiceState = "off";
-let queue: Line[][] = [];
+interface Item {
+  lines: Line[];
+  audio?: string; // address of a sound file that says the same as the lines
+}
+let queue: Item[] = [];
+let stopPlaying: (() => void) | null = null;
 let speaking = false;
 const listeners = new Set<Listener>();
 let audioCtx: AudioContext | null = null;
@@ -142,6 +148,38 @@ function speakLine(line: Line): Promise<"done" | "blocked" | "no-voice"> {
   });
 }
 
+/** Plays a sound file the server made. "failed" lets the caller fall back to the device voice. */
+function playFile(url: string): Promise<"done" | "blocked" | "failed"> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (result: "done" | "blocked" | "failed") => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(guard);
+      stopPlaying = null;
+      resolve(result);
+    };
+    const guard = window.setTimeout(() => finish("failed"), 45000);
+    try {
+      const sound = new Audio(url);
+      stopPlaying = () => {
+        sound.pause();
+        finish("done");
+      };
+      sound.onended = () => finish("done");
+      sound.onerror = () => finish("failed");
+      sound.play().then(
+        () => {
+          armed = true;
+        },
+        (err: unknown) => finish(err instanceof DOMException && err.name === "NotAllowedError" ? "blocked" : "failed"),
+      );
+    } catch {
+      finish("failed");
+    }
+  });
+}
+
 async function pump(): Promise<void> {
   if (speaking || !enabled) return;
   speaking = true;
@@ -150,14 +188,26 @@ async function pump(): Promise<void> {
       const item = queue[0];
       if (armed) await chime();
       let blocked = false;
-      for (const line of item) {
-        const result = await speakLine(line);
-        if (result === "blocked") {
-          blocked = true;
-          break;
+      let spoken = false;
+      if (item.audio) {
+        const result = await playFile(item.audio);
+        if (result === "blocked") blocked = true;
+        else if (result === "done") {
+          spoken = true;
+          setState("ready");
         }
-        if (result === "no-voice") setState("no-voice");
-        else setState("ready");
+      }
+      if (!blocked && !spoken) {
+        if (!supported) setState("no-voice");
+        for (const line of supported ? item.lines : []) {
+          const result = await speakLine(line);
+          if (result === "blocked") {
+            blocked = true;
+            break;
+          }
+          if (result === "no-voice") setState("no-voice");
+          else setState("ready");
+        }
       }
       if (blocked) {
         armed = false;
@@ -178,24 +228,20 @@ function onFirstTouch(): void {
   void pump();
 }
 
-/** Queue one announcement; the lines are spoken in order, each in its own language. */
-export function announce(lines: Line[]): void {
-  if (!enabled || !supported) return;
-  queue.push(lines.filter((l) => l.text.trim()));
+/** Queue one announcement: the server's sound file when given, else the lines in the device's
+ *  voice, in order, each in its own language. */
+export function announce(lines: Line[], audio?: string): void {
+  if (!enabled) return;
+  queue.push({ lines: lines.filter((l) => l.text.trim()), audio });
   if (queue.length > 6) queue = queue.slice(-6); // after a long absence only the latest matter
   void pump();
 }
 
 /** Switch spoken alerts on or off. Call `enable(true, …)` from a click so the browser allows speech. */
 export function setVoice(on: boolean, fromClick: boolean): void {
-  if (!supported) {
-    setState("off");
-    return;
-  }
   enabled = on;
   if (!on) {
-    queue = [];
-    window.speechSynthesis.cancel();
+    stopVoice();
     setState("off");
     return;
   }
@@ -208,6 +254,7 @@ export function setVoice(on: boolean, fromClick: boolean): void {
 export function stopVoice(): void {
   queue = [];
   if (supported) window.speechSynthesis.cancel();
+  stopPlaying?.();
 }
 
 if (supported) {

@@ -10,7 +10,7 @@
 #   1. checks: root, Renbode installed, Python 3.13 on x86_64 with venv, memory, free disk
 #   2. puts the engine (Supertonic 3) into /var/lib/renbode/tts/venv, from voice-requirements.lock:
 #      exact versions with the sha256 of every file, so a changed package is refused
-#   3. fetches the model (about 400 MB, from huggingface.co) into /var/lib/renbode/tts/model as the
+#   3. fetches the model (about 400 MB, from huggingface.co) into /var/lib/renbode/tts/store as the
 #      user renbode, compares it with voice-model.sha256, then makes it read-only
 #   4. speaks one test sentence in each voice and reports time and memory
 #   5. writes /etc/renbode/tts.json (voices f1, m1 and gemini) unless that file already exists
@@ -79,28 +79,32 @@ python3 -m venv "$BASE/venv"
 du -sh "$BASE/venv" | sed 's/^/  /'
 
 say "3/6 model"
-install -d -m 0755 -o renbode -g renbode "$BASE/model" "$BASE/home" "$BASE/try"
-chown -R renbode:renbode "$BASE/model"; chmod -R u+w "$BASE/model"
-ENV=(SUPERTONIC_CACHE_DIR="$BASE/model" HF_HOME="$BASE/home/hf" OMP_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1)
+# The package fetches into a folder beside the model's, so the job user gets the folder above it
+# for the time of the download.
+install -d -m 0755 -o renbode -g renbode "$BASE/store" "$BASE/home" "$BASE/try"
+chown -R renbode:renbode "$BASE/store"; chmod -R u+w "$BASE/store"
+MODEL="$BASE/store/model"
+ENV=(SUPERTONIC_CACHE_DIR="$MODEL" HF_HOME="$BASE/home/hf" OMP_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1)
 rm -f "$BASE/try/"*
 printf '%s' '{"jobs": [{"lang": "en", "text": "This is a test.", "out": "'"$BASE"'/try/first.mp3", "voice": "F1"}]}' \
   | as_renbode "${ENV[@]}" RENBODE_TTS_DOWNLOAD=1 "$BASE/venv/bin/python" "$ENGINE" 2>&1 | tail -3 || true
 [ -s "$BASE/try/first.mp3" ] || fail "the engine did not speak after fetching the model (is huggingface.co reachable?)"
-( cd "$BASE/model" && find . -type f ! -path './.cache/*' ! -name '*.lock' -print0 | sort -z | xargs -0 sha256sum ) > "$BASE/model.sha256"
+[ -d "$MODEL" ] || fail "the model is not where it was expected ($MODEL)"
+( cd "$MODEL" && find . -type f ! -path './.cache/*' ! -name '*.lock' -print0 | sort -z | xargs -0 sha256sum ) > "$BASE/model.sha256"
 if [ -s "$DEPLOY/voice-model.sha256" ]; then
   if diff <(sort -k2 "$DEPLOY/voice-model.sha256" | grep -v '^#') <(sort -k2 "$BASE/model.sha256") >/dev/null; then
     echo "model files match voice-model.sha256 ($(wc -l < "$BASE/model.sha256") files)"
   else
     echo "the model that was fetched is not the one this version was tested with:" >&2
     diff <(sort -k2 "$DEPLOY/voice-model.sha256" | grep -v '^#') <(sort -k2 "$BASE/model.sha256") | head -12 >&2 || true
-    rm -rf "$BASE/model"
+    rm -rf "$BASE/store"
     fail "model removed again; nothing was turned on"
   fi
 else
   echo "no list to compare the model with; its files are listed in $BASE/model.sha256"
 fi
-chown -R root:root "$BASE/model"; chmod -R a-w,a+rX "$BASE/model"
-du -sh "$BASE/model" | sed 's/^/  /'
+chown -R root:root "$BASE/store"; chmod -R a-w,a+rX "$BASE/store"; chmod u+w "$BASE/store"
+du -sh "$MODEL" | sed 's/^/  /'
 
 say "4/6 a test sentence in each voice (no downloads from here on)"
 cat > "$BASE/try/jobs.json" <<EOF
@@ -137,10 +141,10 @@ else
   "_note": "Voices for spoken alerts. f1 and m1 are made on this machine (Supertonic 3, no Chinese). gemini uses the key in /etc/renbode/env and Google's free daily allowance, so it speaks one language and stops for the day at max_per_day. Remove an entry to drop that voice; the order of the languages is the order the files are made in.",
   "voices": [
     {"id": "f1", "command": ["$BASE/venv/bin/python", "$ENGINE"], "style": "F1",
-     "env": {"SUPERTONIC_CACHE_DIR": "$BASE/model", "HF_HOME": "$BASE/home/hf"},
+     "env": {"SUPERTONIC_CACHE_DIR": "$BASE/store/model", "HF_HOME": "$BASE/home/hf"},
      "languages": ["ko", "en", "ja", "de", "fr", "es", "pt", "ru", "ar"]},
     {"id": "m1", "command": ["$BASE/venv/bin/python", "$ENGINE"], "style": "M1",
-     "env": {"SUPERTONIC_CACHE_DIR": "$BASE/model", "HF_HOME": "$BASE/home/hf"},
+     "env": {"SUPERTONIC_CACHE_DIR": "$BASE/store/model", "HF_HOME": "$BASE/home/hf"},
      "languages": ["ko", "en", "ja", "de", "fr", "es", "pt", "ru", "ar"]},
     {"id": "gemini", "api": "gemini", "model": "gemini-3.8-flash-tts", "speaker": "Kore", "languages": ["ko"], "max_per_day": 8}
   ]

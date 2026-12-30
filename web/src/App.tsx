@@ -3,10 +3,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import GlobeMap, { type Padding } from "./components/GlobeMap";
 import Info from "./components/Info";
 import { BriefingPanel, Conflicts, Reports, ago, headline, when } from "./components/Panels";
-import { loadAll } from "./data";
+import { loadAll, dataUrl } from "./data";
 import { LANGS, LANG_INFO, initialLang, t, type Lang } from "./i18n";
 import { IconBell, IconVoice, IconVoiceOff, IconX } from "./icons";
-import type { Alert, AppData } from "./types";
+import type { Alert, AppData, ServerVoice } from "./types";
 import { announce, engineMissing, hasVoice, onVoiceState, setVoice, voiceState, voiceSupported, type Line, type VoiceState } from "./voice";
 
 type Tab = "briefing" | "reports" | "conflicts";
@@ -59,6 +59,23 @@ function alertLines(alert: Alert, lang: Lang): Line[] {
   return [{ text: `${t(lang, "breaking")}.`, bcp47: here }, { text: alert.title, bcp47: "en-US" }];
 }
 
+/** How long a new alert may wait for the server's sound file before the device's voice reads it. */
+const WAIT_FOR_VOICE_MS = 150_000;
+
+/** The server's sound file for this alert in this language: the chosen voice when it has one,
+ *  else another server voice. `expected` is true while a file may still be on its way. */
+function serverSound(alert: Alert, lang: Lang, kind: string, voices: ServerVoice[]): { url?: string; expected: boolean } {
+  if (kind === "device") return { expected: false };
+  const offered = voices.filter((v) => v.languages.includes(lang)).map((v) => v.id);
+  if (offered.length === 0) return { expected: false };
+  const wanted = offered.includes(kind) ? kind : offered[0];
+  for (const id of [wanted, ...offered.filter((other) => other !== wanted)]) {
+    const path = alert.audio?.[id]?.[lang];
+    if (path) return { url: dataUrl(path), expected: true };
+  }
+  return { expected: true };
+}
+
 function Clock({ lang }: { lang: Lang }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -88,14 +105,15 @@ export default function App() {
   const [voiceOn, setVoiceOn] = useState(() => load("renbode.voice") === "1");
   const [voiceBrief, setVoiceBrief] = useState(() => load("renbode.voiceBrief") !== "0");
   const [keepAwake, setKeepAwake] = useState(() => load("renbode.awake") === "1");
+  const [voiceKind, setVoiceKind] = useState(() => load("renbode.voiceKind") ?? "auto");
   const [voiceMenu, setVoiceMenu] = useState(false);
   const [vState, setVState] = useState<VoiceState>(voiceState());
   const [tick, setTick] = useState(0);
 
   const langRef = useRef(lang);
   langRef.current = lang;
-  const voiceRef = useRef({ on: voiceOn, brief: voiceBrief });
-  voiceRef.current = { on: voiceOn, brief: voiceBrief };
+  const voiceRef = useRef({ on: voiceOn, brief: voiceBrief, kind: voiceKind });
+  voiceRef.current = { on: voiceOn, brief: voiceBrief, kind: voiceKind };
   const firstLoad = useRef(true);
   const pending = useRef(new Map<string, number>()); // alerts waiting for their translation
   const lastBrief = useRef<string | null>(null);
@@ -121,9 +139,16 @@ export default function App() {
         pending.current.set(alert.story_id, since);
         if (now - since < WAIT_FOR_TRANSLATION_MS) continue;
       }
+      const sound = serverSound(alert, language, voiceRef.current.kind, next.voices);
+      if (voiceRef.current.on && sound.expected && !sound.url) {
+        // The server is still making this alert's sound file; it usually follows within a minute or two.
+        const since = pending.current.get(alert.story_id) ?? now;
+        pending.current.set(alert.story_id, since);
+        if (now - since < WAIT_FOR_VOICE_MS) continue;
+      }
       pending.current.delete(alert.story_id);
       heard.add(alert.story_id);
-      if (voiceRef.current.on) announce(alertLines(alert, language));
+      if (voiceRef.current.on) announce(alertLines(alert, language), sound.url);
       if (!firstLoad.current) void showAlert(shown.text, alert.story_id);
       const code = alert.countries?.find((c) => next.stories.countries[c]);
       if (code && !turned && (voiceRef.current.on || !firstLoad.current)) {
@@ -288,8 +313,24 @@ export default function App() {
     if (!on) return;
     announce([{ text: t(lang, "voiceReady"), bcp47: LANG_INFO[lang].bcp47 }]);
     const latest = data?.alerts[0];
-    if (latest && Date.now() - Date.parse(latest.time) < ALERT_MAX_AGE_MS) announce(alertLines(latest, lang));
+    if (latest && Date.now() - Date.parse(latest.time) < ALERT_MAX_AGE_MS) {
+      announce(alertLines(latest, lang), serverSound(latest, lang, voiceKind, data?.voices ?? []).url);
+    }
   };
+  const chooseVoice = (kind: string) => {
+    setVoiceKind(kind);
+    save("renbode.voiceKind", kind);
+  };
+  /** A test in the chosen voice: the newest alert the server has spoken, else a sentence in the device's voice. */
+  const testVoice = () => {
+    const spoken = (data?.alerts ?? []).find((a) => serverSound(a, lang, voiceKind, data?.voices ?? []).url);
+    if (spoken) announce(alertLines(spoken, lang), serverSound(spoken, lang, voiceKind, data?.voices ?? []).url);
+    else announce([{ text: `${t(lang, "breaking")}. ${t(lang, "voiceSample")}`, bcp47: LANG_INFO[lang].bcp47 }]);
+  };
+  const serverVoices = (data?.voices ?? []).filter((v) => v.languages.includes(lang));
+  const usesDevice = voiceKind === "device" || serverVoices.length === 0;
+  const voiceName = (id: string) =>
+    id === "f1" ? t(lang, "voiceFemale") : id === "m1" ? t(lang, "voiceMale") : id === "gemini" ? t(lang, "voiceGemini") : id;
 
   const alerts = data?.alerts ?? [];
   const top = alerts.length > 0 ? alerts[tick % alerts.length] : undefined;
@@ -449,11 +490,23 @@ export default function App() {
               <div className="voice-pop" role="dialog" aria-label={t(lang, "voice")}>
                 <button type="button" className="icon-btn info-close" aria-label={t(lang, "close")} onClick={() => setVoiceMenu(false)}><IconX /></button>
                 <label className="switch switch-main">
-                  <input type="checkbox" checked={voiceOn} disabled={!voiceSupported()} onChange={(e) => switchVoice(e.target.checked)} />
+                  <input type="checkbox" checked={voiceOn} disabled={!voiceSupported() && (data?.voices ?? []).length === 0} onChange={(e) => switchVoice(e.target.checked)} />
                   <span>{t(lang, "voice")}</span>
                 </label>
                 <p>{t(lang, "voiceIntro")}</p>
-                {!voiceSupported() || (voiceOn && engineMissing()) ? <p className="warn">{t(lang, "noEngine")}</p>
+                {serverVoices.length > 0 && (
+                  <label className="voice-kind">
+                    <span>{t(lang, "voiceChoice")}</span>
+                    <select value={serverVoices.some((v) => v.id === voiceKind) || voiceKind === "device" ? voiceKind : "auto"} onChange={(e) => chooseVoice(e.target.value)}>
+                      <option value="auto">{t(lang, "voiceAuto")}</option>
+                      {serverVoices.map((v) => <option key={v.id} value={v.id}>{voiceName(v.id)}</option>)}
+                      <option value="device">{t(lang, "voiceDevice")}</option>
+                    </select>
+                  </label>
+                )}
+                {serverVoices.length > 0 && !usesDevice && <p className="voice-note">{t(lang, "voiceMadeNote")}</p>}
+                {!usesDevice ? null
+                  : !voiceSupported() || (voiceOn && engineMissing()) ? <p className="warn">{t(lang, "noEngine")}</p>
                   : voiceOn && (vState === "no-voice" || !hasVoice(LANG_INFO[lang].bcp47)) ? <p className="warn">{t(lang, "noVoice")}</p> : null}
                 {voiceOn && vState === "needs-tap" && <p className="warn">{t(lang, "voiceTap")}</p>}
                 <label className="switch">
@@ -468,7 +521,7 @@ export default function App() {
                 )}
                 <button
                   type="button" className="pill" disabled={!voiceOn}
-                  onClick={() => announce([{ text: `${t(lang, "breaking")}. ${t(lang, "voiceSample")}`, bcp47: LANG_INFO[lang].bcp47 }])}
+                  onClick={testVoice}
                 >
                   {t(lang, "voiceTest")}
                 </button>

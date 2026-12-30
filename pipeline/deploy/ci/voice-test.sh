@@ -51,7 +51,7 @@ step "install-voice.sh"
 in_box 'systemctl stop renbode-news.timer'   # the test writes its own alert below; the timer would replace it
 in_box 'time /opt/renbode/pipeline/deploy/install-voice.sh'
 expect "settings file written and marked" 'docker exec "$box" grep -q "install-voice.sh" /etc/renbode/tts.json'
-expect "the job user cannot change the model" '! docker exec "$box" runuser -u renbode -- sh -c "touch /var/lib/renbode/tts/model/x" 2>/dev/null'
+expect "the job user cannot change the model" '! docker exec "$box" runuser -u renbode -- sh -c "touch /var/lib/renbode/tts/store/model/x" 2>/dev/null'
 expect "the job user cannot change the engine" '! docker exec "$box" runuser -u renbode -- sh -c "touch /var/lib/renbode/tts/venv/x" 2>/dev/null'
 in_box 'echo "--- model files"; cat /var/lib/renbode/tts/model.sha256; du -sh /var/lib/renbode/tts/*'
 

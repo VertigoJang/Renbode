@@ -27,7 +27,7 @@ export async function loadAll(): Promise<AppData> {
     get<AppData["briefing"]>("briefing.json", null),
     get<{ conflicts: AppData["conflicts"] }>("conflicts.json", { conflicts: [] }),
     get<AppData["aircraft"]>("aircraft.json", null),
-    get<{ alerts: AppData["alerts"] }>("alerts.json", { alerts: [] }),
+    get<{ alerts: AppData["alerts"]; voices?: AppData["voices"] }>("alerts.json", { alerts: [] }),
   ]);
-  return { meta, stories, briefing, conflicts: conflicts.conflicts, aircraft, alerts: alerts.alerts };
+  return { meta, stories, briefing, conflicts: conflicts.conflicts, aircraft, alerts: alerts.alerts, voices: alerts.voices ?? [] };
 }

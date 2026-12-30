@@ -119,6 +119,10 @@ button.stat:hover, .stat-planes[aria-expanded="true"] { background: var(--raised
   content: ""; position: absolute; top: 5px; inset-inline-end: 5px; width: 7px; height: 7px; border-radius: 50%;
   background: var(--amber); animation: breathe 1.2s ease-in-out infinite;
 }
+.voice-kind { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0 4px; font-size: 0.85rem; }
+.voice-kind select { height: 34px; max-width: 62%; padding: 0 8px; background: none; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); }
+.voice-kind select option { background: var(--bg-2); color: var(--ink); }
+.voice-note { margin: 2px 0 6px; font-size: 0.75rem; color: var(--dim); }
 .voice-btn.voice-no-voice::after {
   content: ""; position: absolute; top: 5px; inset-inline-end: 5px; width: 7px; height: 7px; border-radius: 50%;
   background: var(--red);
