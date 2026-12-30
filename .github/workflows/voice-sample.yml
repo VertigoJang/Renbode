@@ -13,7 +13,7 @@ on:
         type: string
         default: gemini-3.8-flash-tts
 permissions:
-  contents: read
+  contents: write   # the samples are attached to a pre-release so they can be listened to in a browser
 jobs:
   sample:
     runs-on: ubuntu-latest
@@ -77,6 +77,24 @@ jobs:
           cd "$RUNNER_TEMP/out"
           for f in */*.wav; do ffmpeg -loglevel error -y -i "$f" -ac 1 -b:a 64k "${f%.wav}.mp3" && rm "$f"; done
           ls -la */ ; for f in */*.mp3; do printf '%s %s s\n' "$f" "$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f")"; done
+      - name: how long and how loud each sample is
+        run: |
+          cd "$RUNNER_TEMP/out"
+          for f in */*.mp3; do
+            printf '%-22s %6.1f s  %s\n' "$f" "$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f")" \
+              "$(ffmpeg -hide_banner -i "$f" -af volumedetect -f null - 2>&1 | grep -o 'mean_volume: [-0-9.]* dB')"
+          done
+      - name: attach to the pre-release "voice-samples"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/out" && mkdir flat
+          for f in */*.mp3; do cp "$f" "flat/$(dirname "$f")-$(basename "$f")"; done
+          ls -la flat
+          gh release view voice-samples --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create voice-samples --repo "$GITHUB_REPOSITORY" \
+            --prerelease --target "$GITHUB_SHA" --title "Voice samples (machine-made speech)" \
+            --notes "Machine-made speech, for choosing a speech engine. f1-*, m1-*: Supertonic 3 (voices F1 and M1). gemini-*: Gemini speech model. Not a release of the app."
+          gh release upload voice-samples flat/*.mp3 --repo "$GITHUB_REPOSITORY" --clobber
       - uses: actions/upload-artifact@v4
         with:
           name: voice-samples
