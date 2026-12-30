@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Tests deploy/install-voice.sh on a throwaway Debian 13 machine with systemd: the engine is
+# installed, the real service speaks one alert in every voice and language, and it is removed.
+# Started by hand only.
+name: voice-test
+on:
+  workflow_dispatch:
+    inputs:
+      gemini:
+        description: "Also try the Gemini voice (uses 1 request of the free daily allowance)"
+        type: boolean
+        default: false
+      publish:
+        description: "Attach the Korean files the server made to the pre-release voice-samples"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+jobs:
+  voice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the speech engine on Debian 13 and let the service speak
+        env:
+          RENBODE_LLM_BASE_URL: ${{ inputs.gemini && secrets.RENBODE_LLM_BASE_URL || '' }}
+          RENBODE_LLM_API_KEY: ${{ inputs.gemini && secrets.RENBODE_LLM_API_KEY || '' }}
+        run: pipeline/deploy/ci/voice-test.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/made"
+      - name: Attach the Korean files to the pre-release
+        if: ${{ always() && inputs.publish }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/made" && mkdir -p send
+          for f in *.f1.ko.mp3 *.m1.ko.mp3 *.gemini.ko.wav; do [ -f "$f" ] && cp "$f" "send/server-made-${f#*.}"; done
+          ls -la send
+          gh release upload voice-samples send/* --repo "$GITHUB_REPOSITORY" --clobber

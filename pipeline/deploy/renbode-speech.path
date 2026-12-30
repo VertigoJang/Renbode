@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# The news stage writes speech.request when an alert has no sound file yet; this starts the
+# speech stage, which makes the files and removes the request. Without a speech engine on this
+# machine (deploy/install-voice.sh) the request is never written and nothing runs.
+[Unit]
+Description=Renbode spoken alerts when an alert has no sound file yet
+
+[Path]
+PathExists=/var/lib/renbode/state/speech.request
+Unit=renbode@speech.service
+
+[Install]
+WantedBy=multi-user.target

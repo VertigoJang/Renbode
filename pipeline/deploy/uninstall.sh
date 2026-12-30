@@ -13,14 +13,15 @@ purge=no
 [ "${1:-}" = "--purge" ] && purge=yes
 [ "$(id -u)" -eq 0 ] || { echo "STOP: run as root (sudo)" >&2; exit 1; }
 
-ACTIVE=(renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path renbode-web.service)
-FILES=(renbode@.service renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path)
+ACTIVE=(renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path renbode-speech.path renbode-web.service)
+FILES=(renbode@.service renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path renbode-speech.path)
 
 echo "== stopping"
 systemctl disable --now "${ACTIVE[@]}" 2>/dev/null || true
 systemctl stop 'renbode@*.service' 2>/dev/null || true
 echo "== removing unit files"
 for unit in "${FILES[@]}"; do rm -f "/etc/systemd/system/$unit"; done
+rm -rf /etc/systemd/system/renbode@speech.service.d
 systemctl daemon-reload
 systemctl reset-failed 'renbode*' 2>/dev/null || true
 

@@ -15,6 +15,8 @@
 #   6. installs the unit files into /etc/systemd/system
 #   7. runs the aircraft and news stages once, then turns on the timers and the web server
 #
+# Spoken alerts made on this machine are a separate, optional step: deploy/install-voice.sh.
+#
 # It installs no packages, changes no firewall rule and does not touch caddy.service.
 # Running it again is safe: it replaces its own files and keeps data, state and /etc/renbode/env.
 # Undo with deploy/uninstall.sh.
@@ -23,7 +25,7 @@ set -euo pipefail
 REPO=/opt/renbode
 DEPLOY="$REPO/pipeline/deploy"
 PORT=8787
-UNITS=(renbode@.service renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path)
+UNITS=(renbode@.service renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path renbode-speech.path)
 
 site=""
 sha=""
@@ -109,6 +111,8 @@ say "6/7 units"
 for unit in "${UNITS[@]}"; do
   install -m 0644 -o root -g root "$DEPLOY/$unit" "/etc/systemd/system/$unit"
 done
+install -d -m 0755 -o root -g root /etc/systemd/system/renbode@speech.service.d
+install -m 0644 -o root -g root "$DEPLOY/renbode-speech-limits.conf" /etc/systemd/system/renbode@speech.service.d/limits.conf
 systemctl daemon-reload
 echo "installed: ${UNITS[*]}"
 # On an update the web server is already running with the old configuration: load the new one.
@@ -118,12 +122,12 @@ say "7/7 first run"
 if [ "$start" = no ]; then
   echo "--no-start: nothing started. Start later with:"
   echo "  systemctl start renbode@aircraft.service renbode@news.service"
-  echo "  systemctl enable --now renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path"
+  echo "  systemctl enable --now renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path renbode-speech.path"
   exit 0
 fi
 systemctl start renbode@aircraft.service || echo "aircraft stage failed (see: journalctl -u renbode@aircraft.service -n 30)"
 systemctl start renbode@news.service || fail "news stage failed (see: journalctl -u renbode@news.service -n 50)"
-systemctl enable --now renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path
+systemctl enable --now renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path renbode-speech.path
 sleep 2
 systemctl is-active --quiet renbode-web.service || fail "web server did not start (see: journalctl -u renbode-web.service -n 30)"
 echo

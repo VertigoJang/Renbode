@@ -22,6 +22,8 @@
 	handle_path /data/* {
 		root * /var/lib/renbode/data
 		header Cache-Control "no-cache"
+		# A spoken alert's file never changes (its name is made from its words).
+		header /audio/alerts/* Cache-Control "public, max-age=86400"
 		file_server
 	}
 

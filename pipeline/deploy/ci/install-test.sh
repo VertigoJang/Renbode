@@ -70,7 +70,7 @@ expect "the job user cannot read the key file" '! docker exec "$box" runuser -u 
 
 step "first run and start"
 in_box 'time systemctl start renbode@aircraft.service; time systemctl start renbode@news.service
-systemctl enable --now renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path 2>&1 | tail -2'
+systemctl enable --now renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path renbode-speech.path 2>&1 | tail -2'
 sleep 3
 in_box '/opt/renbode/pipeline/deploy/check.sh' || failed=1
 

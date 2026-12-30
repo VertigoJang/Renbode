@@ -15,7 +15,7 @@ no()   { printf '  FAIL  %s\n' "$*"; bad=1; }
 note() { printf '  note  %s\n' "$*"; }
 
 echo "== units"
-for unit in renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path; do
+for unit in renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path renbode-speech.path; do
   if systemctl is-active --quiet "$unit"; then ok "$unit active"; else no "$unit is $(systemctl is-active "$unit" 2>/dev/null)"; fi
 done
 now=$(date +%s)
@@ -76,6 +76,19 @@ for stage in news aircraft briefing; do
   file=/var/lib/renbode/state/last_report.$stage.json
   [ -r "$file" ] && printf '  %s: %s\n' "$stage" "$(head -c 700 "$file" | tr -d '\n' | tr -s ' ')"
 done
+echo "== spoken alerts"
+if [ -r /etc/renbode/tts.json ]; then
+  if systemctl is-failed --quiet "renbode@speech.service"; then no "renbode@speech failed (journalctl -u renbode@speech.service -n 30)"; else ok "renbode@speech is not in the failed state"; fi
+  voices=$(python3 -c 'import json,sys; d=json.load(open("/var/lib/renbode/data/alerts.json")); print(" ".join(v["id"]+"("+",".join(v["languages"])+")" for v in d.get("voices",[])) or "none")' 2>/dev/null || echo "?")
+  echo "  voices offered: $voices"
+  spoken=$(python3 -c 'import json; d=json.load(open("/var/lib/renbode/data/alerts.json")); a=d.get("alerts",[]); print(sum(1 for x in a if x.get("audio")), "of", len(a))' 2>/dev/null || echo "?")
+  echo "  alerts with sound files: $spoken"
+  if [ -d /var/lib/renbode/data/audio/alerts ]; then echo "  files: $(find /var/lib/renbode/data/audio/alerts -type f | wc -l), $(du -sh /var/lib/renbode/data/audio/alerts | cut -f1)"; fi
+  file=/var/lib/renbode/state/last_report.speech.json
+  [ -r "$file" ] && printf '  speech: %s\n' "$(head -c 700 "$file" | tr -d '\n' | tr -s ' ')"
+else
+  echo "  no speech engine on this machine (optional: deploy/install-voice.sh)"
+fi
 echo "== size"
 du -sh /var/lib/renbode/data /var/lib/renbode/state /var/lib/renbode/site 2>/dev/null | sed 's/^/  /'
 
