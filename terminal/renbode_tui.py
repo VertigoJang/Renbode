@@ -42,7 +42,7 @@ import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.5.0"
+VERSION = "0.5.1"
 REFRESH_SECONDS = 30
 ALERT_MAX_AGE = 6 * 3600
 STALE_NEWS = 15 * 60
@@ -1834,7 +1834,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="renbode", description="Renbode in a terminal")
     parser.add_argument("what", nargs="?", choices=("web",),
                         help="web: open the web page in the browser instead of the terminal view")
-    parser.add_argument("--server", metavar="USER@ADDRESS", help="remember the SSH address of the Renbode server, then start")
+    parser.add_argument("--server", metavar="USER@ADDRESS", action="append",
+                        help="the SSH address of the Renbode server; give it more than once for several, tried in order "
+                             "(remembered; replaces the addresses remembered before)")
     parser.add_argument("--url", default=os.environ.get("RENBODE_URL"),
                         help="read from this address (or a folder that holds data/) instead of finding the server")
     parser.add_argument("--lang", choices=LANGS, help="language (remembered; default: from the system, else English)")
@@ -1847,10 +1849,13 @@ def main() -> int:
     config = load_config()
     servers = [name for name in config.get("servers", []) if isinstance(name, str)]
     if args.server:
-        if not SERVER_NAME.match(args.server):
-            print(f"renbode: not an SSH address: {args.server}", file=sys.stderr)
-            return 2
-        servers = [args.server] + [name for name in servers if name != args.server]
+        # The addresses given are the whole list from now on, tried in this order: an address that
+        # no longer works (a renamed account, an old network) is gone without editing a file.
+        for name in args.server:
+            if not SERVER_NAME.match(name):
+                print(f"renbode: not an SSH address: {name}", file=sys.stderr)
+                return 2
+        servers = list(dict.fromkeys(args.server))
         config["servers"] = servers
         save_config(config)
     system = (os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or "en")[:2].lower()

@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Puts the terminal version of Renbode on this computer as the commands `renbode` and `Renbode`.
 #
-#   sh install.sh [user@address]      the SSH address of the Renbode server, remembered for later
+#   sh install.sh [user@address ...]  the SSH address(es) of the Renbode server, tried in this order;
+#                                     they replace the addresses remembered before
 #
 # It writes two files into ~/.local/bin and, when an address is given, ~/.config/renbode/tui.json.
 # When ~/.local/bin is not on the command path it adds one line to the shell's start file.
@@ -53,22 +54,24 @@ case ":$PATH:" in
     ;;
 esac
 
-if [ -n "${1:-}" ]; then
+if [ $# -gt 0 ]; then
   mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/renbode"
-  python3 - "$1" <<'PY'
+  python3 - "$@" <<'PY'
 import json, os, re, sys
 from pathlib import Path
-name = sys.argv[1]
-if not re.match(r"^[A-Za-z0-9_][A-Za-z0-9._@:\[\]-]*$", name):
-    sys.exit(f"not an SSH address: {name}")
+names = list(dict.fromkeys(sys.argv[1:]))
+for name in names:
+    if not re.match(r"^[A-Za-z0-9_][A-Za-z0-9._@:\[\]-]*$", name):
+        sys.exit(f"not an SSH address: {name}")
 path = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "renbode" / "tui.json"
 try:
     config = json.loads(path.read_text(encoding="utf-8"))
 except (OSError, ValueError):
     config = {}
-config["servers"] = [name] + [s for s in config.get("servers", []) if s != name]
+# The addresses given are the whole list from now on, tried in this order.
+config["servers"] = names
 path.write_text(json.dumps(config, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-print(f"server remembered: {name}")
+print("server remembered:", ", ".join(names))
 PY
 fi
 echo "Start it with:  renbode"

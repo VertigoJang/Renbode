@@ -165,6 +165,10 @@ class LinkTests(unittest.TestCase):
                                   capture_output=True, text=True, env=env, timeout=60)
             self.assertEqual(done.returncode, 0, done.stderr)
             self.assertEqual(json.loads((Path(tmp) / "renbode" / "tui.json").read_text())["servers"], ["user@192.168.0.10"])
+            # Given again, the addresses replace the remembered ones, in the order given.
+            subprocess.run([sys.executable, PROGRAM, "--server", "Debian@100.64.0.9", "--server", "Debian@10.0.0.7", "--server", "Debian@100.64.0.9",
+                            "--url", tmp, "--once", "60x20"], capture_output=True, env=env, check=True)
+            self.assertEqual(json.loads((Path(tmp) / "renbode" / "tui.json").read_text())["servers"], ["Debian@100.64.0.9", "Debian@10.0.0.7"])
             bad = subprocess.run([sys.executable, PROGRAM, "--server", "-oProxyCommand=x", "--url", tmp, "--once", "60x20"],
                                  capture_output=True, text=True, env=env, timeout=60)
             self.assertEqual(bad.returncode, 2)
