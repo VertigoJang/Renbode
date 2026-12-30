@@ -100,7 +100,10 @@ export default function App() {
   const [country, setCountry] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ code: string; at: number } | null>(null);
   // The side panel starts closed: 0 closed, 1 open, 2 tall (the tall state only differs on phones).
-  const [sheet, setSheet] = useState<0 | 1 | 2>(0);
+  // On a computer screen the panel is part of the layout and starts open; on a phone it is a sheet that starts closed.
+  const [sheet, setSheet] = useState<0 | 1 | 2>(() => (typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches ? 1 : 0));
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
   const [statsSlot, setStatsSlot] = useState<HTMLElement | null>(null);
   const [toolsSlot, setToolsSlot] = useState<HTMLElement | null>(null);
   const [dockHeight, setDockHeight] = useState(64);
@@ -128,6 +131,7 @@ export default function App() {
   const panelRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLElement>(null);
+  const statusRef = useRef<HTMLDivElement>(null);
   const voiceWrap = useRef<HTMLDivElement>(null);
   const drag = useRef<{ y: number; moved: boolean } | null>(null);
 
@@ -215,6 +219,23 @@ export default function App() {
   }, [refresh]);
 
   useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (event.ctrlKey || event.metaKey || event.altKey || (target && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName))) return;
+      const index = ["1", "2", "3", "4"].indexOf(event.key);
+      if (index >= 0 && TABS[index]) {
+        setTab(TABS[index]);
+        setSheet((s) => (s === 0 ? 1 : s));
+      } else if (event.key === "/" && searchRef.current && searchRef.current.offsetParent !== null) {
+        event.preventDefault();
+        searchRef.current.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
     document.documentElement.lang = LANG_INFO[lang].bcp47;
     document.documentElement.dir = LANG_INFO[lang].rtl ? "rtl" : "ltr";
     save("renbode.lang", lang);
@@ -266,6 +287,13 @@ export default function App() {
       const side = wide && open ? Math.round(rtl ? p.right : window.innerWidth - p.left) : 0;
       const fromBottom = window.innerHeight - Math.min(d.top, !wide && open ? p.top : d.top);
       setDockHeight(Math.round(d.height));
+      if (window.matchMedia("(min-width: 1024px)").matches) {
+        // Computer layout: the menu stands at one side, the panel at the other, a status line below.
+        const status = statusRef.current?.getBoundingClientRect().height ?? 0;
+        const menu = Math.round(d.width);
+        setPadding({ top, bottom: Math.round(status) + 8, left: rtl ? side : menu, right: rtl ? menu : side });
+        return;
+      }
       setPadding({
         top,
         bottom: Math.round(Math.min(fromBottom + 8, window.innerHeight * 0.66)),
@@ -455,6 +483,10 @@ export default function App() {
             {t(lang, "live")}
           </span>
           <Clock lang={lang} />
+          <input
+            ref={searchRef} className="search" type="search" value={query} aria-label={t(lang, "search")} placeholder={`${t(lang, "search")}  ( / )`}
+            onChange={(e) => { setQuery(e.target.value); if (e.target.value) { setTab("reports"); setSheet((s) => (s === 0 ? 1 : s)); } }}
+          />
           <span className="spacer" />
           <div className="tele-stats" ref={setStatsSlot} />
         </header>
@@ -502,7 +534,7 @@ export default function App() {
         <div className="panel-body" role="tabpanel">
           {!data && <p className="empty">{error ? t(lang, "loadFailed") : t(lang, "loading")}</p>}
           {data && tab === "briefing" && <BriefingPanel data={data} lang={lang} onOpenStory={openStory} pick={pickSound} />}
-          {data && tab === "reports" && <Reports data={data} lang={lang} country={country} onClear={() => setCountry(null)} onCountry={pickCountry} pick={pickSound} />}
+          {data && tab === "reports" && <Reports data={data} lang={lang} country={country} query={query} onClear={() => { setCountry(null); setQuery(""); }} onCountry={pickCountry} pick={pickSound} />}
           {data && tab === "signs" && <Signs data={data} lang={lang} />}
           {data && tab === "conflicts" && (
             <Conflicts data={data} lang={lang} onOpenStory={openStory} onPick={(c) => setCountry(c.countries.find((code) => data.stories.countries[code]) ?? null)} />
@@ -524,6 +556,7 @@ export default function App() {
             >
               {t(lang, name)}
               {name === "reports" && data && <span className="tab-count">{data.stories.stories.length}</span>}
+              <kbd className="tab-key" aria-hidden="true">{TABS.indexOf(name) + 1}</kbd>
             </button>
           ))}
         </nav>
@@ -609,6 +642,17 @@ export default function App() {
           </label>
         </div>
       </footer>
+
+      {/* Computer layout only: a line at the bottom with the state of the sources. */}
+      <div className="statusbar" ref={statusRef}>
+        {data && (data.stories.sources_total ?? 0) > 0 && (
+          <span>{t(lang, "sources")} <b className="num">{data.stories.sources_reached ?? 0}/{data.stories.sources_total}</b></span>
+        )}
+        {data && <span>{t(lang, "reports")} <time dateTime={data.stories.generated_at}>{ago(data.stories.generated_at, lang)}</time></span>}
+        {data?.briefing && <span>{t(lang, "briefing")} <time dateTime={data.briefing.generated_at}>{ago(data.briefing.generated_at, lang)}</time></span>}
+        {data?.advisories && <span>{t(lang, "signs")} <time dateTime={data.advisories.generated_at}>{ago(data.advisories.generated_at, lang)}</time></span>}
+        <span className="statusbar-credit">{(data?.meta.attribution ?? []).slice(0, 2).join(" | ")}</span>
+      </div>
     </div>
   );
 }

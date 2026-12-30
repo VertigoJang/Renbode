@@ -404,3 +404,50 @@ button.stat:hover, .stat-planes[aria-expanded="true"] { background: var(--raised
 .chip-2 b { color: var(--amber); }
 .chip-3 { box-shadow: inset 0 0 0 1px var(--red); }
 .chip-3 b { color: var(--red); }
+
+/* ---- computer layout: a menu at the side, the map, a panel that is part of the page, a status line ----
+   From 1024 px on the floating cards of the phone layout become fixed parts of a desk application. */
+.search, .tab-key, .statusbar { display: none; }
+@media (min-width: 1024px) {
+  :root { --menu-w: 208px; --bar-h: 49px; --status-h: 28px; --panel-w: clamp(380px, 30vw, 460px); }
+  .dock, .panel, .telemetry { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--solid); box-shadow: none; border-radius: 0; }
+  /* the menu */
+  .dock {
+    inset: 0 auto var(--status-h) 0; inset-inline: 0 auto; transform: none; width: var(--menu-w); max-width: none;
+    flex-direction: column; align-items: stretch; gap: 10px; padding: calc(var(--bar-h) + 10px) 8px 10px;
+    border: 0; border-inline-end: 1px solid var(--line);
+  }
+  .tabs { flex-direction: column; gap: 2px; }
+  .tabs button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; border-radius: 4px; text-align: start; border: 0; }
+  .tabs button[aria-selected="true"] { background: rgba(245, 158, 11, 0.1); box-shadow: inset 3px 0 0 var(--amber); }
+  [dir="rtl"] .tabs button[aria-selected="true"] { box-shadow: inset -3px 0 0 var(--amber); }
+  .tab-key { display: inline-block; margin-inline-start: auto; font: 600 11px var(--mono); color: var(--dim); border: 1px solid var(--line); border-radius: 3px; padding: 0 5px; line-height: 16px; }
+  .tab-count + .tab-key { margin-inline-start: 0; }
+  .tabs .tab-count { margin-inline-start: auto; }
+  .dock-group { flex-wrap: wrap; gap: 4px; padding: 10px 4px 0; margin: 0; border: 0; border-top: 1px solid var(--line); }
+  .dock-group:last-child { margin-top: auto; }
+  .dock-group select { flex: 1 1 100%; min-width: 0; }
+  .dock .voice-pop, .dock .info-pop { inset-inline: 0 auto; bottom: calc(100% + 10px); width: 320px; }
+  /* the bar at the top: the name stands over the menu, the rest over the map */
+  .head { padding: 0; gap: 10px; inset-inline: 0; z-index: 8; }
+  .telemetry { min-height: var(--bar-h); padding: 4px 14px; border: 0; border-bottom: 1px solid var(--line); gap: 14px; }
+  .telemetry h1 { width: calc(var(--menu-w) - 28px); flex: none; }
+  .search {
+    display: block; flex: 1 1 220px; max-width: 420px; min-width: 0; height: 32px; padding: 0 12px; border-radius: 4px;
+    background: var(--bg); border: 1px solid var(--line); color: var(--ink); font: inherit; font-size: 13px;
+  }
+  .search:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+  .head > .notice, .head > .ticker { margin-inline: calc(var(--menu-w) + 12px) 12px; border-radius: 4px; max-width: min(760px, calc(100vw - var(--menu-w) - var(--panel-w) - 24px)); }
+  .sheet-0 .head > .notice, .sheet-0 .head > .ticker { max-width: min(760px, calc(100vw - var(--menu-w) - 24px)); }
+  /* the panel */
+  .panel { top: var(--bar-h); bottom: var(--status-h); inset-inline-end: 0; width: var(--panel-w); border: 0; border-inline-start: 1px solid var(--line); transition: none; }
+  .sheet-0 .panel { transform: none; }
+  [dir="rtl"] .sheet-0 .panel { transform: none; }
+  /* the status line */
+  .statusbar {
+    position: absolute; z-index: 9; inset: auto 0 0 0; height: var(--status-h); display: flex; align-items: center; gap: 22px; padding: 0 14px;
+    background: var(--solid); border-top: 1px solid var(--line); font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden;
+  }
+  .statusbar b, .statusbar time { color: var(--ink); font-weight: 600; }
+  .statusbar-credit { margin-inline-start: auto; overflow: hidden; text-overflow: ellipsis; }
+}

@@ -594,14 +594,28 @@ def stage_aircraft(settings: Settings, fixtures: Path | None, now: datetime, sta
         snap = {"generated_at": now.isoformat(), "attribution": aircraft_mod.ATTRIBUTION, "note": note,
                 "aircraft": aircraft_mod.parse(payload)}  # type: ignore[arg-type]
     else:
+        memo = state.load("aircraft_outage.json", {})
+        if memo.get("wait_until", "") > now.isoformat():
+            # The source said "too many requests": it is left alone until the wait is over.
+            return {"outage": f"waiting until {memo['wait_until'][:16]} after HTTP 429", "outage_since": memo.get("since"), "aircraft": None, "waiting": True}
         try:
             snap = (getter or aircraft_mod.snapshot)(min(settings.http_timeout, 15))
         except (*OUTAGE_ERRORS, ValueError) as exc:
             # The source or the network is down. The last snapshot stays where it is; the app
             # sees its age and says the signal is lost. This is recorded, not treated as a failure.
-            memo = state.load("aircraft_outage.json", {})
             since = memo.get("since") or now.isoformat()
-            state.save("aircraft_outage.json", {"since": since, "runs": int(memo.get("runs", 0)) + 1})
+            kept = {"since": since, "runs": int(memo.get("runs", 0)) + 1}
+            if isinstance(exc, urllib.error.HTTPError) and exc.code == 429:
+                # Asking again every minute keeps a rate limit alive. Wait as long as the source
+                # says, else twice as long after every refusal: 2, 4, 8 ... minutes, an hour at most.
+                refused = int(memo.get("refused", 0)) + 1
+                try:
+                    asked_for = float(exc.headers.get("Retry-After", "")) / 60
+                except (TypeError, ValueError, AttributeError):
+                    asked_for = 0.0
+                minutes = min(60.0, max(asked_for, 2.0 ** min(refused, 6)))
+                kept.update({"refused": refused, "wait_until": (now + timedelta(minutes=minutes)).isoformat()})
+            state.save("aircraft_outage.json", kept)
             return {"outage": outage_text(exc), "outage_since": since, "aircraft": None}
     state.save("aircraft_outage.json", {})
     tracks = state.load("aircraft_tracks.json", {})

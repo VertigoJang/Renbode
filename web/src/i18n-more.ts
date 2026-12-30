@@ -2,6 +2,7 @@
 // Interface text added with the map-first layout and the spoken alerts. Merged into i18n.ts.
 
 export const moreEn = {
+  search: "Search reports",
   signs: "Warnings",
   signsRecent: "Changed in the last 30 days",
   signsNow: "Where governments warn most",
@@ -72,6 +73,7 @@ type Table = Record<MoreKey, string>;
 export const more: Record<string, Table> = {
   en: moreEn,
   ko: {
+    search: "보도 검색",
     signs: "징후",
     signsRecent: "최근 30일 사이 바뀐 것",
     signsNow: "정부들이 가장 강하게 경고하는 나라",
@@ -136,6 +138,7 @@ export const more: Record<string, Table> = {
     reports48: "48시간 보도 수",
   },
   de: {
+    search: "Meldungen suchen",
     signs: "Warnungen",
     signsRecent: "In den letzten 30 Tagen geändert",
     signsNow: "Wo Regierungen am stärksten warnen",
@@ -200,6 +203,7 @@ export const more: Record<string, Table> = {
     reports48: "Meldungen in 48 Stunden",
   },
   ja: {
+    search: "報道を検索",
     signs: "兆候",
     signsRecent: "この30日間の変更",
     signsNow: "各国政府が最も強く警告している国",
@@ -264,6 +268,7 @@ export const more: Record<string, Table> = {
     reports48: "48時間の報道数",
   },
   fr: {
+    search: "Rechercher dans les articles",
     signs: "Alertes",
     signsRecent: "Modifié au cours des 30 derniers jours",
     signsNow: "Là où les gouvernements mettent le plus en garde",
@@ -328,6 +333,7 @@ export const more: Record<string, Table> = {
     reports48: "articles en 48 heures",
   },
   zh: {
+    search: "搜索报道",
     signs: "征兆",
     signsRecent: "近30天内的变化",
     signsNow: "各国政府警告最强的国家",
@@ -392,6 +398,7 @@ export const more: Record<string, Table> = {
     reports48: "48小时报道数",
   },
   ru: {
+    search: "Поиск по сообщениям",
     signs: "Признаки",
     signsRecent: "Изменилось за последние 30 дней",
     signsNow: "Где правительства предупреждают сильнее всего",
@@ -456,6 +463,7 @@ export const more: Record<string, Table> = {
     reports48: "сообщений за 48 часов",
   },
   es: {
+    search: "Buscar noticias",
     signs: "Señales",
     signsRecent: "Cambios de los últimos 30 días",
     signsNow: "Donde los gobiernos advierten con más fuerza",
@@ -520,6 +528,7 @@ export const more: Record<string, Table> = {
     reports48: "informes en 48 horas",
   },
   pt: {
+    search: "Buscar notícias",
     signs: "Sinais",
     signsRecent: "Mudanças nos últimos 30 dias",
     signsNow: "Onde os governos alertam com mais força",
@@ -584,6 +593,7 @@ export const more: Record<string, Table> = {
     reports48: "relatos em 48 horas",
   },
   ar: {
+    search: "ابحث في التقارير",
     signs: "مؤشرات",
     signsRecent: "ما تغيّر خلال آخر 30 يومًا",
     signsNow: "أين تحذّر الحكومات أكثر",

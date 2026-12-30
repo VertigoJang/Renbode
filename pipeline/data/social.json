@@ -1,5 +1,5 @@
 {
- "_note": "Bluesky accounts read beside the news feeds (renbode_pipeline/social.py). kind publisher: a news organisation or an official body speaking for itself, weighed like its feed (same owner = one voice). kind observer: a reporter, an analyst or a monitoring group; what only observers say is shown as unverified. Every account here was looked up on 2026-12-30 with the social-check workflow: it exists, it posted in the week before, and it either carries Bluesky's verification mark or uses its organisation's own domain as its name (unocha.org, geoconfirmed.org). Add 'off': true to an entry to stop reading it. A server may keep its own list in /etc/renbode/social.json.",
+ "_note": "Bluesky accounts read beside the news feeds (renbode_pipeline/social.py). kind publisher: a news organisation or an official body speaking for itself, weighed like its feed (same owner = one voice). kind observer: a reporter, an analyst or a monitoring group; what only observers say is shown as unverified. Every account here was looked up on 2026-12-30 with the social-check workflow: it exists, it posted in the week before, and it either carries Bluesky's verification mark or uses its organisation's own domain as its name (unocha.org, geoconfirmed.org). Add 'off': true to an entry to stop reading it. A server may keep its own list in /etc/renbode/social.json. The four observers of tier 3 (H I Sutton, Phillips O'Brien, The War Monitor, Evergreen Intel) carry no verification mark: they were active when looked up and the owner of this list chose to add them. One of them alone is never shown; it takes two independent observers.",
  "accounts": [
   {
    "handle": "reuters.com",
@@ -172,6 +172,30 @@
    "name": "GeoConfirmed",
    "kind": "observer",
    "tier": 2
+  },
+  {
+   "handle": "covertshores.bsky.social",
+   "name": "H I Sutton",
+   "kind": "observer",
+   "tier": 3
+  },
+  {
+   "handle": "phillipspobrien.bsky.social",
+   "name": "Phillips O'Brien",
+   "kind": "observer",
+   "tier": 3
+  },
+  {
+   "handle": "warmonitor.net",
+   "name": "The War Monitor",
+   "kind": "observer",
+   "tier": 3
+  },
+  {
+   "handle": "vcdgf555.bsky.social",
+   "name": "Evergreen Intel",
+   "kind": "observer",
+   "tier": 3
   }
  ]
 }

@@ -636,6 +636,36 @@ class OutageTests(unittest.TestCase):
             run_module.stage_aircraft(settings, None, now, state, getter=lambda timeout: good)
             self.assertEqual(state.load("aircraft_outage.json", {}), {})
 
+    def test_a_source_that_says_too_many_requests_is_left_alone_for_a_while(self):
+        import urllib.error
+        from datetime import timedelta
+
+        from renbode_pipeline.run import stage_aircraft
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state = State(Path(tmp) / "state")
+            settings = Settings(out_dir=Path(tmp) / "data")
+            start = datetime(2026, 12, 31, 3, 0, tzinfo=timezone.utc)
+            asked = []
+
+            def refuse(timeout):
+                asked.append(1)
+                raise urllib.error.HTTPError("https://example.org", 429, "Too Many Requests", {}, None)
+
+            def answer(timeout):
+                asked.append(1)
+                return {"generated_at": start.isoformat(), "aircraft": []}
+
+            for minute, expected in ((0, 1), (1, 1), (2, 2), (3, 2), (5, 2), (6, 3), (13, 3), (14, 4)):   # waits 2, then 4, then 8 minutes
+                report = stage_aircraft(settings, None, start + timedelta(minutes=minute), state, getter=refuse)
+                self.assertEqual(len(asked), expected, minute)
+                self.assertIsNone(report["aircraft"])
+            self.assertTrue(stage_aircraft(settings, None, start + timedelta(minutes=15), state, getter=refuse)["waiting"])
+            report = stage_aircraft(settings, None, start + timedelta(minutes=31), state, getter=answer)   # the wait is over and it answers
+            self.assertEqual(report["aircraft"], 0)
+            stage_aircraft(settings, None, start + timedelta(minutes=32), state, getter=refuse)             # a new refusal starts at 2 minutes again
+            self.assertEqual(state.load("aircraft_outage.json", {})["refused"], 1)
+
     def test_outage_exits_zero_but_a_program_fault_exits_one(self):
         import urllib.error
 

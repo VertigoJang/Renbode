@@ -124,14 +124,20 @@ function StoryCard({ story, lang, countryName, onCountry, sound }: { story: Stor
   );
 }
 
-export function Reports({ data, lang, country, onClear, onCountry, pick }: { data: AppData; lang: Lang; country: string | null; onClear: () => void; onCountry: (c: string) => void; pick: PickSound }) {
+export function Reports({ data, lang, country, query = "", onClear, onCountry, pick }: { data: AppData; lang: Lang; country: string | null; query?: string; onClear: () => void; onCountry: (c: string) => void; pick: PickSound }) {
   const name = (code: string) => data.stories.countries[code]?.names[lang] ?? data.stories.countries[code]?.names.en ?? code;
-  const list = country ? data.stories.stories.filter((s) => s.countries.includes(country)) : data.stories.stories;
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  // Every word must occur somewhere in the headline (either language), a country's name or an outlet's name.
+  const matches = (s: Story) => {
+    const text = [s.title, s.titles?.[lang] ?? "", ...s.countries.map(name), ...s.sources.map((src) => src.name)].join(" ").toLowerCase();
+    return words.every((word) => text.includes(word));
+  };
+  const list = data.stories.stories.filter((s) => (!country || s.countries.includes(country)) && (words.length === 0 || matches(s)));
   return (
     <section className="reports-panel">
-      {country && (
+      {(country || words.length > 0) && (
         <p className="filter">
-          <b>{name(country)}</b>
+          <b>{[country ? name(country) : "", query.trim()].filter(Boolean).join(" + ")}</b>
           <span>{list.length}</span>
           <button type="button" onClick={onClear}>{t(lang, "showAll")}</button>
         </p>
