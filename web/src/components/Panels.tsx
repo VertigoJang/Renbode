@@ -84,7 +84,7 @@ function StoryCard({ story, lang, countryName, onCountry, sound }: { story: Stor
     <article className={`story story-${story.priority}`} id={`story-${story.id}`}>
       <header className="story-meta">
         {story.priority === "high" && !story.unverified && <span className="tag">{t(lang, "breaking")}</span>}
-        {story.unverified && <span className="tag tag-unverified">{t(lang, "unverified")}</span>}
+        {story.unverified && <span className="tag tag-unverified">{t(lang, "tagUnverified")}</span>}
         <time dateTime={story.updated} title={when(story.updated, lang)}>{ago(story.updated, lang)}</time>
         {sound && (
           <button type="button" className="listen listen-small" onClick={listen} aria-pressed={playing} aria-label={playing ? t(lang, "stop") : t(lang, "play")} title={playing ? t(lang, "stop") : t(lang, "play")}>
@@ -282,6 +282,69 @@ export function Conflicts({ data, lang, onPick, onOpenStory }: { data: AppData; 
                   })}
                 </ol>
               </div>
+            )}
+          </article>
+        );
+      })}
+    </section>
+  );
+}
+
+const GOVERNMENT_ORDER = ["us", "gb", "de", "ca"];
+const FLAG_TEXT = { ordered_departure: "flagOrdered", authorized_departure: "flagAuthorized", leave_now: "flagLeave", embassy_closed: "flagClosed" } as const;
+type FlagName = keyof typeof FLAG_TEXT;
+const isFlag = (name: string | undefined): name is FlagName => Boolean(name && name in FLAG_TEXT);
+
+/** What governments tell their own people about other countries, and what they did about their embassy staff. */
+export function Signs({ data, lang }: { data: AppData; lang: Lang }) {
+  const adv = data.advisories;
+  if (!adv) return <p className="empty">{t(lang, "noReports")}</p>;
+  const name = (names: Record<string, string> | undefined) => names?.[lang] ?? names?.en ?? "";
+  const government = (id: string) => name(adv.governments[id]?.names) || id.toUpperCase();
+  const recent = adv.events.slice(0, 30);
+  return (
+    <section className="signs">
+      <p className="signs-note">{t(lang, "signsNotForecast")}</p>
+      <h3 className="signs-title">{t(lang, "signsRecent")}</h3>
+      {recent.length === 0 && <p className="empty">{t(lang, "signsNone")}</p>}
+      <ul className="sign-events">
+        {recent.map((event, i) => (
+          <li key={`${event.time}-${event.gov}-${event.code}-${i}`} className={event.kind === "lowered" ? "sign-down" : "sign-up"}>
+            <time dateTime={event.time} title={when(event.time, lang)}>{ago(event.time, lang)}</time>
+            <b>{name(event.names)}</b>
+            <a href={event.url || adv.governments[event.gov]?.home} target="_blank" rel="noopener noreferrer">
+              {government(event.gov)}: {event.kind === "flag" && isFlag(event.flag)
+                ? t(lang, FLAG_TEXT[event.flag])
+                : <>{t(lang, event.kind === "lowered" ? "evLowered" : "evRaised")} <span className="num">{event.from} → {event.to}</span></>}
+            </a>
+          </li>
+        ))}
+      </ul>
+      <h3 className="signs-title">{t(lang, "signsNow")}</h3>
+      {adv.countries.map((row) => {
+        const flags = GOVERNMENT_ORDER.flatMap((id) => (row.levels[id]?.flags ?? []).filter(isFlag).map((flag) => ({ id, flag })));
+        return (
+          <article key={row.code} className="sign">
+            <header>
+              <h4>{name(row.names)}</h4>
+              <span className="num sign-score">{row.score}</span>
+            </header>
+            <p className="sign-levels">
+              {GOVERNMENT_ORDER.filter((id) => row.levels[id]).map((id) => {
+                const entry = row.levels[id];
+                return (
+                  <a key={id} href={entry.url || adv.governments[id]?.home} target="_blank" rel="noopener noreferrer" className={`chip chip-${Math.max(0, Math.min(3, entry.level))}`}>
+                    {government(id)} <b className="num">{entry.level}</b>{entry.partial && <i> {t(lang, "partial")}</i>}
+                  </a>
+                );
+              })}
+            </p>
+            {flags.length > 0 && (
+              <p className="sign-flags">
+                {flags.map(({ id, flag }) => (
+                  <span key={id + flag} className={`tag ${flag === "ordered_departure" || flag === "embassy_closed" ? "" : "tag-unverified"}`}>{government(id)}: {t(lang, FLAG_TEXT[flag])}</span>
+                ))}
+              </p>
             )}
           </article>
         );

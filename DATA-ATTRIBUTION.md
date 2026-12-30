@@ -6,6 +6,8 @@ Renbode's code is AGPL-3.0-only (see `LICENSE`). The data it shows belongs to ot
 |---|---|---|
 | Headlines and links | Each publisher's public RSS feed (`pipeline/data/feeds.json`) | Headline, link and publisher name only; articles are never copied. The feed's own short description of an item is read by the AI steps on the server (labelling, writing the briefing) and is kept in the server's working folder; it is not in the files the app serves |
 | Military aircraft positions | adsb.lol | ODbL 1.0 — show "adsb.lol (ODbL)" |
+| Posts of listed Bluesky accounts | Bluesky's public reading service (`public.api.bsky.app`), only for the accounts in `pipeline/data/social.json` | A post's text (shortened, links removed), its address, its time and its writer's name; the post belongs to its writer. No search and no collection beyond the list |
+| Travel advice and steps about embassy staff | U.S. Department of State (travel.state.gov), UK Foreign, Commonwealth & Development Office (GOV.UK), German Federal Foreign Office (open data), Global Affairs Canada (travel.gc.ca) | U.S. government work; Open Government Licence v3.0 (UK); the German and Canadian open-data terms. Only the level, the date, a link, and steps found in the wording are kept; the texts are not copied |
 | Country names, coordinates, codes | mledoze/countries | ODbL 1.0 |
 | Country borders on the globe | Natural Earth via `world-atlas` | Public domain / ISC |
 | Satellite picture of the globe | NASA Earth Observatory, Blue Marble (shaded relief and bathymetry), as map tiles from the npm package `@freetiler/nasa-bluemarble` (MIT) | NASA imagery is free to use; credit "NASA Earth Observatory" |

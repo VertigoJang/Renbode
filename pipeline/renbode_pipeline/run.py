@@ -47,6 +47,8 @@ PRIORITY_ORDER = {"high": 0, "medium": 1, "low": 2}
 ATTRIBUTION = [
     "News: headlines and links belong to their publishers",
     "Aircraft: adsb.lol (ODbL)",
+    "Posts: their writers, read through Bluesky's public service",
+    "Travel advice: U.S. Department of State, UK FCDO (OGL v3.0), German Federal Foreign Office, Global Affairs Canada",
     "Country data: mledoze/countries (ODbL)",
     "Map: Natural Earth (public domain)",
     "Satellite imagery: NASA Earth Observatory (Blue Marble, Earth at Night)",

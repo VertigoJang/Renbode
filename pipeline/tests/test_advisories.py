@@ -41,7 +41,7 @@ class AdvisoryTests(unittest.TestCase):
         self.assertEqual((sudan["gb"]["level"], sudan["gb"]["partial"]), (3, True))  # "all travel to parts" outranks "essential only, whole country"
         self.assertEqual(sudan["gb"]["flags"], ["embassy_closed"])                   # not the staff withdrawn in a note of 2019
         self.assertEqual((sudan["de"]["level"], sudan["ca"]["level"]), (3, 3))
-        self.assertEqual(rows["SD"]["score"], 3 + 3 + 1 + 3 + 1 + 3 + 3)
+        self.assertEqual(rows["SD"]["score"], (3 + 3 + 1) + (2 + 1) + 3 + 3)        # the British level holds for parts: one step lower
         israel = rows["IL"]["levels"]
         self.assertEqual((israel["us"]["level"], israel["us"]["flags"]), (2, ["authorized_departure"]))
         self.assertEqual((israel["gb"]["flags"], israel["de"]["partial"]), (["leave_now"], True))

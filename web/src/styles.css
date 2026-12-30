@@ -382,3 +382,25 @@ button.stat:hover, .stat-planes[aria-expanded="true"] { background: var(--raised
   .hot-ring, .badge i, .voice-btn::after, .ticker-text { animation: none !important; }
   .panel, .sheet-0 .panel { transition: none; }
 }
+
+/* Warnings: what governments advise about other countries and did about their embassy staff. */
+.signs-note { margin: 0 0 10px; font-size: 13px; color: var(--dim); }
+.signs-title { margin: 14px 0 6px; font-size: 13px; font-weight: 700; color: var(--dim); }
+.sign-events { list-style: none; margin: 0; padding: 0; }
+.sign-events li { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.sign-events time { grid-row: span 2; color: var(--dim); font-size: 12.5px; min-width: 64px; }
+.sign-events a { color: var(--ink); text-decoration: none; }
+.sign-up a { color: var(--red); }
+.sign-down a { color: var(--cyan); }
+.sign { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.sign header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.sign h4 { margin: 0; font-size: 15px; font-weight: 650; }
+.sign-score { font-weight: 700; color: var(--dim); }
+.sign-levels, .sign-flags { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
+.chip { display: inline-flex; align-items: baseline; gap: 5px; padding: 1px 8px; border-radius: 999px; font-size: 12.5px; color: var(--dim); text-decoration: none; box-shadow: inset 0 0 0 1px var(--line); }
+.chip b { color: var(--ink); }
+.chip i { font-style: normal; font-size: 11.5px; }
+.chip-2 { box-shadow: inset 0 0 0 1px var(--amber); }
+.chip-2 b { color: var(--amber); }
+.chip-3 { box-shadow: inset 0 0 0 1px var(--red); }
+.chip-3 b { color: var(--red); }

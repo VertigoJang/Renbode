@@ -120,4 +120,20 @@ export interface AppData {
   alerts: Alert[];
   voices: ServerVoice[];
   listen: Listen;
+  advisories: Advisories | null;
+}
+
+/** What one government says about one country, on the common scale 0-3. */
+export interface AdvisoryLevel {
+  level: number;
+  partial?: boolean;
+  flags: string[];
+  updated?: string | null;
+  url?: string;
+}
+export interface Advisories {
+  generated_at: string;
+  governments: Record<string, { names: Record<string, string>; home: string; countries: number; error?: boolean }>;
+  countries: { code: string; names: Record<string, string>; score: number; levels: Record<string, AdvisoryLevel> }[];
+  events: { time: string; gov: string; code: string; kind: "raised" | "lowered" | "flag"; from?: number; to?: number; flag?: string; url?: string; names: Record<string, string> }[];
 }

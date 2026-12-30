@@ -55,7 +55,7 @@ _GB_FLAGS = {
 _TAG = re.compile(r"<[^>]+>")
 MAX_EVENTS = 120
 EVENT_DAYS = 30
-GB_PER_RUN = 8
+GB_PER_RUN = 12
 
 
 def _text(markup: object) -> str:
@@ -83,7 +83,7 @@ def _iso(stamp: object) -> str | None:
     return (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).astimezone(timezone.utc).isoformat()
 
 
-def get(url: str, timeout: float = 25) -> bytes:
+def get(url: str, timeout: float = 45) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
     with urllib.request.urlopen(request, timeout=timeout) as reply:  # noqa: S310 (fixed https addresses)
         return reply.read(3_000_000)
@@ -266,7 +266,9 @@ def note_changes(before: dict, after: dict, events: list[dict], now: datetime) -
 def score(levels: dict[str, dict]) -> int:
     """How much the governments' steps add up to for one country: their levels, and more for
     what they did about their own people."""
-    return sum(entry["level"] + sum(FLAG_POINTS[flag] for flag in entry.get("flags", [])) for entry in levels.values())
+    # A level that holds for parts of a country only counts one step lower.
+    return sum(max(0, entry["level"] - (1 if entry.get("partial") else 0)) + sum(FLAG_POINTS[flag] for flag in entry.get("flags", []))
+               for entry in levels.values())
 
 
 def publish(table: dict, events: list[dict], names: dict[str, dict], errors: dict[str, str], now: datetime, limit: int = 60) -> dict:
@@ -280,7 +282,7 @@ def publish(table: dict, events: list[dict], names: dict[str, dict], errors: dic
     rows = []
     for code, levels in by_country.items():
         total = score(levels)
-        strongest = max(entry["level"] for entry in levels.values())
+        strongest = max((entry["level"] for entry in levels.values() if not entry.get("partial")), default=0)
         flagged = any(entry.get("flags") for entry in levels.values())
         if strongest >= 3 or flagged or total >= 6:
             rows.append({"code": code, "names": names[code]["names"], "score": total, "levels": levels})

@@ -2,15 +2,15 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import GlobeMap, { type Padding } from "./components/GlobeMap";
 import Info from "./components/Info";
-import { BriefingPanel, Conflicts, Reports, ago, headline, when, type PickSound } from "./components/Panels";
+import { BriefingPanel, Conflicts, Reports, Signs, ago, headline, type PickSound, when } from "./components/Panels";
 import { loadAll, dataUrl } from "./data";
 import { LANGS, LANG_INFO, initialLang, t, type Lang } from "./i18n";
 import { BrandMark, IconBell, IconVoice, IconVoiceOff, IconX } from "./icons";
 import type { Alert, AppData, ServerVoice } from "./types";
 import { announce, engineMissing, hasVoice, onSoundLog, onVoiceState, playNow, setVoice, soundLog, voiceState, voiceSupported, type Line, type Outcome, type SoundEvent, type VoiceState } from "./voice";
 
-type Tab = "briefing" | "reports" | "conflicts";
-const TABS: Tab[] = ["briefing", "reports", "conflicts"];
+type Tab = "briefing" | "reports" | "conflicts" | "signs";
+const TABS: Tab[] = ["briefing", "reports", "conflicts", "signs"];
 const REFRESH_MS = 30_000;
 const STALE_MS = 15 * 60_000; // news should refresh every 3 minutes; 15 means something is wrong
 const ALERT_MAX_AGE_MS = 6 * 3600_000;
@@ -59,7 +59,7 @@ function alertLines(alert: Alert, lang: Lang): Line[] {
   const shown = headline(alert, lang);
   const tail = (alert.outlets ?? 0) >= 2 ? ` ${t(lang, "reportedBy").replace("{n}", String(alert.outlets))}` : "";
   const here = LANG_INFO[lang].bcp47;
-  const label = t(lang, alert.unverified ? "unverified" : "breaking");  // never "breaking" for what no newsroom reports yet
+  const label = t(lang, alert.unverified ? "tagUnverified" : "breaking");  // never "breaking" for what no newsroom reports yet
   if (shown.translated || lang === "en") return [{ text: `${label}. ${shown.text}.${tail}`, bcp47: here }];
   // No translation yet: say the label in the app language, then the headline in its own.
   return [{ text: `${label}.`, bcp47: here }, { text: alert.title, bcp47: "en-US" }];
@@ -398,6 +398,20 @@ export default function App() {
           <p className="stamp">{t(lang, "updated")}: {when(data.stories.generated_at, lang)}</p>
         </>
       )}
+      {tab === "signs" && (
+        <>
+          <p>{t(lang, "signsInfo")}</p>
+          <p>{t(lang, "signsNotForecast")}</p>
+          {data.advisories && (
+            <p className="sources">
+              {Object.entries(data.advisories.governments).map(([id, gov]) => (
+                <a key={id} href={gov.home} target="_blank" rel="noopener noreferrer">{gov.names[lang] ?? gov.names.en}{gov.error ? " –" : ""} <span className="num">{gov.countries}</span></a>
+              ))}
+            </p>
+          )}
+          {data.advisories && <p className="stamp">{t(lang, "updated")}: {when(data.advisories.generated_at, lang)}</p>}
+        </>
+      )}
       {tab === "conflicts" && (
         <>
           <p>{t(lang, "autoAdded")}</p>
@@ -449,7 +463,7 @@ export default function App() {
         {cut && <p className="notice notice-bad glass">{t(lang, "newsInterrupted")}</p>}
         {top && topShown && (
           <button type="button" className="ticker glass" onClick={() => { openStory(top.story_id); const code = top.countries?.[0]; if (code) setFocus({ code, at: Date.now() }); }}>
-            <b className={top.unverified ? "ticker-unverified" : undefined}>{t(lang, top.unverified ? "unverified" : "breaking")}</b>
+            <b className={top.unverified ? "ticker-unverified" : undefined}>{t(lang, top.unverified ? "tagUnverified" : "breaking")}</b>
             <span key={top.story_id} className="ticker-text" dir="auto" lang={topShown.translated ? LANG_INFO[lang].bcp47 : "en"}>{topShown.text}</span>
             <time dateTime={top.time}>{ago(top.time, lang)}</time>
             {alerts.length > 1 && <span className="ticker-count">{(tick % alerts.length) + 1}/{alerts.length}</span>}
@@ -489,6 +503,7 @@ export default function App() {
           {!data && <p className="empty">{error ? t(lang, "loadFailed") : t(lang, "loading")}</p>}
           {data && tab === "briefing" && <BriefingPanel data={data} lang={lang} onOpenStory={openStory} pick={pickSound} />}
           {data && tab === "reports" && <Reports data={data} lang={lang} country={country} onClear={() => setCountry(null)} onCountry={pickCountry} pick={pickSound} />}
+          {data && tab === "signs" && <Signs data={data} lang={lang} />}
           {data && tab === "conflicts" && (
             <Conflicts data={data} lang={lang} onOpenStory={openStory} onPick={(c) => setCountry(c.countries.find((code) => data.stories.countries[code]) ?? null)} />
           )}
