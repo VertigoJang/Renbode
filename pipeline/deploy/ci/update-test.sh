@@ -135,7 +135,8 @@ expect "no unit of the machine is failed" '[ -z "$(docker exec "$box" systemctl 
 sleep 130
 in_box '/opt/renbode/pipeline/deploy/check.sh | sed -n "1,14p;\$p"' || failed=1
 expect "the last snapshot is still there" 'docker exec "$box" test -s /var/lib/renbode/data/aircraft.json'
-in_box 'sed -i "/api.adsb.lol/d" /etc/hosts; systemctl start renbode@aircraft.service; head -c 200 /var/lib/renbode/state/last_report.aircraft.json; echo'
+# /etc/hosts is a mounted file in a container: it can be rewritten but not replaced.
+in_box 'grep -v "api.adsb.lol" /etc/hosts > /root/hosts.clean; cat /root/hosts.clean > /etc/hosts; systemctl start renbode@aircraft.service; head -c 200 /var/lib/renbode/state/last_report.aircraft.json; echo'
 expect "after the source is back the report is normal again" '! docker exec "$box" grep -q "\"outage\"" /var/lib/renbode/state/last_report.aircraft.json'
 
 step "the way back to the earlier version"
