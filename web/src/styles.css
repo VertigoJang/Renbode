@@ -119,6 +119,10 @@ button.stat:hover, .stat-planes[aria-expanded="true"] { background: var(--raised
   content: ""; position: absolute; top: 5px; inset-inline-end: 5px; width: 7px; height: 7px; border-radius: 50%;
   background: var(--amber); animation: breathe 1.2s ease-in-out infinite;
 }
+.voice-btn.voice-no-voice::after {
+  content: ""; position: absolute; top: 5px; inset-inline-end: 5px; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--red);
+}
 .lang select {
   height: 40px; max-width: 120px; padding: 0 8px; background: none; border: 1px solid var(--line); border-radius: 8px; color: var(--ink);
 }

@@ -42,7 +42,7 @@ import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.3.1"
+VERSION = "0.4.0"
 REFRESH_SECONDS = 30
 ALERT_MAX_AGE = 6 * 3600
 STALE_NEWS = 15 * 60
@@ -68,6 +68,7 @@ TEXT = {
         "auto": "auto", "more": "{n} more", "rotation": "Rotation",
         "ask_server": "SSH address of the Renbode server (for example user@192.168.0.10): ",
         "ssh_asks": "The server has a question before it lets this computer in. Answer it below.",
+        "web_open": "Web page: {url}   (stays open while this runs; Ctrl+C ends it)",
         "no_server": "No server is set. Run: renbode --server user@address",
         "ssh_failed": "The server could not be reached over SSH:",
         "help": "Tab 1 2 3 view  ↑↓ move  PgUp PgDn scroll  Enter go  ←→ turn  +/- zoom  g globe  l language  v voice  a aircraft  r rotate  o open  q quit",
@@ -83,6 +84,7 @@ TEXT = {
         "auto": "자동", "more": "{n}건 더", "rotation": "회전",
         "ask_server": "Renbode 서버의 SSH 주소 (예: user@192.168.0.10): ",
         "ssh_asks": "서버가 이 컴퓨터를 들이기 전에 확인할 것이 있습니다. 아래 물음에 답하세요.",
+        "web_open": "웹 화면: {url}   (이 명령이 떠 있는 동안 열립니다. 끝내려면 Ctrl+C)",
         "no_server": "서버가 지정되지 않았습니다. 실행: renbode --server 사용자@주소",
         "ssh_failed": "SSH로 서버에 닿지 못했습니다:",
         "help": "Tab 1 2 3 화면  ↑↓ 이동  PgUp PgDn 넘기기  Enter 이동  ←→ 돌리기  +/- 확대  g 지구본  l 언어  v 음성  a 군용기  r 회전  o 열기  q 종료",
@@ -98,6 +100,7 @@ TEXT = {
         "auto": "auto", "more": "{n} weitere", "rotation": "Drehung",
         "ask_server": "SSH-Adresse des Renbode-Servers (zum Beispiel user@192.168.0.10): ",
         "ssh_asks": "Der Server hat eine Frage, bevor er diesen Rechner hereinlässt. Bitte unten antworten.",
+        "web_open": "Webseite: {url}   (offen, solange dies läuft; Strg+C beendet)",
         "no_server": "Kein Server festgelegt. Starten mit: renbode --server user@adresse",
         "ssh_failed": "Der Server war über SSH nicht erreichbar:",
         "help": "Tab 1 2 3 Ansicht  ↑↓ bewegen  Bild↑↓ blättern  Enter hin  ←→ drehen  +/- Zoom  g Globus  l Sprache  v Stimme  a Flugzeuge  r Drehung  o öffnen  q Ende",
@@ -113,6 +116,7 @@ TEXT = {
         "auto": "自動", "more": "あと{n}件", "rotation": "回転",
         "ask_server": "RenbodeサーバーのSSHアドレス (例: user@192.168.0.10): ",
         "ssh_asks": "サーバーがこのコンピューターを受け入れる前に確認があります。下の質問に答えてください。",
+        "web_open": "ウェブ画面: {url}   (このコマンドの実行中だけ開きます。Ctrl+C で終了)",
         "no_server": "サーバーが設定されていません。実行: renbode --server user@address",
         "ssh_failed": "SSHでサーバーに接続できませんでした:",
         "help": "Tab 1 2 3 画面  ↑↓ 移動  PgUp PgDn 送り  Enter 移動  ←→ 回す  +/- 拡大  g 地球儀  l 言語  v 音声  a 軍用機  r 回転  o 開く  q 終了",
@@ -128,6 +132,7 @@ TEXT = {
         "auto": "auto", "more": "{n} de plus", "rotation": "Rotation",
         "ask_server": "Adresse SSH du serveur Renbode (par exemple user@192.168.0.10) : ",
         "ssh_asks": "Le serveur a une question avant de laisser entrer cet ordinateur. Répondez ci-dessous.",
+        "web_open": "Page web : {url}   (ouverte tant que ceci tourne ; Ctrl+C pour arrêter)",
         "no_server": "Aucun serveur défini. Lancez : renbode --server user@adresse",
         "ssh_failed": "Le serveur n'a pas pu être joint par SSH :",
         "help": "Tab 1 2 3 vue  ↑↓ bouger  PgUp PgDn défiler  Entrée aller  ←→ tourner  +/- zoom  g globe  l langue  v voix  a aéronefs  r rotation  o ouvrir  q quitter",
@@ -143,6 +148,7 @@ TEXT = {
         "auto": "自动", "more": "还有{n}条", "rotation": "旋转",
         "ask_server": "Renbode 服务器的 SSH 地址（例如 user@192.168.0.10）：",
         "ssh_asks": "服务器在接受这台电脑之前需要确认。请回答下面的提问。",
+        "web_open": "网页：{url}   （此命令运行期间可用，按 Ctrl+C 结束）",
         "no_server": "尚未设置服务器。运行：renbode --server user@address",
         "ssh_failed": "无法通过 SSH 连接服务器：",
         "help": "Tab 1 2 3 画面  ↑↓ 移动  PgUp PgDn 翻页  Enter 前往  ←→ 转动  +/- 缩放  g 地球  l 语言  v 语音  a 军机  r 旋转  o 打开  q 退出",
@@ -158,6 +164,7 @@ TEXT = {
         "auto": "авто", "more": "ещё {n}", "rotation": "Вращение",
         "ask_server": "SSH-адрес сервера Renbode (например, user@192.168.0.10): ",
         "ssh_asks": "Сервер задаёт вопрос, прежде чем впустить этот компьютер. Ответьте ниже.",
+        "web_open": "Веб-страница: {url}   (открыта, пока это работает; Ctrl+C — выход)",
         "no_server": "Сервер не задан. Запустите: renbode --server user@address",
         "ssh_failed": "Не удалось связаться с сервером по SSH:",
         "help": "Tab 1 2 3 вид  ↑↓ движение  PgUp PgDn листать  Enter перейти  ←→ повернуть  +/- масштаб  g шар  l язык  v голос  a авиация  r вращение  o открыть  q выход",
@@ -173,6 +180,7 @@ TEXT = {
         "auto": "auto", "more": "{n} más", "rotation": "Rotación",
         "ask_server": "Dirección SSH del servidor Renbode (por ejemplo user@192.168.0.10): ",
         "ssh_asks": "El servidor tiene una pregunta antes de dejar entrar a este equipo. Responda abajo.",
+        "web_open": "Página web: {url}   (abierta mientras esto se ejecuta; Ctrl+C para terminar)",
         "no_server": "No hay servidor definido. Ejecute: renbode --server user@direccion",
         "ssh_failed": "No se pudo llegar al servidor por SSH:",
         "help": "Tab 1 2 3 vista  ↑↓ mover  PgUp PgDn pasar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  a aeronaves  r rotación  o abrir  q salir",
@@ -188,6 +196,7 @@ TEXT = {
         "auto": "auto", "more": "mais {n}", "rotation": "Rotação",
         "ask_server": "Endereço SSH do servidor Renbode (por exemplo user@192.168.0.10): ",
         "ssh_asks": "O servidor tem uma pergunta antes de deixar este computador entrar. Responda abaixo.",
+        "web_open": "Página web: {url}   (aberta enquanto isto estiver a correr; Ctrl+C termina)",
         "no_server": "Nenhum servidor definido. Execute: renbode --server user@endereco",
         "ssh_failed": "Não foi possível alcançar o servidor por SSH:",
         "help": "Tab 1 2 3 tela  ↑↓ mover  PgUp PgDn rolar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  a aeronaves  r rotação  o abrir  q sair",
@@ -203,6 +212,7 @@ TEXT = {
         "auto": "تلقائي", "more": "{n} أخرى", "rotation": "الدوران",
         "ask_server": "عنوان SSH لخادم Renbode (مثال: user@192.168.0.10): ",
         "ssh_asks": "لدى الخادم سؤال قبل أن يسمح لهذا الحاسوب بالدخول. أجب في الأسفل.",
+        "web_open": "صفحة الويب: {url}   (تبقى مفتوحة ما دام هذا يعمل؛ Ctrl+C للإنهاء)",
         "no_server": "لم يُحدَّد خادم. شغّل: renbode --server user@address",
         "ssh_failed": "تعذّر الوصول إلى الخادم عبر SSH:",
         "help": "Tab 1 2 3 view  ↑↓ move  PgUp PgDn scroll  Enter go  ←→ turn  +/- zoom  g globe  l language  v voice  a aircraft  r rotate  o open  q quit",
@@ -838,6 +848,19 @@ class Source:
 SERVER_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._@:\[\]-]*$")
 
 
+def local_port() -> int:
+    """The server's own port number when this computer has it free, so that the web page has the
+    same address every time (a browser keeps its settings per address); else any free one."""
+    for want in (SERVER_PORT, 0):
+        with socket.socket() as probe:
+            try:
+                probe.bind(("127.0.0.1", want))
+            except OSError:
+                continue
+            return probe.getsockname()[1]
+    return 0
+
+
 class Link:
     """Finds the server: a given address, this computer, or an SSH tunnel opened and closed here."""
 
@@ -870,9 +893,7 @@ class Link:
             self.error = "ssh is not installed"
             return False
         for name in self.servers:
-            with socket.socket() as probe:
-                probe.bind(("127.0.0.1", 0))
-                port = probe.getsockname()[1]
+            port = local_port()
             command = ["ssh", "-N", "-o", f"BatchMode={'no' if ask else 'yes'}", "-o", "ConnectTimeout=6",
                        "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=3",
                        "-L", f"127.0.0.1:{port}:127.0.0.1:{SERVER_PORT}", "--", name]
@@ -1655,8 +1676,32 @@ def run(app: App, once: tuple[int, int] | None) -> None:
         app.link.close()
 
 
+def show_web(link: Link, lang: str) -> int:
+    """`renbode web`: the same way to the server, shown in the browser instead of here."""
+    text = TEXT.get(lang, TEXT["en"])
+    source = link.source
+    if source is None or not source.remote:
+        print(f"{text['offline']}  {link.error or text['no_server']}", file=sys.stderr)
+        return 1
+    address = source.base.replace("127.0.0.1", "localhost")  # the name people type; a browser keeps settings per name
+    print(text["web_open"].format(url=address), flush=True)
+    opener = shutil.which("xdg-open") or shutil.which("open")
+    if opener:
+        subprocess.Popen([opener, address], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
+    try:
+        while link.tunnel is not None and link.tunnel.poll() is None:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        link.close()
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="renbode", description="Renbode in a terminal")
+    parser.add_argument("what", nargs="?", choices=("web",),
+                        help="web: open the web page in the browser instead of the terminal view")
     parser.add_argument("--server", metavar="USER@ADDRESS", help="remember the SSH address of the Renbode server, then start")
     parser.add_argument("--url", default=os.environ.get("RENBODE_URL"),
                         help="read from this address (or a folder that holds data/) instead of finding the server")
@@ -1705,6 +1750,8 @@ def main() -> int:
         except KeyboardInterrupt:
             link.close()
             return 130
+    if args.what == "web":
+        return show_web(link, lang)
     app = App(link, config, lang, bool(args.voice or config.get("voice")))
     if args.lang or args.voice:
         app.remember()

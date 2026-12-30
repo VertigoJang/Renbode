@@ -7,7 +7,7 @@ import { loadAll } from "./data";
 import { LANGS, LANG_INFO, initialLang, t, type Lang } from "./i18n";
 import { IconBell, IconVoice, IconVoiceOff, IconX } from "./icons";
 import type { Alert, AppData } from "./types";
-import { announce, hasVoice, onVoiceState, setVoice, voiceState, voiceSupported, type Line, type VoiceState } from "./voice";
+import { announce, engineMissing, hasVoice, onVoiceState, setVoice, voiceState, voiceSupported, type Line, type VoiceState } from "./voice";
 
 type Tab = "briefing" | "reports" | "conflicts";
 const TABS: Tab[] = ["briefing", "reports", "conflicts"];
@@ -453,7 +453,8 @@ export default function App() {
                   <span>{t(lang, "voice")}</span>
                 </label>
                 <p>{t(lang, "voiceIntro")}</p>
-                {!voiceSupported() || (voiceOn && !hasVoice(LANG_INFO[lang].bcp47)) ? <p className="warn">{t(lang, "noVoice")}</p> : null}
+                {!voiceSupported() || (voiceOn && engineMissing()) ? <p className="warn">{t(lang, "noEngine")}</p>
+                  : voiceOn && (vState === "no-voice" || !hasVoice(LANG_INFO[lang].bcp47)) ? <p className="warn">{t(lang, "noVoice")}</p> : null}
                 {voiceOn && vState === "needs-tap" && <p className="warn">{t(lang, "voiceTap")}</p>}
                 <label className="switch">
                   <input type="checkbox" checked={voiceBrief} disabled={!voiceOn} onChange={(e) => { setVoiceBrief(e.target.checked); save("renbode.voiceBrief", e.target.checked ? "1" : "0"); }} />

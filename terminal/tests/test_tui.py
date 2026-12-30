@@ -106,6 +106,17 @@ class LinkTests(unittest.TestCase):
             self.assertFalse(tui.SERVER_NAME.match(bad), bad)
         self.assertEqual(tui.Link(None, ["ok@host", "-bad", "x y"]).servers, ["ok@host"])
 
+    def test_the_tunnel_takes_the_servers_port_when_it_is_free(self):
+        import socket
+
+        with socket.socket() as taken:
+            try:
+                taken.bind(("127.0.0.1", tui.SERVER_PORT))
+            except OSError:
+                self.skipTest("the port is in use on this machine")
+            self.assertNotIn(tui.local_port(), (0, tui.SERVER_PORT))  # busy: any other free port
+        self.assertEqual(tui.local_port(), tui.SERVER_PORT)
+
     def test_a_given_folder_is_used_as_it_is(self):
         with tempfile.TemporaryDirectory() as tmp:
             sample_folder(tmp)

@@ -19,6 +19,12 @@ let queue: Line[][] = [];
 let speaking = false;
 const listeners = new Set<Listener>();
 let audioCtx: AudioContext | null = null;
+let mute = false; // true when this browser turned out to have nothing that can speak
+
+/** True once speech was tried and the browser has no speech engine at all (common on Linux desktops). */
+export function engineMissing(): boolean {
+  return !supported || mute;
+}
 
 function setState(next: VoiceState): void {
   if (next === state) return;
@@ -95,22 +101,41 @@ function speakLine(line: Line): Promise<"done" | "blocked" | "no-voice"> {
     if (voice === null) return resolve("no-voice");
     const parts = sentences(line.text);
     let settled = false;
-    const finish = (result: "done" | "blocked") => {
+    let started = false;
+    const finish = (result: "done" | "blocked" | "no-voice") => {
       if (settled) return;
       settled = true;
       window.clearTimeout(guard);
+      window.clearTimeout(probe);
       resolve(result);
     };
     // A browser that silently refuses to speak never fires an event; do not wait forever.
     const guard = window.setTimeout(() => finish("done"), 4000 + line.text.length * 140);
+    // Nothing started and the browser lists no voice at all: it has no speech engine.
+    const probe = window.setTimeout(() => {
+      if (!started && window.speechSynthesis.getVoices().length === 0) {
+        mute = true;
+        window.speechSynthesis.cancel();
+        finish("no-voice");
+      }
+    }, 2500);
     parts.forEach((part, index) => {
       const utterance = new SpeechSynthesisUtterance(part);
       utterance.lang = voice?.lang ?? line.bcp47;
       if (voice) utterance.voice = voice;
       utterance.onstart = () => {
         armed = true;
+        started = true;
+        mute = false;
       };
-      utterance.onerror = (event) => finish(event.error === "not-allowed" ? "blocked" : "done");
+      utterance.onerror = (event) => {
+        if (event.error === "not-allowed") return finish("blocked");
+        if (event.error === "synthesis-unavailable" || event.error === "voice-unavailable" || event.error === "language-unavailable") {
+          if (window.speechSynthesis.getVoices().length === 0) mute = true;
+          return finish("no-voice");
+        }
+        finish("done");
+      };
       if (index === parts.length - 1) utterance.onend = () => finish("done");
       window.speechSynthesis.speak(utterance);
     });
