@@ -12,6 +12,11 @@ then to the device's own voice, then to a chime.
 Every voice also gets one fixed sentence per language (<out>/audio/test/..., named in `voices`
 as `test`), so that a listener can try a voice at any time, also when there is no alert.
 
+Local voices also read what a listener may ask for by pressing "listen": the whole briefing and
+each report's headline (<out>/audio/read/..., named in listen.json). tts.json's `listen` entry
+narrows that: {"briefing": true, "stories": true, "languages": ["ko", "en"], "max_stories": 60}.
+The speech model does not read these: its daily allowance is kept for alerts.
+
 Voices come from tts.json (`voices`). Two kinds:
 
   command   a local engine. It gets one JSON document on standard input,
@@ -43,12 +48,14 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from . import briefing as briefing_mod
 from .config import LANGUAGES, USER_AGENT, Settings
 
 FOLDER = "audio/alerts"
 VOICE_ID = re.compile(r"^[a-z0-9]{1,12}$")
 GEMINI_HOST = "generativelanguage.googleapis.com"
 GEMINI_URL = "https://" + GEMINI_HOST + "/v1beta/models/{model}:generateContent"
+READ_FOLDER = "audio/read"
 TEST_FOLDER = "audio/test"
 # The sentence a listener hears when trying a voice.
 TEST_TEXT: dict[str, str] = {
@@ -182,18 +189,103 @@ def test_jobs(out_dir: Path, voices: list[Voice]) -> list[Job]:
     return [job for _, job in sorted(missing, key=lambda pair: pair[0])]
 
 
-def alert_text(alert: dict, lang: str) -> str | None:
-    """What is said for this alert in this language, or None while its headline is not translated."""
-    headline = alert.get("title", "") if lang == "en" else (alert.get("titles") or {}).get(lang, "")
+def _headline(item: dict, lang: str, outlets: int) -> str | None:
+    """The headline as a sentence, with how many outlets report it; None while it is not translated."""
+    headline = item.get("title", "") if lang == "en" else (item.get("titles") or {}).get(lang, "")
     headline = " ".join(str(headline).split())
     if not headline or lang not in PHRASES:
         return None
-    before, after = PHRASES[lang]
     if headline[-1] not in ".!?。！？؟…":
         headline += "。" if lang in ("ja", "zh") else "."
-    outlets = alert.get("outlets") or 0
-    tail = f" {after.format(n=outlets)}" if outlets >= 2 else ""
-    return f"{before} {headline}{tail}"
+    return f"{headline} {PHRASES[lang][1].format(n=outlets)}" if outlets >= 2 else headline
+
+
+def alert_text(alert: dict, lang: str) -> str | None:
+    """What is said for this alert in this language, or None while its headline is not translated."""
+    said = _headline(alert, lang, alert.get("outlets") or 0)
+    return f"{PHRASES[lang][0]} {said}" if said else None
+
+
+def story_text(story: dict, lang: str) -> str | None:
+    """What is read when a listener asks to hear a report: its headline and how many outlets carry it."""
+    return _headline(story, lang, len(story.get("sources") or []))
+
+
+@dataclass
+class Listen:
+    """What local voices read on request (tts.json, `listen`). Without the entry: everything."""
+    briefing: bool = True
+    stories: bool = True
+    languages: list[str] | None = None
+    max_stories: int = 60
+
+
+def load_listen(path: Path) -> Listen:
+    try:
+        entry = json.loads(path.read_text(encoding="utf-8")).get("listen")
+    except (OSError, ValueError, AttributeError):
+        entry = None
+    if not isinstance(entry, dict):
+        return Listen()
+    languages = entry.get("languages")
+    return Listen(briefing=entry.get("briefing") is not False, stories=entry.get("stories") is not False,
+                  languages=[code for code in languages if code in LANGUAGES] if isinstance(languages, list) else None,
+                  max_stories=_whole(entry.get("max_stories"), 60))
+
+
+def _read_json(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def reading(out_dir: Path, voices: list[Voice], listen: Listen) -> tuple[dict, list[Job]]:
+    """What can be heard on request, from the briefing and the reports that are published now.
+    Returns the list for listen.json (the files that exist) and the files still to be made:
+    every voice's first language before the others, the briefing before the reports, and the
+    reports in the order of their weight."""
+    doc: dict = {"briefing": None, "stories": {}}
+    missing: list[tuple[tuple, Job]] = []
+    asked: set[Path] = set()
+    local = [voice for voice in voices if not voice.api]
+
+    def look(text: str | None, voice: Voice, voice_place: int, lang: str, lang_place: int, found: dict, order: tuple) -> None:
+        if not text:
+            return
+        name = f"{READ_FOLDER}/{file_stem(voice, lang, text)}.{voice.extension}"
+        if (out_dir / name).is_file():
+            found.setdefault(voice.id, {})[lang] = name
+        elif out_dir / name not in asked:
+            asked.add(out_dir / name)
+            missing.append(((min(lang_place, 1), *order, lang_place, voice_place), Job({}, voice, lang, text, out_dir / name)))
+
+    def languages(voice: Voice) -> list[tuple[int, str]]:
+        return [(place, lang) for place, lang in enumerate(voice.languages) if listen.languages is None or lang in listen.languages]
+
+    brief = _read_json(out_dir / "briefing.json")
+    texts = brief.get("texts") if isinstance(brief.get("texts"), dict) else {}
+    if listen.briefing and local and brief.get("id") and texts:
+        found: dict = {}
+        for voice_place, voice in enumerate(local):
+            for lang_place, lang in languages(voice):
+                page = texts.get(lang)
+                if isinstance(page, dict) and page.get("headline") and isinstance(page.get("sections"), list):
+                    look(briefing_mod.spoken_text(page), voice, voice_place, lang, lang_place, found, (0, 0))
+        doc["briefing"] = {"id": brief["id"], "audio": found}
+    if listen.stories and local:
+        stories = [story for story in _read_json(out_dir / "stories.json").get("stories", []) if isinstance(story, dict) and story.get("id")]
+        stories.sort(key=lambda story: str(story.get("updated", "")), reverse=True)                        # the newest first,
+        stories.sort(key=lambda story: (story.get("priority") != "high", -(story.get("report_count") or 0)))  # behind the weightier
+        for rank, story in enumerate(stories[:listen.max_stories]):
+            found = {}
+            for voice_place, voice in enumerate(local):
+                for lang_place, lang in languages(voice):
+                    look(story_text(story, lang), voice, voice_place, lang, lang_place, found, (1, rank))
+            if found:
+                doc["stories"][story["id"]] = found
+    return doc, [job for _, job in sorted(missing, key=lambda pair: pair[0])]
 
 
 def file_stem(voice: Voice, lang: str, text: str) -> str:
@@ -229,14 +321,19 @@ def attach(out_dir: Path, alerts: list[dict], voices: list[Voice]) -> list[Job]:
     return [job for _, job in sorted(missing, key=lambda pair: pair[0])]
 
 
-def prune(out_dir: Path, alerts: list[dict], now: float | None = None, voices: list[Voice] | None = None) -> int:
+def prune(out_dir: Path, alerts: list[dict], now: float | None = None, voices: list[Voice] | None = None,
+          listen: dict | None = None) -> int:
     """Deletes sound files no alert names any more. A file made in the last few minutes stays:
     the news stage may not have listed its alert yet. With `voices`, test sentences of voices
-    that are gone (or whose sentence changed) are deleted too."""
+    that are gone (or whose sentence changed) are deleted too; with `listen` (what listen.json
+    names), readings of a briefing or a report that is no longer published."""
     wanted = {path.rsplit("/", 1)[-1] for alert in alerts for by_lang in (alert.get("audio") or {}).values() for path in by_lang.values()}
     folders = [(out_dir / FOLDER, wanted)]
     if voices is not None:
         folders.append((out_dir / TEST_FOLDER, {test_file(voice, lang).rsplit("/", 1)[-1] for voice in voices for lang in voice.languages}))
+    if listen is not None:
+        named = [((listen.get("briefing") or {}).get("audio") or {})] + list((listen.get("stories") or {}).values())
+        folders.append((out_dir / READ_FOLDER, {path.rsplit("/", 1)[-1] for by_voice in named for by_lang in by_voice.values() for path in by_lang.values()}))
     removed = 0
     limit = (now if now is not None else time.time()) - 600
     for folder, keep in folders:
@@ -326,8 +423,9 @@ def quota_day(now: datetime) -> str:
 def _day_memory(memory: dict, now: datetime) -> dict:
     day = quota_day(now)
     if memory.get("day") != day:
+        keep = {key: memory[key] for key in ("seconds_per_character", "failed") if key in memory}
         memory.clear()
-        memory.update({"day": day, "calls": {}})
+        memory.update({"day": day, "calls": {}, **keep})
     return memory.setdefault("calls", {})
 
 
@@ -338,9 +436,18 @@ def can_ask(memory: dict, voice: Voice, now: datetime) -> bool:
     return not (blocked_until and blocked_until > now.isoformat()) and int(calls.get(voice.id, 0)) < voice.max_per_day
 
 
+GIVE_UP_AFTER = 3
+
+
+def worth_trying(jobs: list[Job], memory: dict) -> list[Job]:
+    """Without the files the engine has failed at several times; a changed text has a new name."""
+    failed = memory.get("failed", {})
+    return [job for job in jobs if int(failed.get(job.path.name, 0)) < GIVE_UP_AFTER]
+
+
 def waiting(jobs: list[Job], memory: dict, now: datetime) -> int:
     """How many of these files could still be made today."""
-    return sum(1 for job in jobs if not job.voice.api or can_ask(memory, job.voice, now))
+    return sum(1 for job in worth_trying(jobs, memory) if not job.voice.api or can_ask(memory, job.voice, now))
 
 
 def make(settings: Settings, jobs: list[Job], memory: dict, now: datetime, clock=time.monotonic, run=subprocess.run,
@@ -381,23 +488,41 @@ def make(settings: Settings, jobs: list[Job], memory: dict, now: datetime, clock
         if remaining < 15:
             report["left"] += len(group)
             continue
-        group = group[:settings.speech_max_files_per_run]
+        everything = len(group)
+        # Only as much text as fits the time: a briefing is a hundred times longer than a headline.
+        rate = min(1.0, max(0.01, float(memory.get("seconds_per_character", 0.12))))
+        room, taken = min(remaining * 0.6, settings.speech_slice_seconds) / rate, []
+        for job in group[:settings.speech_max_files_per_run]:
+            if taken and room < len(job.text):
+                break
+            taken.append(job)
+            room -= len(job.text)
+        group = taken
         folders = {job.path.parent for job in group}
         for folder in folders:
             folder.mkdir(parents=True, exist_ok=True)
+        began = clock()
         error = run_command(group, remaining, run)
         if error:
             report["errors"].append(f"{group[0].voice.id}: {error}")
+        failed = memory.setdefault("failed", {})
+        characters = 0
         for job in group:
             if job.path.is_file() and job.path.stat().st_size >= 1000:
                 report["made"] += 1
+                characters += len(job.text)
+                failed.pop(job.path.name, None)
             else:
                 job.path.unlink(missing_ok=True)
                 report["left"] += 1
+                if not (error and "out of time" in error):  # the engine had its chance at this one
+                    failed[job.path.name] = int(failed.get(job.path.name, 0)) + 1
+        if characters and clock() - began > 1:
+            memory["seconds_per_character"] = round((clock() - began) / characters, 4)
         for folder in folders:
             for stray in folder.glob("*.part*"):
                 stray.unlink(missing_ok=True)
-        report["left"] += max(0, len(groups[tuple(group[0].voice.command)]) - len(group))
+        report["left"] += everything - len(group)
     report["seconds"] = round(clock() - started, 1)
     report["speech_model_calls_today"] = dict(calls)
     return report

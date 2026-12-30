@@ -402,5 +402,147 @@ class StageTests(Case):
             self.assertIn("audio", json.loads((self.out / "alerts.json").read_text())["alerts"][0])
 
 
+def story(ident, title, ko, minutes_ago=5, priority="medium", outlets=1, reports=1):
+    return {"id": ident, "title": title, "titles": {"ko": ko} if ko else {}, "updated": (NOW - timedelta(minutes=minutes_ago)).isoformat(),
+            "priority": priority, "report_count": reports, "sources": [{"id": f"s{n}", "name": f"S{n}"} for n in range(outlets)]}
+
+
+def page(headline, text):
+    return {"headline": headline, "sections": [{"title": "", "text": text, "story_ids": []}]}
+
+
+class ListenTests(Case):
+    """What is read when a listener presses "listen": the briefing and the reports' headlines."""
+
+    def publish(self, stories, briefing=None):
+        (self.out / "stories.json").write_text(json.dumps({"generated_at": NOW.isoformat(), "stories": stories}))
+        if briefing is not None:
+            (self.out / "briefing.json").write_text(json.dumps({"id": "20261230T1200Z", "texts": briefing, "audio": {}}))
+        (self.out / "alerts.json").write_text(json.dumps({"generated_at": NOW.isoformat(), "alerts": []}))
+
+    def listen(self):
+        return json.loads((self.out / "listen.json").read_text())
+
+    def test_what_a_report_says(self):
+        self.assertEqual(speech.story_text(story("a", "Talks collapse", "회담 결렬", outlets=3), "ko"), "회담 결렬. 3개 언론사 보도.")
+        self.assertEqual(speech.story_text(story("a", "Talks collapse", "회담 결렬"), "en"), "Talks collapse.")
+        self.assertIsNone(speech.story_text(story("a", "Talks collapse", ""), "ko"))   # not translated yet: nothing to read
+
+    def test_order_the_briefing_first_and_the_main_language_first(self):
+        self.write_config(languages=("ko", "en"))
+        self.publish([story("old", "Old", "오래된 소식", 90), story("big", "Big", "큰 소식", 60, reports=4), story("hot", "Hot", "급한 소식", 30, "high"),
+                      story("new", "New", "", 1)],
+                     {"ko": page("브리핑", "본문."), "en": page("Briefing", "Text.")})
+        doc, jobs = speech.reading(self.out, self.voices(), speech.Listen())
+        self.assertEqual(doc, {"briefing": {"id": "20261230T1200Z", "audio": {}}, "stories": {}})
+        self.assertEqual({job.voice.id for job in jobs}, {"f1", "m1"})                 # the speech model keeps its allowance for alerts
+        said = [(job.voice.id, job.lang, job.text.split(".")[0]) for job in jobs]
+        self.assertEqual(said[:10], [("f1", "ko", "브리핑"), ("m1", "ko", "브리핑"), ("f1", "ko", "급한 소식"), ("m1", "ko", "급한 소식"),
+                                     ("f1", "ko", "큰 소식"), ("m1", "ko", "큰 소식"), ("f1", "ko", "오래된 소식"), ("m1", "ko", "오래된 소식"),
+                                     ("f1", "en", "Briefing"), ("m1", "en", "Briefing")])
+        self.assertEqual([entry for entry in said if entry[1] == "en"][2:4], [("f1", "en", "Hot"), ("m1", "en", "Hot")])
+        self.assertIn(("f1", "en", "New"), said)        # no Korean headline yet, but English can be read
+        self.assertNotIn(("f1", "ko", ""), said)
+        self.assertEqual(jobs[0].text, "브리핑. 본문.")
+        self.assertTrue(all(str(job.path).startswith(str(self.out / "audio" / "read")) for job in jobs))
+
+    def test_the_settings_narrow_it(self):
+        self.write_config(gemini=False, languages=("ko", "en", "de"))
+        self.publish([story(f"s{n}", f"Story {n}", f"소식 {n}", n) for n in range(5)], {"ko": page("브리핑", "본문."), "en": page("Briefing", "Text.")})
+        config = json.loads(self.config.read_text())
+        config["listen"] = {"stories": False}
+        self.config.write_text(json.dumps(config))
+        self.assertEqual(len(speech.reading(self.out, self.voices(), speech.load_listen(self.config))[1]), 4)   # the briefing: 2 voices x ko, en
+        config["listen"] = {"briefing": False, "languages": ["ko", "zz"], "max_stories": 2}
+        self.config.write_text(json.dumps(config))
+        jobs = speech.reading(self.out, self.voices(), speech.load_listen(self.config))[1]
+        self.assertEqual([(job.voice.id, job.lang, job.text) for job in jobs],
+                         [("f1", "ko", "소식 0."), ("m1", "ko", "소식 0."), ("f1", "ko", "소식 1."), ("m1", "ko", "소식 1.")])
+        self.assertEqual(speech.load_listen(self.root / "missing.json"), speech.Listen())
+
+    def test_stage_reads_them_and_lists_them(self):
+        state_dir = self.root / "state"
+        state_dir.mkdir()
+        self.write_config(gemini=False, languages=("ko", "en"))
+        self.publish([story("a", "Talks collapse", "회담 결렬", outlets=2), story("b", "Strike reported", "")], {"ko": page("브리핑", "본문."), "en": page("Briefing", "Text.")})
+        gone = self.out / "audio" / "read" / "0000.f1.ko.mp3"   # a report that is no longer published
+        gone.parent.mkdir(parents=True)
+        gone.write_bytes(b"x" * 2000)
+        os.utime(gone, (time.time() - 3600, time.time() - 3600))
+        report = stage_speech(self.settings(), None, NOW, State(state_dir))
+        # test sentences 4, briefing 4, report a 4 (ko, en), report b 2 (en only)
+        self.assertEqual((report["made"], report["left"], report["removed"]), (14, 0, 1))
+        self.assertFalse(gone.exists())
+        doc = self.listen()
+        self.assertEqual(doc["briefing"]["id"], "20261230T1200Z")
+        self.assertEqual({voice: sorted(by) for voice, by in doc["briefing"]["audio"].items()}, {"f1": ["en", "ko"], "m1": ["en", "ko"]})
+        self.assertEqual({ident: {voice: sorted(by) for voice, by in found.items()} for ident, found in doc["stories"].items()},
+                         {"a": {"f1": ["en", "ko"], "m1": ["en", "ko"]}, "b": {"f1": ["en"], "m1": ["en"]}})
+        path = doc["stories"]["a"]["m1"]["ko"]
+        self.assertRegex(path, r"^audio/read/[0-9a-f]{16}\.m1\.ko\.mp3$")
+        self.assertIn("회담 결렬. 2개 언론사 보도.", (self.out / path).read_bytes().decode("utf-8", "replace"))
+        self.assertIn("브리핑. 본문.", (self.out / doc["briefing"]["audio"]["f1"]["ko"]).read_bytes().decode("utf-8", "replace"))
+        self.assertEqual(stage_speech(self.settings(), None, NOW, State(state_dir))["made"], 0)   # nothing twice
+        # A new briefing: the old reading goes, the new one is made.
+        self.publish([story("a", "Talks collapse", "회담 결렬", outlets=2)], {"ko": page("새 브리핑", "새 본문.")})
+        for file in (self.out / "audio" / "read").iterdir():
+            os.utime(file, (time.time() - 3600, time.time() - 3600))
+        report = stage_speech(self.settings(), None, NOW, State(state_dir))
+        self.assertEqual((report["made"], report["removed"]), (2, 6))   # made: the new briefing in ko; removed: the old briefing 4, report b 2
+        self.assertEqual(sorted(self.listen()["stories"]), ["a"])
+
+    def test_a_file_the_engine_cannot_make_is_given_up(self):
+        state_dir = self.root / "state"
+        state_dir.mkdir()
+        self.write_config(gemini=False, languages=("ko", "en"))
+        self.publish([story("a", "Talks collapse", "회담 결렬")])
+        os.environ["FAKE_FAIL"] = "en"
+        made = [stage_speech(self.settings(), None, NOW, State(state_dir)) for _ in range(5)]
+        self.assertEqual([run["made"] for run in made], [4, 0, 0, 0, 0])
+        self.assertEqual([run["left"] for run in made][-2:], [0, 0])            # after three tries they no longer count as waiting
+        self.assertEqual(len(self.engine_calls()), 2 + 2)                       # run 1: ko, then en; runs 2 and 3: en again; then never
+        again = stage_news(self.settings(llm_api_key=""), FIXTURES, datetime(2026, 12, 29, 9, 0, tzinfo=timezone.utc), State(state_dir))
+        self.assertIn("readings_missing", again["speech"])
+
+    def test_a_long_text_takes_a_run_for_itself(self):
+        self.write_config(gemini=False, languages=("ko",))
+        long = "가" * 3000
+        self.publish([story("a", "Talks collapse", "회담 결렬")], {"ko": page("브리핑", long)})
+        jobs = speech.reading(self.out, self.voices(), speech.Listen())[1]
+        memory = {"seconds_per_character": 0.1}
+        ticks = iter(range(0, 100000, 20))   # every look at the clock is 20 s later
+        report = speech.make(self.settings(), jobs, memory, NOW, clock=lambda: next(ticks), budget=420)
+        self.assertEqual((report["made"], report["left"]), (1, 3))      # the briefing in one voice; the rest waits for the next run
+        self.assertEqual(self.engine_calls()[0]["jobs"], [["F1", "ko"]])
+        self.assertGreater(memory["seconds_per_character"], 0)          # how fast this machine is, for the next run
+
+    def test_briefing_stage_asks_for_its_reading(self):
+        from renbode_pipeline.run import stage_briefing
+        state_dir = self.root / "state"
+        now = datetime(2026, 12, 29, 9, 0, tzinfo=timezone.utc)
+        self.write_config(gemini=False, languages=("ko", "en"))
+        def speak_all():
+            runs = []
+            while (state_dir / "speech.request").exists() and len(runs) < 30:   # one run takes a slice of the work; the request stays while more is left
+                runs.append(stage_speech(self.settings(llm_api_key=""), None, now, State(state_dir)))
+            return runs
+
+        stage_news(self.settings(llm_api_key=""), FIXTURES, now, State(state_dir))
+        self.assertGreater(len(speak_all()), 1)
+        self.assertFalse((state_dir / "speech.request").exists())
+        stage_briefing(self.settings(llm_api_key=""), FIXTURES, now, State(state_dir))
+        self.assertTrue((state_dir / "speech.request").exists())
+        runs = speak_all()
+        self.assertGreater(sum(run["made"] for run in runs), 0)
+        self.assertEqual(runs[-1]["left"], 0)
+        self.assertEqual({voice: sorted(by) for voice, by in self.listen()["briefing"]["audio"].items()}, {"f1": ["en"], "m1": ["en"]})  # without the AI the briefing exists in English only
+
+    def test_a_server_without_voices_lists_nothing(self):
+        self.config.write_text(json.dumps({"voices": []}))
+        stage_news(self.settings(llm_api_key=""), FIXTURES, datetime(2026, 12, 29, 9, 0, tzinfo=timezone.utc), State(self.root / "state"))
+        self.assertEqual({key: value for key, value in self.listen().items() if key != "generated_at"}, {"briefing": None, "stories": {}})
+        self.assertFalse((self.root / "state" / "speech.request").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

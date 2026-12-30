@@ -238,12 +238,53 @@ function playFile(url: string, kind = "alert"): Promise<"done" | "blocked" | "fa
   });
 }
 
+let reading: { stop: () => void } | null = null;
+
+/** Stops the briefing or report that is being read, if any. */
+export function stopListening(): void {
+  reading?.stop();
+}
+
+/** Plays a reading the listener asked for by a press (the briefing, a report). One at a time;
+ *  an alert or a test stops it, because breaking news comes first. */
+export function listenTo(url: string, kind: string, done: (result: "ended" | "stopped" | "failed") => void): void {
+  stopListening();
+  const event = record(kind, shortName(url), "…");
+  const began = Date.now();
+  let settled = false;
+  const audio = new Audio(url);
+  const finish = (result: "ended" | "stopped" | "failed", how: string) => {
+    if (settled) return;
+    settled = true;
+    if (reading === mine) reading = null;
+    settle(event, how);
+    done(result);
+  };
+  const mine = {
+    stop: () => {
+      audio.pause();
+      finish("stopped", "■ stopped");
+    },
+  };
+  reading = mine;
+  audio.onended = () => finish("ended", `✓ ${((Date.now() - began) / 1000).toFixed(1)} s`);
+  audio.onerror = () => finish("failed", `✗ MediaError ${audio.error?.code ?? "?"}`);
+  audio.play().then(
+    () => {
+      armed = true;
+      if (!settled) settle(event, "▶");
+    },
+    (err: unknown) => finish("failed", `✗ ${err instanceof DOMException ? err.name : "Error"}`),
+  );
+}
+
 async function pump(): Promise<void> {
   if (speaking || !enabled) return;
   speaking = true;
   try {
     while (enabled && queue.length > 0) {
       const item = queue[0];
+      stopListening();
       if (armed) await chime();
       if (queue[0] !== item) continue; // a test took over meanwhile
       let blocked = false;
@@ -309,6 +350,7 @@ export function announce(lines: Line[], audio?: string, done?: (outcome: Outcome
 export function playNow(lines: Line[], audio: string | undefined, done: (outcome: Outcome) => void): void {
   queue = [];
   stopPlaying?.();
+  stopListening();
   if (supported) window.speechSynthesis.cancel();
   armed = true;
   if (enabled && state === "needs-tap") setState("ready");

@@ -22,8 +22,8 @@
 	handle_path /data/* {
 		root * /var/lib/renbode/data
 		# A sound file never changes (its name is made from its words); everything else is asked for again.
-		@sound path /audio/alerts/* /audio/test/*
-		@fresh not path /audio/alerts/* /audio/test/*
+		@sound path /audio/alerts/* /audio/test/* /audio/read/*
+		@fresh not path /audio/alerts/* /audio/test/* /audio/read/*
 		header @fresh Cache-Control "no-cache"
 		header @sound Cache-Control "public, max-age=86400"
 		file_server

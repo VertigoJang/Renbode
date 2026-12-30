@@ -4,7 +4,11 @@ import { dataUrl } from "../data";
 import { LANG_INFO, t, type Lang } from "../i18n";
 import { IconChevron, IconPlay, IconStop } from "../icons";
 import { playFile, speakWithDevice, stopSpeech } from "../speech";
-import type { AppData, BriefDoc, Conflict, Credibility, Story } from "../types";
+import type { AppData, BriefDoc, Conflict, Credibility, Sounds, Story } from "../types";
+import { engineMissing, listenTo, stopListening } from "../voice";
+
+/** Chooses the server's sound file for a text in a language, in the voice the listener prefers. */
+export type PickSound = (sounds: Sounds | undefined, lang: Lang) => string | undefined;
 
 export function when(iso: string, lang: Lang): string {
   try {
@@ -55,14 +59,27 @@ export function Support({ value, lang }: { value: Credibility; lang: Lang }) {
   );
 }
 
-function StoryCard({ story, lang, countryName, onCountry }: { story: Story; lang: Lang; countryName: (c: string) => string; onCountry: (c: string) => void }) {
+function StoryCard({ story, lang, countryName, onCountry, sound }: { story: Story; lang: Lang; countryName: (c: string) => string; onCountry: (c: string) => void; sound?: string }) {
   const shown = headline(story, lang);
   const more = (story.report_count ?? 0) > 1 && story.reports;
+  const [playing, setPlaying] = useState(false);
+  const listen = () => {
+    if (playing) return stopListening();
+    if (!sound) return;
+    stopSpeech();
+    setPlaying(true);
+    listenTo(sound, "report", () => setPlaying(false));
+  };
   return (
     <article className={`story story-${story.priority}`} id={`story-${story.id}`}>
       <header className="story-meta">
         {story.priority === "high" && <span className="tag">{t(lang, "breaking")}</span>}
         <time dateTime={story.updated} title={when(story.updated, lang)}>{ago(story.updated, lang)}</time>
+        {sound && (
+          <button type="button" className="listen listen-small" onClick={listen} aria-pressed={playing} aria-label={playing ? t(lang, "stop") : t(lang, "play")} title={playing ? t(lang, "stop") : t(lang, "play")}>
+            {playing ? <IconStop /> : <IconPlay />}
+          </button>
+        )}
         <span className="places">
           {story.countries.map((code) => (
             <button key={code} type="button" className="place" onClick={() => onCountry(code)}>{countryName(code)}</button>
@@ -95,7 +112,7 @@ function StoryCard({ story, lang, countryName, onCountry }: { story: Story; lang
   );
 }
 
-export function Reports({ data, lang, country, onClear, onCountry }: { data: AppData; lang: Lang; country: string | null; onClear: () => void; onCountry: (c: string) => void }) {
+export function Reports({ data, lang, country, onClear, onCountry, pick }: { data: AppData; lang: Lang; country: string | null; onClear: () => void; onCountry: (c: string) => void; pick: PickSound }) {
   const name = (code: string) => data.stories.countries[code]?.names[lang] ?? data.stories.countries[code]?.names.en ?? code;
   const list = country ? data.stories.stories.filter((s) => s.countries.includes(country)) : data.stories.stories;
   return (
@@ -108,7 +125,12 @@ export function Reports({ data, lang, country, onClear, onCountry }: { data: App
         </p>
       )}
       {list.length === 0 && <p className="empty">{t(lang, "noReports")}</p>}
-      {list.map((s) => <StoryCard key={s.id} story={s} lang={lang} countryName={name} onCountry={onCountry} />)}
+      {list.map((s) => (
+        <StoryCard
+          key={s.id} story={s} lang={lang} countryName={name} onCountry={onCountry}
+          sound={pick(data.listen.stories[s.id], headline(s, lang).translated ? lang : "en")}
+        />
+      ))}
     </section>
   );
 }
@@ -117,14 +139,17 @@ function spoken(doc: BriefDoc): string {
   return [doc.headline, ...doc.sections.flatMap((s) => [s.title, s.text])].filter(Boolean).join(". ");
 }
 
-export function BriefingPanel({ data, lang, onOpenStory }: { data: AppData; lang: Lang; onOpenStory: (id: string) => void }) {
+export function BriefingPanel({ data, lang, onOpenStory, pick }: { data: AppData; lang: Lang; onOpenStory: (id: string) => void; pick: PickSound }) {
   const [playing, setPlaying] = useState(false);
   const [notice, setNotice] = useState("");
   const brief = data.briefing;
   useEffect(() => {
     setPlaying(false);
     setNotice("");
-    return stopSpeech;
+    return () => {
+      stopSpeech();
+      stopListening();
+    };
   }, [lang, brief?.id]);
   if (!brief || !brief.texts.en) return <p className="empty">{t(lang, "noReports")}</p>;
 
@@ -132,20 +157,41 @@ export function BriefingPanel({ data, lang, onOpenStory }: { data: AppData; lang
   const doc = translated ?? brief.texts.en;
   const voiceLang: Lang = translated ? lang : "en";
   const file = brief.audio[voiceLang];
+  // The server's reading in the chosen voice; it exists a few minutes after a briefing appears.
+  const read = data.listen.briefing?.id === brief.id ? pick(data.listen.briefing.audio, voiceLang) : undefined;
+  const serverSpeaks = data.voices.some((v) => v.languages.includes(voiceLang));
   const toggle = () => {
     if (playing) {
       stopSpeech();
+      stopListening();
       setPlaying(false);
       return;
     }
+    setNotice("");
     const done = () => setPlaying(false);
-    if (file) {
+    // Without a voice on this device there is nothing to fall back on: say so instead of staying silent.
+    const silent = () => {
+      setPlaying(false);
+      setNotice(t(lang, serverSpeaks ? "soundComing" : "noEngine"));
+    };
+    if (read) {
+      stopSpeech();
+      setPlaying(true);
+      listenTo(read, "briefing", (result) => {
+        setPlaying(false);
+        if (result === "failed") setNotice(t(lang, "testFailed"));
+      });
+    } else if (file) {
+      stopListening();
       playFile(dataUrl(file), done);
       setPlaying(true);
-    } else if (speakWithDevice(spoken(doc), LANG_INFO[voiceLang].bcp47, done)) {
+    } else if (engineMissing()) {
+      silent();
+    } else if (speakWithDevice(spoken(doc), LANG_INFO[voiceLang].bcp47, done, silent)) {
+      stopListening();
       setPlaying(true);
     } else {
-      setNotice(t(lang, "noVoice"));
+      setNotice(t(lang, serverSpeaks ? "soundComing" : "noVoice"));
     }
   };
   const stories = new Map(data.stories.stories.map((s) => [s.id, s]));

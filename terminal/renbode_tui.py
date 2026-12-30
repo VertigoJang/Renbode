@@ -12,7 +12,7 @@ and Braille dots for the globe. The layout follows the size of the terminal.
 Keys: Tab or 1 2 3 switch between briefing, reports and conflicts; arrows up and down (or j k)
 move; PgUp PgDn scroll the detail; Enter turns the globe to the selected item; arrows left and
 right turn the globe; + and - zoom, 0 whole globe; g globe only; l language; v voice; a aircraft;
-r rotation; o open the link; q quit.
+r rotation; o open the link; p listen to the selected report or the briefing (again: stop); q quit.
 
 Spoken alerts: a sound file the server made is played with the first of mpv, ffplay, pw-play,
 paplay or mpg123 that works; otherwise the text is read by the first of spd-say, espeak-ng,
@@ -47,7 +47,7 @@ import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 REFRESH_SECONDS = 30
 ALERT_MAX_AGE = 6 * 3600
 STALE_NEWS = 15 * 60
@@ -78,6 +78,7 @@ TEXT = {
         "ssh_failed": "The server could not be reached over SSH:",
         "kind_auto": "auto", "kind_f1": "female", "kind_m1": "male", "kind_gemini": "Gemini", "kind_device": "device", "no_player": "no player program",
         "sound_fetch": "sound file not received", "sound_play": "{name} could not play it",
+        "no_sound": "no sound file yet",
         "help": "Tab 1 2 3 view  ↑↓ move  PgUp PgDn scroll  Enter go  ←→ turn  +/- zoom  g globe  l language  v voice  s speaker  a aircraft  r rotate  o open  q quit",
     },
     "ko": {
@@ -96,6 +97,7 @@ TEXT = {
         "ssh_failed": "SSH로 서버에 닿지 못했습니다:",
         "kind_auto": "자동", "kind_f1": "여성", "kind_m1": "남성", "kind_gemini": "Gemini", "kind_device": "기기", "no_player": "재생 프로그램 없음",
         "sound_fetch": "음성 파일을 받지 못함", "sound_play": "{name} 재생 실패",
+        "no_sound": "음성 파일이 아직 없음",
         "help": "Tab 1 2 3 화면  ↑↓ 이동  PgUp PgDn 넘기기  Enter 이동  ←→ 돌리기  +/- 확대  g 지구본  l 언어  v 음성  s 목소리  a 군용기  r 회전  o 열기  q 종료",
     },
     "de": {
@@ -114,6 +116,7 @@ TEXT = {
         "ssh_failed": "Der Server war über SSH nicht erreichbar:",
         "kind_auto": "automatisch", "kind_f1": "weiblich", "kind_m1": "männlich", "kind_gemini": "Gemini", "kind_device": "Gerät", "no_player": "kein Abspielprogramm",
         "sound_fetch": "Tondatei nicht erhalten", "sound_play": "{name} konnte sie nicht abspielen",
+        "no_sound": "noch keine Tondatei",
         "help": "Tab 1 2 3 Ansicht  ↑↓ bewegen  Bild↑↓ blättern  Enter hin  ←→ drehen  +/- Zoom  g Globus  l Sprache  v Stimme  s Sprecher  a Flugzeuge  r Drehung  o öffnen  q Ende",
     },
     "ja": {
@@ -132,6 +135,7 @@ TEXT = {
         "ssh_failed": "SSHでサーバーに接続できませんでした:",
         "kind_auto": "自動", "kind_f1": "女性", "kind_m1": "男性", "kind_gemini": "Gemini", "kind_device": "端末", "no_player": "再生プログラムなし",
         "sound_fetch": "音声ファイルを取得できず", "sound_play": "{name} で再生できず",
+        "no_sound": "音声ファイルはまだありません",
         "help": "Tab 1 2 3 画面  ↑↓ 移動  PgUp PgDn 送り  Enter 移動  ←→ 回す  +/- 拡大  g 地球儀  l 言語  v 音声  s 話者  a 軍用機  r 回転  o 開く  q 終了",
     },
     "fr": {
@@ -150,6 +154,7 @@ TEXT = {
         "ssh_failed": "Le serveur n'a pas pu être joint par SSH :",
         "kind_auto": "auto", "kind_f1": "féminine", "kind_m1": "masculine", "kind_gemini": "Gemini", "kind_device": "appareil", "no_player": "aucun lecteur audio",
         "sound_fetch": "fichier son non reçu", "sound_play": "{name} n'a pas pu le lire",
+        "no_sound": "pas encore de fichier son",
         "help": "Tab 1 2 3 vue  ↑↓ bouger  PgUp PgDn défiler  Entrée aller  ←→ tourner  +/- zoom  g globe  l langue  v voix  s locuteur  a aéronefs  r rotation  o ouvrir  q quitter",
     },
     "zh": {
@@ -168,6 +173,7 @@ TEXT = {
         "ssh_failed": "无法通过 SSH 连接服务器：",
         "kind_auto": "自动", "kind_f1": "女声", "kind_m1": "男声", "kind_gemini": "Gemini", "kind_device": "本机", "no_player": "没有播放程序",
         "sound_fetch": "未收到声音文件", "sound_play": "{name} 无法播放",
+        "no_sound": "还没有声音文件",
         "help": "Tab 1 2 3 画面  ↑↓ 移动  PgUp PgDn 翻页  Enter 前往  ←→ 转动  +/- 缩放  g 地球  l 语言  v 语音  s 发音人  a 军机  r 旋转  o 打开  q 退出",
     },
     "ru": {
@@ -186,6 +192,7 @@ TEXT = {
         "ssh_failed": "Не удалось связаться с сервером по SSH:",
         "kind_auto": "авто", "kind_f1": "женский", "kind_m1": "мужской", "kind_gemini": "Gemini", "kind_device": "устройство", "no_player": "нет программы воспроизведения",
         "sound_fetch": "звуковой файл не получен", "sound_play": "{name} не смог воспроизвести",
+        "no_sound": "звукового файла пока нет",
         "help": "Tab 1 2 3 вид  ↑↓ движение  PgUp PgDn листать  Enter перейти  ←→ повернуть  +/- масштаб  g шар  l язык  v голос  s диктор  a авиация  r вращение  o открыть  q выход",
     },
     "es": {
@@ -204,6 +211,7 @@ TEXT = {
         "ssh_failed": "No se pudo llegar al servidor por SSH:",
         "kind_auto": "auto", "kind_f1": "femenina", "kind_m1": "masculina", "kind_gemini": "Gemini", "kind_device": "dispositivo", "no_player": "sin reproductor",
         "sound_fetch": "archivo de sonido no recibido", "sound_play": "{name} no pudo reproducirlo",
+        "no_sound": "aún no hay archivo de sonido",
         "help": "Tab 1 2 3 vista  ↑↓ mover  PgUp PgDn pasar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  s locutor  a aeronaves  r rotación  o abrir  q salir",
     },
     "pt": {
@@ -222,6 +230,7 @@ TEXT = {
         "ssh_failed": "Não foi possível alcançar o servidor por SSH:",
         "kind_auto": "auto", "kind_f1": "feminina", "kind_m1": "masculina", "kind_gemini": "Gemini", "kind_device": "dispositivo", "no_player": "sem reprodutor",
         "sound_fetch": "ficheiro de som não recebido", "sound_play": "{name} não conseguiu reproduzir",
+        "no_sound": "ainda sem ficheiro de som",
         "help": "Tab 1 2 3 tela  ↑↓ mover  PgUp PgDn rolar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  s locutor  a aeronaves  r rotação  o abrir  q sair",
     },
     "ar": {
@@ -240,6 +249,7 @@ TEXT = {
         "ssh_failed": "تعذّر الوصول إلى الخادم عبر SSH:",
         "kind_auto": "تلقائي", "kind_f1": "أنثوي", "kind_m1": "ذكوري", "kind_gemini": "Gemini", "kind_device": "الجهاز", "no_player": "لا يوجد برنامج تشغيل",
         "sound_fetch": "لم يصل ملف الصوت", "sound_play": "تعذّر التشغيل بواسطة {name}",
+        "no_sound": "لا يوجد ملف صوتي بعد",
         "help": "Tab 1 2 3 view  ↑↓ move  PgUp PgDn scroll  Enter go  ←→ turn  +/- zoom  g globe  l language  v voice  s القارئ  a aircraft  r rotate  o open  q quit",
     },
 }
@@ -860,6 +870,7 @@ class Source:
             "briefing": self.json("data/briefing.json", {}) or None,
             "conflicts": self.json("data/conflicts.json", {"conflicts": []}).get("conflicts", []),
             "aircraft": self.json("data/aircraft.json", {}) or None,
+            "listen": self.json("data/listen.json", {}),
         }
 
     def answers(self) -> bool:
@@ -991,7 +1002,7 @@ def parse_time(text: str | None) -> float:
 ESPEAK_VOICE = {"zh": "cmn", "pt": "pt-br"}
 
 
-SOUND_PATH = re.compile(r"^audio/(?:alerts|test)/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(mp3|wav)$")
+SOUND_PATH = re.compile(r"^audio/(?:alerts|test|read)/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(mp3|wav)$")
 # Programs that can play a sound file, in the order they are tried. The options keep a player from
 # opening a window, waiting for keys, or staying open at the end whatever its own settings say.
 PLAYERS = (
@@ -1044,11 +1055,12 @@ def sound_seconds(data: bytes) -> float | None:
 EARLY = "ended at once: nothing was played"
 
 
-def play_bytes(players: list[tuple], data: bytes, ending: str, timeout: float = 90) -> list[tuple[str, int | None, str, float, bool]]:
+def play_bytes(players: list[tuple], data: bytes, ending: str, timeout: float = 90, started=None, stopped=None) -> list[tuple[str, int | None, str, float, bool]]:
     """Plays a sound with the first program that manages it. Returns what every program tried did:
     (name, exit code or None when it did not start or did not end, the last line it said, seconds,
     whether it played the sound). A program that reports success but ends long before the sound
-    is over has played nothing (some do that when they find no sound output), so the next is tried."""
+    is over has played nothing (some do that when they find no sound output), so the next is tried.
+    `started` is told the running player (so that it can be ended), `stopped` says whether it was."""
     tried: list[tuple[str, int | None, str, float, bool]] = []
     length = sound_seconds(data)
     folder = cache_dir() / "sound"
@@ -1062,20 +1074,30 @@ def play_bytes(players: list[tuple], data: bytes, ending: str, timeout: float = 
         for name, options, kinds in players:
             if ending not in kinds:
                 continue
-            started = time.monotonic()
+            began = time.monotonic()
             try:
-                done = subprocess.run([name, *options, str(file)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,  # noqa: S603
-                                      stderr=subprocess.STDOUT, timeout=timeout, check=False)
-                seconds = time.monotonic() - started
-                said = done.stdout.decode("utf-8", "replace").strip().splitlines()
-                early = done.returncode == 0 and length is not None and length >= 1 and seconds < length * 0.5
-                tried.append((name, done.returncode, EARLY if early else (said[-1] if said else "")[:160], seconds, done.returncode == 0 and not early))
-                if tried[-1][4]:
-                    break
-            except subprocess.TimeoutExpired:
-                tried.append((name, None, "did not end", time.monotonic() - started, False))
+                player = subprocess.Popen([name, *options, str(file)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)  # noqa: S603
             except OSError as exc:
-                tried.append((name, None, f"{type(exc).__name__}: {exc}"[:160], time.monotonic() - started, False))
+                tried.append((name, None, f"{type(exc).__name__}: {exc}"[:160], time.monotonic() - began, False))
+                continue
+            if started:
+                started(player)
+            try:
+                output, _ = player.communicate(timeout=max(timeout, (length or 0) + 30))
+            except subprocess.TimeoutExpired:
+                player.kill()
+                player.communicate()
+                tried.append((name, None, "did not end", time.monotonic() - began, False))
+                continue
+            seconds = time.monotonic() - began
+            if stopped and stopped():
+                tried.append((name, player.returncode, "stopped", seconds, True))
+                break
+            said = output.decode("utf-8", "replace").strip().splitlines()
+            early = player.returncode == 0 and length is not None and length >= 1 and seconds < length * 0.5
+            tried.append((name, player.returncode, EARLY if early else (said[-1] if said else "")[:160], seconds, player.returncode == 0 and not early))
+            if tried[-1][4]:
+                break
     finally:
         file.unlink(missing_ok=True)
     return tried
@@ -1100,6 +1122,9 @@ class Voice:
         self.jobs: queue.Queue[tuple] = queue.Queue()
         self.on = False
         self.problem: tuple[str, str] | None = None   # why the last sound file was not heard: ("fetch" or "play", program)
+        self.player: subprocess.Popen | None = None
+        self.reading = False                          # a reading somebody asked for is being played
+        self.halt = False
         threading.Thread(target=self._work, daemon=True).start()
 
     def can_play(self, path: str) -> bool:
@@ -1107,12 +1132,34 @@ class Voice:
 
     def say(self, text: str, lang: str) -> None:
         if self.on and text.strip():
+            if self.reading:
+                self.stop()   # news comes before a reading somebody asked for
             self.jobs.put(("say", text, lang))
 
     def play(self, source: "Source", path: str, instead: list[tuple[str, str]]) -> None:
         """Plays the server's file; if that does not work, says `instead` (text, language)."""
         if self.on:
+            if self.reading:
+                self.stop()   # news comes before a reading somebody asked for
             self.jobs.put(("play", source, path, instead))
+
+    def read(self, source: "Source", path: str) -> None:
+        """Plays a reading somebody asked for (the briefing, a report), whether alerts are spoken or not."""
+        self.reading = True
+        self.jobs.put(("read", source, path))
+
+    def stop(self) -> None:
+        """Ends what is being played and forgets what was waiting."""
+        try:
+            while True:
+                self.jobs.get_nowait()
+        except queue.Empty:
+            pass
+        self.halt = True
+        player = self.player
+        if player is not None and player.poll() is None:
+            player.terminate()
+        self.reading = False
 
     def _speak(self, text: str, lang: str) -> None:
         if self.engine == "spd-say":
@@ -1131,14 +1178,18 @@ class Voice:
     def _play(self, source: "Source", path: str) -> bool:
         if not self.can_play(path):
             return False
+        self.halt = False
         try:
             data = source.read(f"data/{path}", timeout=20)
         except (OSError, ValueError, urllib.error.URLError):
             data = b""
+        if self.halt:
+            return True   # stopped while it was being fetched
         if len(data) < 500:
             self.problem = ("fetch", "")
             return False
-        tried = play_bytes(self.players, data, path.rsplit(".", 1)[-1])
+        tried = play_bytes(self.players, data, path.rsplit(".", 1)[-1], started=lambda player: setattr(self, "player", player), stopped=lambda: self.halt)
+        self.player = None
         if tried and tried[-1][4]:
             self.problem = None
             return True
@@ -1148,6 +1199,10 @@ class Voice:
     def _work(self) -> None:
         while True:
             job = self.jobs.get()
+            if job[0] == "read":
+                self._play(job[1], job[2])
+                self.reading = not self.jobs.empty() and self.reading
+                continue
             if not self.on:
                 continue
             if job[0] == "say":
@@ -1172,6 +1227,7 @@ class App:
         self.voice.on = voice_on
         self.show_server = bool(config.get("show_server"))
         self.voice_kind = str(config.get("voice_kind") or "auto")   # auto, a server voice's id, or device
+        self.no_sound_until = 0.0       # until then the Voice row says that the selected item has no reading yet
         self.mode = 1                   # 0 briefing, 1 reports, 2 conflicts
         self.pick = [0, 0, 0]           # selected row of the reports and conflicts lists
         self.list_top = [0, 0, 0]
@@ -1284,6 +1340,41 @@ class App:
             if path:
                 return path
         return next((path for path in (tests.get(voice) for voice in offered) if isinstance(path, str) and self.voice.can_play(path)), None)
+
+    def reading_for_selected(self) -> str | None:
+        """The server's reading of what is selected: the briefing in the briefing view, the
+        selected report in the reports view; in the chosen voice, else in another server voice."""
+        data = self.data or {}
+        listen = data.get("listen") or {}
+        sounds, lang = None, self.lang
+        if self.mode == 0:
+            brief = data.get("briefing") or {}
+            entry = listen.get("briefing") or {}
+            if entry.get("id") and entry.get("id") == brief.get("id"):
+                sounds = entry.get("audio")
+            lang = self.lang if self.lang in (brief.get("texts") or {}) else "en"
+        elif self.mode == 1 and self.stories():
+            story = self.stories()[min(self.pick[1], len(self.stories()) - 1)]
+            sounds = (listen.get("stories") or {}).get(story.get("id"))
+            lang = self.lang if self.lang == "en" or (story.get("titles") or {}).get(self.lang) else "en"
+        if not isinstance(sounds, dict) or not self.voice.players:
+            return None
+        have = [voice for voice, by_lang in sounds.items() if isinstance(by_lang, dict) and isinstance(by_lang.get(lang), str) and self.voice.can_play(by_lang[lang])]
+        order = [voice for voice in [v.get("id") for v in data.get("voices") or [] if isinstance(v, dict)] if voice in have]
+        wanted = self.voice_kind if self.voice_kind in have else (order[0] if order else (have[0] if have else None))
+        return sounds[wanted][lang] if wanted else None
+
+    def listen(self) -> None:
+        """The p key: reads the selected item aloud, or stops the reading."""
+        if self.voice.reading:
+            self.voice.stop()
+            return
+        sound = self.reading_for_selected()
+        if sound and self.link.source is not None:
+            self.voice.problem = None
+            self.voice.read(self.link.source, sound)
+        else:
+            self.no_sound_until = time.time() + 5
 
     def try_voice(self) -> None:
         """Lets the chosen voice be heard at once."""
@@ -1480,6 +1571,10 @@ class App:
             elif uses_server and self.voice.problem:
                 kind, program = self.voice.problem
                 voice += f" ({self.t('sound_fetch') if kind == 'fetch' else self.t('sound_play').format(name=program or '?')})"
+        if self.voice.reading:
+            voice += " ▶"
+        elif time.time() < self.no_sound_until:
+            voice += f" ({self.t('no_sound')})"
         east = f"{abs(self.globe.lon):.0f}°{'E' if self.globe.lon >= 0 else 'W'}"
         north = f"{abs(self.globe.lat):.0f}°{'N' if self.globe.lat >= 0 else 'S'}"
         rows += [
@@ -1688,7 +1783,7 @@ class App:
         help_row = 1 if height >= 16 else 0
         body = height - help_row
         if help_row:
-            screen.put(1, height - 1, clip(self.t("help"), width - 2), DIM)
+            screen.put(1, height - 1, clip(self.t("help").replace("  q ", "  p ▶  q "), width - 2), DIM)
         if self.only == "globe":
             screen.frame(0, 0, width, body, "RENBODE")
             self.draw_globe(screen, 1, 1, width - 2, body - 2, now, labels=True)
@@ -1797,6 +1892,8 @@ class App:
             self.remember()
         elif name == "s":
             self.next_kind()
+        elif name == "p":
+            self.listen()
         elif name == "a":
             self.show_planes = not self.show_planes
             self.remember()
@@ -2180,6 +2277,7 @@ def main() -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        app.voice.stop()   # a reading does not go on after the program has ended
         link.close()
     return 0
 

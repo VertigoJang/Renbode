@@ -21,13 +21,17 @@ export function dataUrl(path: string): string {
 }
 
 export async function loadAll(): Promise<AppData> {
-  const [meta, stories, briefing, conflicts, aircraft, alerts] = await Promise.all([
+  const [meta, stories, briefing, conflicts, aircraft, alerts, listen] = await Promise.all([
     get<AppData["meta"]>("meta.json"),
     get<AppData["stories"]>("stories.json"),
     get<AppData["briefing"]>("briefing.json", null),
     get<{ conflicts: AppData["conflicts"] }>("conflicts.json", { conflicts: [] }),
     get<AppData["aircraft"]>("aircraft.json", null),
     get<{ alerts: AppData["alerts"]; voices?: AppData["voices"] }>("alerts.json", { alerts: [] }),
+    get<Partial<AppData["listen"]>>("listen.json", {}),
   ]);
-  return { meta, stories, briefing, conflicts: conflicts.conflicts, aircraft, alerts: alerts.alerts, voices: alerts.voices ?? [] };
+  return {
+    meta, stories, briefing, conflicts: conflicts.conflicts, aircraft, alerts: alerts.alerts, voices: alerts.voices ?? [],
+    listen: { briefing: listen.briefing ?? null, stories: listen.stories ?? {} },
+  };
 }

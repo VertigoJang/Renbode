@@ -443,7 +443,8 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
     unspoken = speech_mod.attach(settings.out_dir, alerts, voices) if voices else []
     untried = speech_mod.test_jobs(settings.out_dir, voices)
     write_json(settings.out_dir / "alerts.json", {"generated_at": now.isoformat(), "voices": speech_mod.listing(voices, settings.out_dir), "alerts": alerts})
-    if (unspoken or untried) and state.folder:
+    unread = speech_mod.worth_trying(publish_listen(settings, voices, now)[1], state.load("speech.json", {}))
+    if (unspoken or untried or unread) and state.folder:
         state.folder.mkdir(parents=True, exist_ok=True)
         (state.folder / "speech.request").write_text(now.isoformat(), encoding="utf-8")
     # Breaking news asks for an extra briefing, at most once per cooldown period.
@@ -463,7 +464,7 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
             "failed_feeds": failures, "feeds": len(feeds), "outage": bool(feeds) and reached == 0, "titles": title_report, "unchanged_feeds": unchanged, "feed_items": per_feed, "ai": ai_report,
             "by_ai": sum(1 for s in stories if s["classified_by"] == "ai"),
             "by_rule": sum(1 for s in stories if s["classified_by"] == "rule"),
-            "speech": {"voices": [v.id for v in voices], "files_missing": len(unspoken)}}
+            "speech": {"voices": [v.id for v in voices], "files_missing": len(unspoken), "readings_missing": len(unread)}}
 
 
 # What "the outside world did not answer" looks like: no network, a timeout, a server error,
@@ -530,9 +531,24 @@ def stage_briefing(settings: Settings, fixtures: Path | None, now: datetime, sta
     tts.prune(audio_dir, stem)
     errors = brief.pop("errors")  # error text belongs in the run report, not in a public file
     write_json(settings.out_dir / "briefing.json", brief)
+    # A new briefing is read aloud by the server's voices: ask the speech stage for the files.
+    voices = speech_mod.usable(speech_mod.load_voices(settings.tts_file), settings)
+    if voices and state.folder and speech_mod.worth_trying(publish_listen(settings, voices, now)[1], state.load("speech.json", {})):
+        (state.folder / "speech.request").write_text(now.isoformat(), encoding="utf-8")
     return {"languages": sorted(brief["texts"]), "audio": sorted(brief["audio"]), "ai": brief["ai_generated"],
             "model": brief["model"], "model_translate": brief.get("model_translate"),
             "errors": errors, "used_today": used}
+
+
+def publish_listen(settings: Settings, voices: list, now: datetime) -> tuple[dict, list]:
+    """Writes listen.json (what can be heard on request, as far as the files exist) and returns it
+    with the files still to be made. Any stage may call it: it only looks at what is published."""
+    doc, missing = speech_mod.reading(settings.out_dir, voices, speech_mod.load_listen(settings.tts_file))
+    path = settings.out_dir / "listen.json"
+    before = read_json(path, {})
+    if not isinstance(before, dict) or {key: before.get(key) for key in ("briefing", "stories")} != doc:
+        write_json(path, {"generated_at": now.isoformat(), **doc})
+    return doc, missing
 
 
 def stage_speech(settings: Settings, fixtures: Path | None, now: datetime, state: State, clock=time.monotonic, **hooks) -> dict:
@@ -550,8 +566,10 @@ def stage_speech(settings: Settings, fixtures: Path | None, now: datetime, state
         doc = read_json(path, {})
         if not isinstance(doc, dict) or not isinstance(doc.get("alerts"), list):
             return {}, []
-        # Alerts first; the sentences for trying a voice are made once and can wait behind them.
-        return doc, speech_mod.attach(settings.out_dir, doc["alerts"], voices) + speech_mod.test_jobs(settings.out_dir, voices)
+        # Alerts first; the sentences for trying a voice are made once and can wait behind them;
+        # last comes what is only heard when somebody asks for it.
+        return doc, speech_mod.worth_trying(speech_mod.attach(settings.out_dir, doc["alerts"], voices) + speech_mod.test_jobs(settings.out_dir, voices)
+                                            + publish_listen(settings, voices, now)[1], memory)
 
     def publish() -> list:
         # The news stage may have written a newer list meanwhile: name the files in what is there now.
@@ -563,7 +581,7 @@ def stage_speech(settings: Settings, fixtures: Path | None, now: datetime, state
         doc["voices"] = speech_mod.listing(voices, settings.out_dir)
         if json.dumps(doc, sort_keys=True) != before:
             write_json(path, doc)
-        return missing + speech_mod.test_jobs(settings.out_dir, voices)
+        return missing + speech_mod.test_jobs(settings.out_dir, voices) + publish_listen(settings, voices, now)[1]
 
     if not voices:
         if request:
@@ -589,7 +607,7 @@ def stage_speech(settings: Settings, fixtures: Path | None, now: datetime, state
     missing = publish()
     doc = read_json(path, {})
     if isinstance(doc, dict) and isinstance(doc.get("alerts"), list):
-        report["removed"] = speech_mod.prune(settings.out_dir, doc["alerts"], voices=voices)
+        report["removed"] = speech_mod.prune(settings.out_dir, doc["alerts"], voices=voices, listen=publish_listen(settings, voices, now)[0])
     report["left"] = speech_mod.waiting(missing, memory, now)
     report["seconds"] = round(clock() - started, 1)
     report["speech_model_calls_today"] = dict(memory.get("calls", {}))

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import GlobeMap, { type Padding } from "./components/GlobeMap";
 import Info from "./components/Info";
-import { BriefingPanel, Conflicts, Reports, ago, headline, when } from "./components/Panels";
+import { BriefingPanel, Conflicts, Reports, ago, headline, when, type PickSound } from "./components/Panels";
 import { loadAll, dataUrl } from "./data";
 import { LANGS, LANG_INFO, initialLang, t, type Lang } from "./i18n";
 import { IconBell, IconVoice, IconVoiceOff, IconX } from "./icons";
@@ -336,6 +336,14 @@ export default function App() {
     const other = serverVoices.map((v) => v.test?.[lang]).find(Boolean);
     return other ? dataUrl(other) : undefined;
   };
+  /** The server's reading of a text in a language: in the chosen voice when it has one, else in another server voice. */
+  const pickSound: PickSound = (sounds, language) => {
+    if (!sounds || voiceKind === "device") return undefined;
+    const have = Object.keys(sounds).filter((id) => sounds[id]?.[language]);
+    const order = (data?.voices ?? []).map((v) => v.id).filter((id) => have.includes(id));
+    const wanted = have.includes(voiceKind) ? voiceKind : order[0] ?? have[0];
+    return wanted ? dataUrl(sounds[wanted][language]) : undefined;
+  };
   const chooseVoice = (kind: string) => {
     setVoiceKind(kind);
     save("renbode.voiceKind", kind);
@@ -470,8 +478,8 @@ export default function App() {
         </div>
         <div className="panel-body" role="tabpanel">
           {!data && <p className="empty">{error ? t(lang, "loadFailed") : t(lang, "loading")}</p>}
-          {data && tab === "briefing" && <BriefingPanel data={data} lang={lang} onOpenStory={openStory} />}
-          {data && tab === "reports" && <Reports data={data} lang={lang} country={country} onClear={() => setCountry(null)} onCountry={pickCountry} />}
+          {data && tab === "briefing" && <BriefingPanel data={data} lang={lang} onOpenStory={openStory} pick={pickSound} />}
+          {data && tab === "reports" && <Reports data={data} lang={lang} country={country} onClear={() => setCountry(null)} onCountry={pickCountry} pick={pickSound} />}
           {data && tab === "conflicts" && (
             <Conflicts data={data} lang={lang} onOpenStory={openStory} onPick={(c) => setCountry(c.countries.find((code) => data.stories.countries[code]) ?? null)} />
           )}

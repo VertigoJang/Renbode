@@ -98,6 +98,13 @@ export interface ServerVoice {
   /** A fixed sentence in this voice, for trying it: language -> path below the data folder. */
   test?: Record<string, string>;
 }
+/** Sound files of one text: voice -> language -> path below the data folder. */
+export type Sounds = Record<string, Record<string, string>>;
+/** What the server's voices read when a listener asks: the briefing and the reports' headlines. */
+export interface Listen {
+  briefing: { id: string; audio: Sounds } | null;
+  stories: Record<string, Sounds>;
+}
 export interface Meta {
   sample: boolean;
   attribution: string[];
@@ -110,4 +117,5 @@ export interface AppData {
   aircraft: AircraftFile | null;
   alerts: Alert[];
   voices: ServerVoice[];
+  listen: Listen;
 }

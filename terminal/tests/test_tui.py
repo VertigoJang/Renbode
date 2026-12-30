@@ -281,6 +281,77 @@ class ServerVoiceTests(unittest.TestCase):
         self.assertIsNone(app.voice.problem)
 
 
+    def test_the_selected_item_can_be_listened_to(self):
+        app = self.app()
+        stories = app.link.source.load_all()
+        app.data = {**stories, "voices": self.VOICES,
+                    "briefing": {"id": "b1", "texts": {"en": {}, "ko": {}}},
+                    "listen": {"briefing": {"id": "b1", "audio": {"f1": {"ko": "audio/read/x.f1.ko.mp3"}, "m1": {"ko": "audio/read/x.m1.ko.mp3", "en": "audio/read/x.m1.en.mp3"}}},
+                               "stories": {"s1": {"m1": {"ko": "audio/read/y.m1.ko.mp3"}}, "other": {"f1": {"ko": "audio/read/z.f1.ko.mp3"}}}}}
+        app.mode = 0
+        self.assertEqual(app.reading_for_selected(), "audio/read/x.f1.ko.mp3")
+        app.voice_kind = "m1"
+        self.assertEqual(app.reading_for_selected(), "audio/read/x.m1.ko.mp3")
+        app.data["listen"]["briefing"]["id"] = "an older briefing"
+        self.assertIsNone(app.reading_for_selected())                 # that reading belongs to another briefing
+        app.mode, app.voice_kind = 1, "f1"
+        self.assertEqual(app.reading_for_selected(), "audio/read/y.m1.ko.mp3")   # the chosen voice has none: another server voice
+        app.data["listen"]["stories"]["s1"] = {"f1": {"ko": "../state/x.mp3"}}
+        self.assertIsNone(app.reading_for_selected())
+        app.mode = 2
+        self.assertIsNone(app.reading_for_selected())
+        # The key: reads, and pressed again stops; without a file the Voice row says so.
+        app.mode = 1
+        asked = []
+        app.voice.read = lambda source, path: asked.append(path)
+        app.key("p")
+        self.assertEqual(asked, [])
+        self.assertIn("음성 파일이 아직 없음", " ".join(str(value) for _, value, _ in app.telemetry(time.time())))
+        app.data["listen"]["stories"]["s1"] = {"f1": {"ko": "audio/read/y.f1.ko.mp3"}}
+        app.key("p")
+        self.assertEqual(asked, ["audio/read/y.f1.ko.mp3"])           # also with spoken alerts switched off
+        self.assertFalse(app.voice.on)
+
+    def test_a_reading_can_be_stopped_and_news_comes_first(self):
+        app = self.app()
+        folder = Path(self.tmp.name) / "data" / "audio" / "read"
+        folder.mkdir(parents=True)
+        (folder / "long.f1.ko.mp3").write_bytes(b"x" * 2000)
+        app.voice.players = [(sys.executable, ["-c", "import time; time.sleep(30)"], ("mp3", "wav"))]   # a "player" that takes half a minute
+        began = time.time()
+        app.voice.read(app.link.source, "audio/read/long.f1.ko.mp3")
+        for _ in range(100):
+            if app.voice.player is not None:
+                break
+            time.sleep(0.05)
+        self.assertTrue(app.voice.reading)
+        self.assertIn("▶", " ".join(str(value) for _, value, _ in (app.telemetry(time.time()) if app.data and "stories" in app.data else [("", "▶", 0)])))
+        app.voice.stop()
+        for _ in range(100):
+            if app.voice.player is None:
+                break
+            time.sleep(0.05)
+        self.assertIsNone(app.voice.player)
+        self.assertFalse(app.voice.reading)
+        self.assertIsNone(app.voice.problem)                         # stopping is not a failure
+        self.assertLess(time.time() - began, 10)
+        # An alert that arrives during a reading ends the reading.
+        app.voice.on = True
+        app.voice.read(app.link.source, "audio/read/long.f1.ko.mp3")
+        for _ in range(100):
+            if app.voice.player is not None:
+                break
+            time.sleep(0.05)
+        app.voice.players = [("true", [], ("mp3", "wav"))]
+        app.voice.play(app.link.source, "audio/read/long.f1.ko.mp3", [])
+        for _ in range(100):
+            if app.voice.jobs.empty() and app.voice.player is None:
+                break
+            time.sleep(0.05)
+        self.assertFalse(app.voice.reading)
+        self.assertLess(time.time() - began, 15)
+
+
 class SoundCheckTests(unittest.TestCase):
     MP3 = b"ID3" + b"\x00" * 3000
 

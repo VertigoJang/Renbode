@@ -85,6 +85,9 @@ if [ -r /etc/renbode/tts.json ]; then
   echo "  alerts with sound files: $spoken"
   tests=$(python3 -c 'import json; d=json.load(open("/var/lib/renbode/data/alerts.json")); print(" ".join(v["id"]+"("+",".join(sorted(v.get("test",{})))+")" for v in d.get("voices",[])) or "none")' 2>/dev/null || echo "?")
   echo "  sentences for trying a voice: $tests"
+  heard=$(python3 -c 'import json; d=json.load(open("/var/lib/renbode/data/listen.json")); b=(d.get("briefing") or {}).get("audio") or {}; s=d.get("stories") or {}; print("briefing", " ".join(v+"("+",".join(sorted(b[v]))+")" for v in b) or "not yet", "| reports", len(s))' 2>/dev/null || echo "?")
+  echo "  can be listened to: $heard"
+  if [ -d /var/lib/renbode/data/audio/read ]; then echo "  readings: $(find /var/lib/renbode/data/audio/read -type f | wc -l) files, $(du -sh /var/lib/renbode/data/audio/read | cut -f1)"; fi
   if [ -d /var/lib/renbode/data/audio/alerts ]; then echo "  files: $(find /var/lib/renbode/data/audio/alerts -type f | wc -l), $(du -sh /var/lib/renbode/data/audio/alerts | cut -f1)"; fi
   file=/var/lib/renbode/state/last_report.speech.json
   [ -r "$file" ] && printf '  speech: %s\n' "$(head -c 700 "$file" | tr -d '\n' | tr -s ' ')"

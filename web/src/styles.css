@@ -296,6 +296,8 @@ button.stat:hover, .stat-planes[aria-expanded="true"] { background: var(--raised
 }
 .listen .icon { width: 16px; height: 16px; }
 .listen[aria-pressed="true"] { color: var(--amber); border-color: rgba(245, 158, 11, 0.5); }
+.listen-small { padding: 3px 7px; }
+.listen-small .icon { width: 13px; height: 13px; }
 .briefing h2 { margin: 6px 0 14px; font-size: 21px; line-height: 1.3; font-weight: 750; letter-spacing: -0.01em; text-wrap: balance; }
 .brief-section { padding: 13px 0; border-top: 1px solid var(--line); }
 .brief-section h3 { margin: 0 0 6px; font-size: 13.5px; font-weight: 700; color: var(--cyan); }

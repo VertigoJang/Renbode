@@ -40,7 +40,7 @@ if [ "${1:-}" = "--remove" ]; then
   say "removing the speech engine"
   systemctl stop renbode@speech.service 2>/dev/null || true
   rm -f /var/lib/renbode/state/speech.request /var/lib/renbode/state/speech.json /var/lib/renbode/state/last_report.speech.json
-  rm -rf "$BASE" /var/lib/renbode/data/audio/alerts /var/lib/renbode/data/audio/test
+  rm -rf "$BASE" /var/lib/renbode/data/audio/alerts /var/lib/renbode/data/audio/test /var/lib/renbode/data/audio/read
   if [ -f "$CONFIG" ] && grep -qF "$MARK" "$CONFIG"; then
     rm -f "$CONFIG"; echo "removed $CONFIG"
   elif [ -f "$CONFIG" ]; then
@@ -143,7 +143,9 @@ else
      "env": {"SUPERTONIC_CACHE_DIR": "$BASE/store/model", "HF_HOME": "$BASE/home/hf"},
      "languages": ["ko", "en", "ja", "de", "fr", "es", "pt", "ru", "ar"]},
     {"id": "gemini", "api": "gemini", "model": "gemini-3.8-flash-tts", "speaker": "Kore", "languages": ["ko"], "max_per_day": 8}
-  ]
+  ],
+  "_note_listen": "What f1 and m1 read when a listener presses listen: the whole briefing and the headline of each report. Set briefing or stories to false to drop one, add \"languages\": [\"ko\", \"en\"] to read only those, and max_stories is how many reports (the weightiest first).",
+  "listen": {"briefing": true, "stories": true, "max_stories": 60}
 }
 EOF
   chmod 0644 "$CONFIG"
@@ -165,10 +167,10 @@ state=$(systemctl show -p ActiveState --value renbode@speech.service)
 if [ -r /var/lib/renbode/state/last_report.speech.json ]; then
   echo "  $(head -c 600 /var/lib/renbode/state/last_report.speech.json)"
 elif [ "$state" = activating ] || [ "$state" = active ] || [ -e /var/lib/renbode/state/speech.request ]; then
-  echo "  the speech stage is still making the files of the current alerts; it finishes by itself"
+  echo "  the speech stage is still making sound files; it finishes by itself"
 else
   echo "  no alert at the moment: the first sound files are made when the next alert arrives"
 fi
-echo "  sound files so far: $(find /var/lib/renbode/data/audio/alerts -type f 2>/dev/null | wc -l) for alerts, $(find /var/lib/renbode/data/audio/test -type f 2>/dev/null | wc -l) sentences for trying a voice"
+echo "  sound files so far: $(find /var/lib/renbode/data/audio/alerts -type f 2>/dev/null | wc -l) for alerts, $(find /var/lib/renbode/data/audio/test -type f 2>/dev/null | wc -l) sentences for trying a voice, $(find /var/lib/renbode/data/audio/read -type f 2>/dev/null | wc -l) readings of the briefing and of reports (these follow over the next minutes)"
 echo
 echo "Voices are on. Check with: $DEPLOY/check.sh      Undo with: $0 --remove"
