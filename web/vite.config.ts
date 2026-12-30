@@ -2,9 +2,20 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { execSync } from "node:child_process";
+
+// The commit this page was built from, shown in the voice menu so that an old copy can be told apart.
+const build = (() => {
+  try {
+    return execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim() || "dev";
+  } catch {
+    return "dev";
+  }
+})();
 
 // base "./" lets the same build run from a domain root, a sub-folder or GitHub Pages.
 export default defineConfig({
+  define: { __BUILD__: JSON.stringify(build) },
   base: "./",
   plugins: [
     react(),

@@ -24,6 +24,41 @@ interface Item {
   audio?: string; // address of a sound file that says the same as the lines
   done?: (outcome: Outcome) => void;
 }
+
+/** One attempt to make a sound, kept so that "I heard nothing" can be looked up: when, what for,
+ *  which file (or "device"), and how it went. */
+export interface SoundEvent {
+  at: number;
+  kind: string;
+  file: string;
+  result: string;
+}
+const events: SoundEvent[] = [];
+const logListeners = new Set<() => void>();
+function record(kind: string, file: string, result: string): SoundEvent {
+  const event = { at: Date.now(), kind, file, result };
+  events.push(event);
+  if (events.length > 8) events.shift();
+  logListeners.forEach((fn) => fn());
+  return event;
+}
+function settle(event: SoundEvent, result: string): void {
+  event.result = result;
+  logListeners.forEach((fn) => fn());
+}
+export function soundLog(): SoundEvent[] {
+  return events.map((event) => ({ ...event }));
+}
+export function onSoundLog(fn: () => void): () => void {
+  logListeners.add(fn);
+  return () => logListeners.delete(fn);
+}
+/** "audio/test/0123abcd.f1.ko.mp3" -> "test f1.ko.mp3" */
+function shortName(url: string): string {
+  const parts = url.split("/");
+  const name = parts[parts.length - 1] ?? url;
+  return `${parts[parts.length - 2] ?? ""} ${name.split(".").slice(1).join(".") || name}`.trim();
+}
 let queue: Item[] = [];
 let stopPlaying: (() => void) | null = null;
 let speaking = false;
@@ -153,33 +188,52 @@ function speakLine(line: Line): Promise<"done" | "blocked" | "no-voice" | "unhea
 }
 
 /** Plays a sound file the server made. "failed" lets the caller fall back to the device voice. */
-function playFile(url: string): Promise<"done" | "blocked" | "failed"> {
+function playFile(url: string, kind = "alert"): Promise<"done" | "blocked" | "failed"> {
   return new Promise((resolve) => {
     let settled = false;
-    const finish = (result: "done" | "blocked" | "failed") => {
+    const event = record(kind, shortName(url), "…");
+    const began = Date.now();
+    const finish = (result: "done" | "blocked" | "failed", how: string) => {
       if (settled) return;
       settled = true;
       window.clearTimeout(guard);
-      stopPlaying = null;
+      if (stopPlaying === stop) stopPlaying = null;
+      settle(event, how);
       resolve(result);
     };
-    const guard = window.setTimeout(() => finish("failed"), 45000);
+    // Never wait on one file for long: 20 s to start, then its own length and a little more.
+    let guard = window.setTimeout(() => finish("failed", "✗ no start in 20 s"), 20000);
+    let sound: HTMLAudioElement | null = null;
+    const stop = () => {
+      sound?.pause();
+      finish("done", "■ stopped");
+    };
     try {
-      const sound = new Audio(url);
-      stopPlaying = () => {
-        sound.pause();
-        finish("done");
+      sound = new Audio(url);
+      const player = sound;
+      stopPlaying = stop;
+      player.onloadedmetadata = () => {
+        if (settled || !Number.isFinite(player.duration)) return;
+        window.clearTimeout(guard);
+        guard = window.setTimeout(() => {
+          player.pause();
+          finish("failed", `✗ no end after ${Math.round(player.duration + 8)} s`);
+        }, (player.duration + 8) * 1000);
       };
-      sound.onended = () => finish("done");
-      sound.onerror = () => finish("failed");
-      sound.play().then(
+      player.onended = () => finish("done", `✓ ${((Date.now() - began) / 1000).toFixed(1)} s`);
+      player.onerror = () => finish("failed", `✗ MediaError ${player.error?.code ?? "?"}`);
+      player.play().then(
         () => {
           armed = true;
+          if (!settled) settle(event, "▶");
         },
-        (err: unknown) => finish(err instanceof DOMException && err.name === "NotAllowedError" ? "blocked" : "failed"),
+        (err: unknown) => {
+          const name = err instanceof DOMException ? err.name : "Error";
+          finish(name === "NotAllowedError" ? "blocked" : "failed", `✗ ${name}`);
+        },
       );
-    } catch {
-      finish("failed");
+    } catch (err) {
+      finish("failed", `✗ ${err instanceof Error ? err.name : "Error"}`);
     }
   });
 }
@@ -191,6 +245,7 @@ async function pump(): Promise<void> {
     while (enabled && queue.length > 0) {
       const item = queue[0];
       if (armed) await chime();
+      if (queue[0] !== item) continue; // a test took over meanwhile
       let blocked = false;
       let spoken = false;
       if (item.audio) {
@@ -205,6 +260,7 @@ async function pump(): Promise<void> {
       if (!blocked && !spoken) {
         if (!supported) setState("no-voice");
         for (const line of supported ? item.lines : []) {
+          if (queue[0] !== item) break;
           const result = await speakLine(line);
           if (result === "blocked") {
             blocked = true;
@@ -216,7 +272,9 @@ async function pump(): Promise<void> {
             outcome = "device";
           }
         }
+        if (!blocked && item.lines.length > 0) record("alert", "device", outcome === "device" ? "✓ device voice" : "✗ no device voice");
       }
+      if (queue[0] !== item) continue;
       if (blocked) {
         armed = false;
         setState("needs-tap");
@@ -244,6 +302,25 @@ export function announce(lines: Line[], audio?: string, done?: (outcome: Outcome
   queue.push({ lines: lines.filter((l) => l.text.trim()), audio, done });
   if (queue.length > 6) queue = queue.slice(-6); // after a long absence only the latest matter
   void pump();
+}
+
+/** A test, started by a press: it plays at once and by itself, whatever was waiting or playing
+ *  before, and works whether spoken alerts are switched on or not. */
+export function playNow(lines: Line[], audio: string | undefined, done: (outcome: Outcome) => void): void {
+  queue = [];
+  stopPlaying?.();
+  if (supported) window.speechSynthesis.cancel();
+  armed = true;
+  if (enabled && state === "needs-tap") setState("ready");
+  void (async () => {
+    if (audio && (await playFile(audio, "test")) === "done") return done("file"); // play() runs inside the press itself
+    let spoke = false;
+    for (const line of supported ? lines.filter((l) => l.text.trim()) : []) {
+      if ((await speakLine(line)) === "done") spoke = true;
+    }
+    record("test", "device", spoke ? "✓ device voice" : "✗ no device voice");
+    done(spoke ? "device" : audio ? "failed" : "silent");
+  })();
 }
 
 /** Switch spoken alerts on or off. Call `enable(true, …)` from a click so the browser allows speech. */

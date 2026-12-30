@@ -7,7 +7,7 @@ import { loadAll, dataUrl } from "./data";
 import { LANGS, LANG_INFO, initialLang, t, type Lang } from "./i18n";
 import { IconBell, IconVoice, IconVoiceOff, IconX } from "./icons";
 import type { Alert, AppData, ServerVoice } from "./types";
-import { announce, engineMissing, hasVoice, onVoiceState, setVoice, voiceState, voiceSupported, type Line, type Outcome, type VoiceState } from "./voice";
+import { announce, engineMissing, hasVoice, onSoundLog, onVoiceState, playNow, setVoice, soundLog, voiceState, voiceSupported, type Line, type Outcome, type SoundEvent, type VoiceState } from "./voice";
 
 type Tab = "briefing" | "reports" | "conflicts";
 const TABS: Tab[] = ["briefing", "reports", "conflicts"];
@@ -107,6 +107,7 @@ export default function App() {
   const [keepAwake, setKeepAwake] = useState(() => load("renbode.awake") === "1");
   const [voiceKind, setVoiceKind] = useState(() => load("renbode.voiceKind") ?? "auto");
   const [testNote, setTestNote] = useState<Outcome | null>(null);
+  const [sounds, setSounds] = useState<SoundEvent[]>([]);
   const [voiceMenu, setVoiceMenu] = useState(false);
   const [vState, setVState] = useState<VoiceState>(voiceState());
   const [tick, setTick] = useState(0);
@@ -212,6 +213,7 @@ export default function App() {
 
   // Spoken alerts: restore the saved choice. After a reload the browser wants one tap first.
   useEffect(() => onVoiceState(setVState), []);
+  useEffect(() => onSoundLog(() => setSounds(soundLog())), []);
   useEffect(() => {
     if (voiceOn) setVoice(true, false);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -342,7 +344,7 @@ export default function App() {
   /** A test in the chosen voice. Says afterwards what was played, so silence can be told from a fault. */
   const testVoice = () => {
     setTestNote(null);
-    announce([{ text: `${t(lang, "breaking")}. ${t(lang, "voiceSample")}`, bcp47: LANG_INFO[lang].bcp47 }], trialSound(voiceKind), setTestNote);
+    playNow([{ text: `${t(lang, "breaking")}. ${t(lang, "voiceSample")}`, bcp47: LANG_INFO[lang].bcp47 }], trialSound(voiceKind), setTestNote);
   };
   const usesDevice = voiceKind === "device" || serverVoices.length === 0;
   const voiceName = (id: string) =>
@@ -536,16 +538,28 @@ export default function App() {
                   </label>
                 )}
                 <button
-                  type="button" className="pill" disabled={!voiceOn}
+                  type="button" className="pill"
                   onClick={testVoice}
                 >
                   {t(lang, "voiceTest")}
                 </button>
-                {voiceOn && testNote && (
+                {testNote && (
                   <p className={testNote === "file" || testNote === "device" ? "voice-note" : "warn"} role="status">
                     {t(lang, testNote === "file" ? "testPlayed" : testNote === "device" ? "testDevice" : testNote === "failed" ? "testFailed" : "testSilent")}
                   </p>
                 )}
+                <details className="voice-log">
+                  <summary>{t(lang, "soundLog")} · {__BUILD__}</summary>
+                  {sounds.length === 0 ? <p>–</p> : (
+                    <ol>
+                      {sounds.map((event, index) => (
+                        <li key={`${event.at}-${index}`}>
+                          <time>{new Date(event.at).toLocaleTimeString("en-GB", { hour12: false })}</time> {event.kind} · {event.file} · {event.result}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </details>
               </div>
             )}
           </div>

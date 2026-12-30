@@ -123,6 +123,11 @@ button.stat:hover, .stat-planes[aria-expanded="true"] { background: var(--raised
 .voice-kind select { height: 34px; max-width: 62%; padding: 0 8px; background: none; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); }
 .voice-kind select option { background: var(--bg-2); color: var(--ink); }
 .voice-note { margin: 2px 0 6px; font-size: 0.75rem; color: var(--dim); }
+.voice-log { margin-top: 8px; font-size: 0.72rem; color: var(--dim); }
+.voice-log summary { cursor: pointer; }
+.voice-log ol { list-style: none; margin: 6px 0 0; padding: 0; font-family: var(--mono, ui-monospace, monospace); direction: ltr; text-align: left; }
+.voice-log li { padding: 1px 0; overflow-wrap: anywhere; }
+.voice-log p { margin: 6px 0 0; }
 .voice-btn.voice-no-voice::after {
   content: ""; position: absolute; top: 5px; inset-inline-end: 5px; width: 7px; height: 7px; border-radius: 50%;
   background: var(--red);
