@@ -55,6 +55,31 @@ decisions_before=$(in_box 'python3 -c "import json; print(len(json.load(open(\"/
 echo "headlines already judged by the AI: $decisions_before"
 sleep 70
 
+step "archives that must be refused (long lists, the bad entry at the end)"
+in_box "git -C /opt/renbode fetch -q origin && git -C /opt/renbode checkout -q --detach $TO_COMMIT"
+docker exec "$box" python3 -c '
+import io, tarfile
+def build(path, last):
+    with tarfile.open(path, "w:gz") as tar:
+        def add(name, data=b"x", kind=tarfile.REGTYPE, link=""):
+            info = tarfile.TarInfo(name); info.type = kind; info.linkname = link; info.size = len(data) if kind == tarfile.REGTYPE else 0
+            tar.addfile(info, io.BytesIO(data) if kind == tarfile.REGTYPE else None)
+        add("./index.html", b"<!doctype html>")
+        for n in range(30000):
+            add(f"./filler/{n}.txt")
+        last(add)
+build("/root/bad-link.tar.gz", lambda add: add("./zz-link", kind=tarfile.SYMTYPE, link="/etc/shadow"))
+build("/root/bad-path.tar.gz", lambda add: add("../zz-outside"))
+print("archives built")
+'
+page_before=$(in_box 'curl -s http://127.0.0.1:8787/ | sha256sum | cut -d" " -f1')
+expect "an archive with a link is refused" '! docker exec "$box" /opt/renbode/pipeline/deploy/install.sh --site /root/bad-link.tar.gz --no-start >/dev/null 2>&1'
+expect "an archive with a parent path is refused" '! docker exec "$box" /opt/renbode/pipeline/deploy/install.sh --site /root/bad-path.tar.gz --no-start >/dev/null 2>&1'
+in_box '/opt/renbode/pipeline/deploy/install.sh --site /root/bad-link.tar.gz --no-start 2>&1 | tail -1 || true'
+expect "the refused archives changed nothing on the page" '[ "$(docker exec "$box" sh -c "curl -s http://127.0.0.1:8787/ | sha256sum | cut -d\" \" -f1")" = "$page_before" ]'
+expect "nothing was unpacked outside the site folder" '! docker exec "$box" test -e /var/lib/renbode/zz-outside'
+in_box "git -C /opt/renbode checkout -q --detach $FROM_COMMIT"
+
 step "the update, with the commands a server owner types: $TO_COMMIT"
 in_box "curl -fL -sS -o /root/site-new.tar.gz '$TO_SITE_URL' && ls -l /root/site-new.tar.gz
 git -C /opt/renbode fetch -q origin

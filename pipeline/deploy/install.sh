@@ -56,10 +56,13 @@ if [ -n "$sha" ]; then
   echo "sha256 ok"
 fi
 # The archive must hold plain files below its top folder, with index.html there.
+# The lists are read into variables first: with a pipe, grep stops at the first match, the
+# sender is cut off, and under "pipefail" a match in a long list would count as no match.
 listing=$(tar -tzf "$site")
-if echo "$listing" | grep -qE '(^/|(^|/)\.\.(/|$))'; then fail "$site has absolute or parent paths"; fi
-echo "$listing" | grep -qE '^(\./)?index\.html$' || fail "$site has no index.html at its top"
-if tar -tvzf "$site" | grep -qE '^[lhbcps]'; then fail "$site contains links or special files"; fi
+details=$(tar -tvzf "$site")
+if grep -qE '(^/|(^|/)\.\.(/|$))' <<<"$listing"; then fail "$site has absolute or parent paths"; fi
+grep -qE '^(\./)?index\.html$' <<<"$listing" || fail "$site has no index.html at its top"
+if grep -qE '^[lhbcps]' <<<"$details"; then fail "$site contains links or special files"; fi
 if ! systemctl is-active --quiet renbode-web.service; then
   if ss -ltnH "sport = :$PORT" 2>/dev/null | grep -q .; then fail "port $PORT is already in use"; fi
 fi
