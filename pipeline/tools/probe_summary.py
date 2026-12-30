@@ -122,3 +122,42 @@ if first is not None:
         if i in before and (before[i]["title"] != after[i]["title"] or before[i].get("report_count") != after[i].get("report_count")):
             print(f"    changed [{i}] reports {before[i].get('report_count')} -> {after[i].get('report_count')}: "
                   f"{before[i]['title'][:50]!r} -> {after[i]['title'][:50]!r}")
+
+
+# ---- Bluesky accounts: what they added, what is shown as unverified, and whether they are faster
+from datetime import datetime  # noqa: E402
+
+social = [s for s in stories if any(src.get("social") for src in s["sources"])]
+section(f"Bluesky: {len(social)} of {len(stories)} stories name an account")
+unverified = [s for s in stories if s.get("unverified")]
+print(f"    unverified (observers only): {len(unverified)}")
+for s in unverified:
+    print(f"      score {s['credibility']['score']} {s['priority']:6} {[src['name'] for src in s['sources']]} | {s['title'][:200]}")
+held = ((load(root / "state" / "last_report.news.json") or {}).get("report", {}).get("social", {}) or {}).get("held", [])
+print(f"    held back for lack of support: {len(held)}")
+for title in held:
+    print(f"      {title}")
+only = [s for s in social if all(src.get("social") for src in s["sources"]) and not s.get("unverified")]
+print(f"    carried only by newsroom or official accounts (no feed has them): {len(only)}")
+for s in only[:12]:
+    print(f"      score {s['credibility']['score']} {s['priority']:6} {[src['name'] for src in s['sources']]} | {s['title'][:120]}")
+counts: dict = {}
+for s in social:
+    for src in s["sources"]:
+        if src.get("social"):
+            counts[src["name"]] = counts.get(src["name"], 0) + 1
+print("    stories per account:", sorted(counts.items(), key=lambda pair: -pair[1]))
+leads = []
+for s in social:
+    by_kind: dict = {}
+    for report in s.get("reports", []):
+        kind = "post" if report["source"].endswith("(Bluesky)") else "feed"
+        when = datetime.fromisoformat(report["published"])
+        by_kind[kind] = min(by_kind.get(kind, when), when)
+    if len(by_kind) == 2:
+        leads.append(round((by_kind["feed"] - by_kind["post"]).total_seconds() / 60))
+if leads:
+    leads.sort()
+    print(f"    stories with both a feed report and a post: {len(leads)}; the first post came before the first feed report in "
+          f"{sum(1 for m in leads if m > 0)}, after it in {sum(1 for m in leads if m < 0)}; median lead of the post {leads[len(leads) // 2]} minutes "
+          f"(all: {leads})")

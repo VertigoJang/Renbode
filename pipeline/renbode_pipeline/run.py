@@ -233,7 +233,7 @@ def build_stories(items: list[dict], feeds: list[dict], gazetteer: Gazetteer, se
         cred = score(members, sources, doubtful=any(decisions[m["id"]].get("doubt") for m in members))
         if cred["factors"].get("unverified") and cred["score"] < settings.unverified_min_score:
             if held is not None:
-                held.append(group_id)
+                held.append(f"score {cred['score']}: {members[-1]['title'][:140]}")
             continue  # too little support yet: it appears when another observer or a newsroom reports it
         # The countries the story is about: those named most often. In a large story a country
         # that only a few reports mention (a reaction from abroad) is left out.
@@ -538,7 +538,8 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
             "by_rule": sum(1 for s in stories if s["classified_by"] == "rule"),
             "speech": {"voices": [v.id for v in voices], "files_missing": len(unspoken), "readings_missing": len(unread)},
             "social": {"accounts": len(accounts), "posts": len(posts), "with_conflict_words": len(relevant), "failed": social_failures,
-                       "unverified_shown": sum(1 for s in stories if s.get("unverified")), "unverified_held": len(held)}}
+                       "unverified_shown": sum(1 for s in stories if s.get("unverified")), "unverified_held": len(held),
+                       "held": held[:8]}}  # the report stays in the working folder: for whoever runs the server
 
 
 # What "the outside world did not answer" looks like: no network, a timeout, a server error,
