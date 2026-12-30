@@ -55,7 +55,7 @@ jobs:
           python - <<'PY'
           import base64, json, os, urllib.request, urllib.error
           text = "속보. 러시아 미사일 공격, 새해 휴전 몇 시간 앞두고 우크라이나 강타. 4개 언론사 보도."
-          body = {"contents": [{"parts": [{"text": "뉴스 속보를 전하는 차분하고 또렷한 목소리로 읽어 주세요: " + text}]}],
+          body = {"contents": [{"parts": [{"text": text}]}],  # the text only: an instruction in front of it gets read aloud too
                   "generationConfig": {"responseModalities": ["AUDIO"],
                                        "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Kore"}}}}}
           url = f"https://generativelanguage.googleapis.com/v1beta/models/{os.environ['MODEL']}:generateContent"
@@ -64,8 +64,10 @@ jobs:
               with urllib.request.urlopen(request, timeout=120) as reply:
                   answer = json.load(reply)
               part = answer["candidates"][0]["content"]["parts"][0]["inlineData"]
-              open("ko.pcm", "wb").write(base64.b64decode(part["data"]))
-              print("ok:", part.get("mimeType"), os.path.getsize("ko.pcm"), "bytes", "usage:", answer.get("usageMetadata"))
+              data = base64.b64decode(part["data"])
+              name = "ko.wav" if data[:4] == b"RIFF" else "ko.pcm"
+              open(name, "wb").write(data)
+              print("ok:", part.get("mimeType"), name, len(data), "bytes", "usage:", answer.get("usageMetadata"))
           except urllib.error.HTTPError as exc:
               print("HTTP", exc.code, exc.read().decode("utf-8", "replace")[:600])
           except Exception as exc:
