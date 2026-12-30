@@ -14,7 +14,9 @@ as `test`), so that a listener can try a voice at any time, also when there is n
 
 Local voices also read what a listener may ask for by pressing "listen": the whole briefing and
 each report's headline (<out>/audio/read/..., named in listen.json). tts.json's `listen` entry
-narrows that: {"briefing": true, "stories": true, "languages": ["ko", "en"], "max_stories": 60}.
+narrows that: {"briefing": ["ko", "en"], "stories": true, "max_stories": 60}. `briefing` and
+`stories` are each true (every language of the voice), false, or a list of languages;
+`languages` narrows both at once.
 The speech model does not read these: its daily allowance is kept for alerts.
 
 Voices come from tts.json (`voices`). Two kinds:
@@ -216,8 +218,14 @@ class Listen:
     """What local voices read on request (tts.json, `listen`). Without the entry: everything."""
     briefing: bool = True
     stories: bool = True
-    languages: list[str] | None = None
+    languages: list[str] | None = None            # both kinds only in these
     max_stories: int = 60
+    briefing_languages: list[str] | None = None   # the briefing only in these
+    story_languages: list[str] | None = None      # the reports only in these
+
+    def reads(self, kind: str, lang: str) -> bool:
+        only = self.briefing_languages if kind == "briefing" else self.story_languages
+        return (self.languages is None or lang in self.languages) and (only is None or lang in only)
 
 
 def load_listen(path: Path) -> Listen:
@@ -227,10 +235,12 @@ def load_listen(path: Path) -> Listen:
         entry = None
     if not isinstance(entry, dict):
         return Listen()
-    languages = entry.get("languages")
+    def codes(value: object) -> list[str] | None:
+        return [code for code in value if code in LANGUAGES] if isinstance(value, list) else None
+
     return Listen(briefing=entry.get("briefing") is not False, stories=entry.get("stories") is not False,
-                  languages=[code for code in languages if code in LANGUAGES] if isinstance(languages, list) else None,
-                  max_stories=_whole(entry.get("max_stories"), 60))
+                  languages=codes(entry.get("languages")), max_stories=_whole(entry.get("max_stories"), 60),
+                  briefing_languages=codes(entry.get("briefing")), story_languages=codes(entry.get("stories")))
 
 
 def _read_json(path: Path) -> dict:
@@ -261,15 +271,15 @@ def reading(out_dir: Path, voices: list[Voice], listen: Listen) -> tuple[dict, l
             asked.add(out_dir / name)
             missing.append(((min(lang_place, 1), *order, lang_place, voice_place), Job({}, voice, lang, text, out_dir / name)))
 
-    def languages(voice: Voice) -> list[tuple[int, str]]:
-        return [(place, lang) for place, lang in enumerate(voice.languages) if listen.languages is None or lang in listen.languages]
+    def languages(voice: Voice, kind: str) -> list[tuple[int, str]]:
+        return [(place, lang) for place, lang in enumerate(voice.languages) if listen.reads(kind, lang)]
 
     brief = _read_json(out_dir / "briefing.json")
     texts = brief.get("texts") if isinstance(brief.get("texts"), dict) else {}
     if listen.briefing and local and brief.get("id") and texts:
         found: dict = {}
         for voice_place, voice in enumerate(local):
-            for lang_place, lang in languages(voice):
+            for lang_place, lang in languages(voice, "briefing"):
                 page = texts.get(lang)
                 if isinstance(page, dict) and page.get("headline") and isinstance(page.get("sections"), list):
                     look(briefing_mod.spoken_text(page), voice, voice_place, lang, lang_place, found, (0, 0))
@@ -281,7 +291,7 @@ def reading(out_dir: Path, voices: list[Voice], listen: Listen) -> tuple[dict, l
         for rank, story in enumerate(stories[:listen.max_stories]):
             found = {}
             for voice_place, voice in enumerate(local):
-                for lang_place, lang in languages(voice):
+                for lang_place, lang in languages(voice, "stories"):
                     look(story_text(story, lang), voice, voice_place, lang, lang_place, found, (1, rank))
             if found:
                 doc["stories"][story["id"]] = found

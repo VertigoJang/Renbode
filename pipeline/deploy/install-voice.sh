@@ -144,7 +144,7 @@ else
      "languages": ["ko", "en", "ja", "de", "fr", "es", "pt", "ru", "ar"]},
     {"id": "gemini", "api": "gemini", "model": "gemini-3.8-flash-tts", "speaker": "Kore", "languages": ["ko"], "max_per_day": 8}
   ],
-  "_note_listen": "What f1 and m1 read when a listener presses listen: the whole briefing and the headline of each report. Set briefing or stories to false to drop one, add \"languages\": [\"ko\", \"en\"] to read only those, and max_stories is how many reports (the weightiest first).",
+  "_note_listen": "What f1 and m1 read when a listener presses listen: the whole briefing and the headline of each report. briefing and stories are each true (every language of the voice), false, or a list such as [\"ko\", \"en\"]; max_stories is how many reports (the weightiest first).",
   "listen": {"briefing": true, "stories": true, "max_stories": 60}
 }
 EOF

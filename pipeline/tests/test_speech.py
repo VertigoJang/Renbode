@@ -402,8 +402,8 @@ class StageTests(Case):
             self.assertIn("audio", json.loads((self.out / "alerts.json").read_text())["alerts"][0])
 
 
-def story(ident, title, ko, minutes_ago=5, priority="medium", outlets=1, reports=1):
-    return {"id": ident, "title": title, "titles": {"ko": ko} if ko else {}, "updated": (NOW - timedelta(minutes=minutes_ago)).isoformat(),
+def story(ident, title, ko, minutes_ago=5, priority="medium", outlets=1, reports=1, **more):
+    return {"id": ident, "title": title, "titles": {**({"ko": ko} if ko else {}), **more}, "updated": (NOW - timedelta(minutes=minutes_ago)).isoformat(),
             "priority": priority, "report_count": reports, "sources": [{"id": f"s{n}", "name": f"S{n}"} for n in range(outlets)]}
 
 
@@ -459,6 +459,18 @@ class ListenTests(Case):
         self.assertEqual([(job.voice.id, job.lang, job.text) for job in jobs],
                          [("f1", "ko", "소식 0."), ("m1", "ko", "소식 0."), ("f1", "ko", "소식 1."), ("m1", "ko", "소식 1.")])
         self.assertEqual(speech.load_listen(self.root / "missing.json"), speech.Listen())
+        # The briefing in two languages only, the reports in every language of the voices.
+        config["listen"] = {"briefing": ["ko", "en"], "stories": True, "max_stories": 1}
+        self.config.write_text(json.dumps(config))
+        self.publish([story("a", "Talks collapse", "회담 결렬", de="Gespräche gescheitert")],
+                     {"ko": page("브리핑", "본문."), "en": page("Briefing", "Text."), "de": page("Lagebericht", "Text.")})
+        jobs = speech.reading(self.out, self.voices(), speech.load_listen(self.config))[1]
+        self.assertEqual(sorted({job.lang for job in jobs if job.text.startswith(("브리핑", "Briefing", "Lagebericht"))}), ["en", "ko"])
+        self.assertEqual(sorted({job.lang for job in jobs if not job.text.startswith(("브리핑", "Briefing", "Lagebericht"))}), ["de", "en", "ko"])
+        config["listen"] = {"briefing": ["ko"], "stories": ["en"], "languages": ["ko"]}
+        self.config.write_text(json.dumps(config))
+        self.assertEqual([(job.lang, job.text) for job in speech.reading(self.out, self.voices(), speech.load_listen(self.config))[1]],
+                         [("ko", "브리핑. 본문."), ("ko", "브리핑. 본문.")])   # `languages` narrows both: no report is left
 
     def test_stage_reads_them_and_lists_them(self):
         state_dir = self.root / "state"
