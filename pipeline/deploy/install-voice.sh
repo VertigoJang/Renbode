@@ -161,8 +161,11 @@ for _ in $(seq 1 120); do
   sleep 2
 done
 if systemctl is-failed --quiet renbode@speech.service; then fail "speech stage failed (see: journalctl -u renbode@speech.service -n 50)"; fi
+state=$(systemctl show -p ActiveState --value renbode@speech.service)
 if [ -r /var/lib/renbode/state/last_report.speech.json ]; then
   echo "  $(head -c 600 /var/lib/renbode/state/last_report.speech.json)"
+elif [ "$state" = activating ] || [ "$state" = active ] || [ -e /var/lib/renbode/state/speech.request ]; then
+  echo "  the speech stage is still making the files of the current alerts; it finishes by itself"
 else
   echo "  no alert at the moment: the first sound files are made when the next alert arrives"
 fi
