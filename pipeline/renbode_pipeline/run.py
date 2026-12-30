@@ -448,7 +448,7 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
         memory = state.load("social.json", {})
         posts, social_failures = social_mod.fetch_posts(accounts, memory, budget=settings.social_time_budget_seconds)
         state.save("social.json", memory)
-    relevant = [post for post in posts if is_conflict(post)]
+    relevant = [post for post in posts if is_conflict(post) and social_mod.is_report(post["title"])]
     items = items + relevant
     everyone = feeds + accounts  # every source a story can name
     # A feed item without a date gets the time we first saw it, remembered across runs,
@@ -470,6 +470,7 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
     decisions, ai_report = ai_decisions(settings, items, everyone, set(gazetteer.countries), now, state, chat)
     held: list[str] = []
     stories = build_stories(items, everyone, gazetteer, settings, now, decisions, held)
+    lead = arrival_lead(items, decisions, {a["id"] for a in accounts}, state, now)
     # Headlines in the other languages, for reading and for the spoken alerts.
     title_memory = state.load("titles.json", {})
     title_budget = state.load("title_budget.json", {})
@@ -539,7 +540,34 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
             "speech": {"voices": [v.id for v in voices], "files_missing": len(unspoken), "readings_missing": len(unread)},
             "social": {"accounts": len(accounts), "posts": len(posts), "with_conflict_words": len(relevant), "failed": social_failures,
                        "unverified_shown": sum(1 for s in stories if s.get("unverified")), "unverified_held": len(held),
-                       "held": held[:8]}}  # the report stays in the working folder: for whoever runs the server
+                       "held": held[:8],  # the report stays in the working folder: for whoever runs the server
+                       "lead": lead}}
+
+
+def arrival_lead(items: list[dict], decisions: dict[str, dict], account_ids: set[str], state: State, now: datetime) -> dict:
+    """Which arrives first here, a feed's report or a post? Remembers for every story when this
+    server first saw a feed report of it and when it first saw a post, and returns the count of
+    stories that have both, how often the post was first, and the median lead of the post in
+    minutes (negative: the post came later). Measured by arrival here, not by the time the
+    publisher wrote on the item, so that the answer is about what a reader of Renbode gets."""
+    seen = state.load("arrivals.json", {})
+    stamp = now.isoformat()
+    live = set()
+    for item in items:
+        decision = decisions.get(item["id"])
+        if not decision or not decision.get("conflict"):
+            continue
+        group = decision["group"]
+        live.add(group)
+        kind = "post" if item["source_id"] in account_ids else "feed"
+        seen.setdefault(group, {}).setdefault(kind, stamp)
+    seen = {group: times for group, times in seen.items() if group in live}
+    state.save("arrivals.json", seen)
+    # A story both kinds had when it was first seen says nothing about who was first.
+    leads = sorted(round((datetime.fromisoformat(t["feed"]) - datetime.fromisoformat(t["post"])).total_seconds() / 60)
+                   for t in seen.values() if "feed" in t and "post" in t and t["feed"] != t["post"])
+    return {"stories_with_both": len(leads), "post_first": sum(1 for m in leads if m > 0),
+            "median_minutes": leads[len(leads) // 2] if leads else None}
 
 
 # What "the outside world did not answer" looks like: no network, a timeout, a server error,

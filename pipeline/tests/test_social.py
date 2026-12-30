@@ -16,6 +16,7 @@ from renbode_pipeline.run import State, stage_briefing, stage_news
 
 NOW = datetime(2026, 12, 31, 3, 0, tzinfo=timezone.utc)
 FEEDS = load_feeds(DATA_DIR / "feeds.json")
+FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
 
 def post(handle, key, text, minutes_ago=5, **more):
@@ -279,6 +280,40 @@ class StoryTests(unittest.TestCase):
         empty = accounts_file(self.root / "fixtures", [])
         report = stage_news(Settings(out_dir=self.root / "data", social_file=empty), self.fixtures, NOW, State(self.root / "state"))
         self.assertEqual(report["social"]["accounts"], 0)
+
+    def test_links_are_taken_out_and_plain_non_reports_never_reach_the_ai(self):
+        account = {"id": "bsky:wire.example", "handle": "wire.example", "langs": ["en"]}
+        rows = [post("wire.example", "l1", "Austrian police investigate suspected arson attack on party headquarters reut.rs/3Ydlq3u"),
+                post("wire.example", "l2", "Drone strike kills three near the border https://example.org/a?b=1 www.example.org/x")]
+        self.assertEqual([i["title"] for i in social.parse_posts({"feed": rows}, account)],
+                         ["Austrian police investigate suspected arson attack on party headquarters", "Drone strike kills three near the border"])
+        for text in ("Nicola Jennings on the attack on Cuba – cartoon", "Our podcast on the war in Sudan is out", "In an interview with Kyiv Post, the artist talks about the war",
+                     "Opinion: why the strikes on the port were a mistake", "What we know about the missile attack so far", "Watch live: the general speaks about the offensive"):
+            self.assertFalse(social.is_report(text), text)
+        self.assertTrue(social.is_report("Missile strike hits the harbour of Odesa, large fire visible"))
+        self.posts["wire.example"].append(post("wire.example", "w9", "Cartoon of the day: the attack on the capital and the generals"))
+        self.write_posts()
+        report, _, _ = self.run_news()
+        self.assertEqual(report["social"]["with_conflict_words"], 5)            # the cartoon is not counted and not sent
+        self.assertFalse(any("Cartoon" in text for text in self.asked))
+
+    def test_who_was_first_is_measured_by_arrival_here(self):
+        report, _, _ = self.run_news()
+        self.assertEqual(report["social"]["lead"], {"stories_with_both": 0, "post_first": 0, "median_minutes": None})
+        global NOW
+        earlier, NOW = NOW, NOW + timedelta(minutes=30)
+        try:
+            # half an hour later a feed carries the Odesa strike that the observers posted first
+            feed = (FIXTURES_DIR / "guardian-world.xml").read_text()
+            item = "<item><title>Missile strike on Odesa harbour, port on fire</title><link>https://example.org/odesa</link><pubDate>" \
+                   + NOW.strftime("%a, %d %b %Y %H:%M:%S GMT") + "</pubDate></item></channel>"
+            (self.fixtures / "guardian-world.xml").write_text(feed.replace("</channel>", item, 1))
+            report, stories, _ = self.run_news()
+        finally:
+            NOW = earlier
+        odesa = next(s for s in stories.values() if "Odesa" in s["title"])
+        self.assertNotIn("unverified", odesa)
+        self.assertEqual(report["social"]["lead"], {"stories_with_both": 1, "post_first": 1, "median_minutes": 30})
 
     def test_the_threshold_is_a_setting(self):
         _, stories, _ = self.run_news(unverified_min_score=60)

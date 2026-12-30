@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Looks at public data sources somebody is thinking of adding: does the address answer, with
+# what kind of file, and how does it begin. Reads only; uses no key and no AI.
+name: source-probe
+on:
+  workflow_dispatch:
+    inputs:
+      urls:
+        description: "Addresses to look at, separated by spaces"
+        type: string
+        required: true
+      bytes:
+        description: "How much of each answer to print"
+        type: string
+        default: "700"
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Ask each address once
+        env:
+          URLS: ${{ inputs.urls }}
+          BYTES: ${{ inputs.bytes }}
+        run: |
+          for url in $URLS; do
+            echo "######## $url"
+            code=$(curl -sS -L -m 25 -A "Renbode/0.1 (+https://github.com/VertigoJang/Renbode)" -o /tmp/body -w '%{http_code} %{content_type} %{size_download}' "$url" || true)
+            echo "answer: $code"
+            head -c "${BYTES:-700}" /tmp/body | tr -d '\r' | tr '\n' ' ' | cut -c1-"${BYTES:-700}"; echo
+          done

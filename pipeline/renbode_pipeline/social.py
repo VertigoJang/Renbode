@@ -33,6 +33,18 @@ KINDS = ("publisher", "observer")
 TYPES = ("wire", "official", "independent", "public_or_state_funded", "state_media")
 MAX_TEXT = 280
 POSTS_PER_ACCOUNT = 15
+# A link inside a post says nothing by itself (the post's own address is kept beside it).
+_LINK = re.compile(r"(?:https?://|www\.)\S+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/\S*", re.IGNORECASE)
+# What a newsroom's account posts beside reports: these never say what happened.
+_NOT_A_REPORT = re.compile(
+    r"\b(?:cartoons?|podcasts?|newsletters?|quiz|crossword|editorial|opinion|op-ed|column|explainer|photo essay|in pictures|"
+    r"interview with|in an interview|book review|review:|long read|subscribe|sign up|listen to|listen:|watch:|watch live|live blog|"
+    r"what we know|what to know|fact check|analysis:|comment:)", re.IGNORECASE)
+
+
+def is_report(text: str) -> bool:
+    """False for what is plainly not a report of an event (a cartoon, a podcast, an interview…)."""
+    return not _NOT_A_REPORT.search(text)
 
 
 def load_accounts(path: Path) -> list[dict]:
@@ -104,7 +116,7 @@ def parse_posts(answer: dict, account: dict) -> list[dict]:
             continue
         uri = str(post.get("uri", ""))
         match = re.fullmatch(r"at://[^/]+/app\.bsky\.feed\.post/([A-Za-z0-9._~-]{1,64})", uri)
-        text = " ".join(str(record.get("text", "")).split())
+        text = " ".join(_LINK.sub(" ", str(record.get("text", ""))).split()).strip(" -–—|:")
         if not text:  # a bare link card: its title says what the post is about
             external = (post.get("embed") or {}).get("external") if isinstance(post.get("embed"), dict) else None
             text = " ".join(str((external or {}).get("title", "")).split())
