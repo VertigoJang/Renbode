@@ -112,9 +112,11 @@ PY'
 expect "stories file says how many sources answered" 'docker exec "$box" grep -q "\"sources_reached\"" /var/lib/renbode/data/stories.json'
 expect "aircraft carry their trail" 'docker exec "$box" grep -q "\"track\"" /var/lib/renbode/data/aircraft.json'
 sent=$(in_box 'python3 -c "import json; r=json.load(open(\"/var/lib/renbode/state/last_report.news.json\"))[\"report\"]; print((r.get(\"ai\") or {}).get(\"sent\", 0))"')
-echo "headlines sent to the AI by the first run after the update: $sent (judged before: $decisions_before)"
+# Posts of Bluesky accounts are new to a version that did not read them: they are sent for the first time, not again.
+posts=$(in_box 'python3 -c "import json; r=json.load(open(\"/var/lib/renbode/state/last_report.news.json\"))[\"report\"]; print((r.get(\"social\") or {}).get(\"with_conflict_words\", 0))"')
+echo "headlines sent to the AI by the first run after the update: $sent (judged before: $decisions_before; posts read for the first time: $posts)"
 if [ "$decisions_before" -gt 50 ]; then
-  expect "earlier AI decisions were kept (few headlines sent again)" '[ "$sent" -lt 60 ]'
+  expect "earlier AI decisions were kept (few headlines sent again)" '[ "$sent" -lt $((60 + posts)) ]'
 fi
 if [ -n "${RENBODE_LLM_API_KEY:-}" ]; then
   sleep 200   # one or two more news runs, so headline translation gets its turns
