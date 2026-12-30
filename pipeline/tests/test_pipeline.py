@@ -600,6 +600,201 @@ class ModelChoiceTests(unittest.TestCase):
         self.assertEqual((brief["model"], len(brief["texts"])), ("strong", 10))
 
 
+class OutageTests(unittest.TestCase):
+    """The network or a source being down is recorded, and is not a failure of the program."""
+
+    def test_aircraft_outage_is_recorded_and_keeps_last_snapshot(self):
+        import urllib.error
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out, state_dir = Path(tmp) / "data", Path(tmp) / "state"
+            settings = Settings(out_dir=out, state_dir=state_dir, llm_base_url="", llm_api_key="", llm_model="")
+            state = State(state_dir)
+            now = datetime(2026, 12, 30, 6, 0, tzinfo=timezone.utc)
+            good = {"generated_at": now.isoformat(), "attribution": "x", "note": "", "received": 1, "aircraft": aircraft.parse(
+                {"ac": [{"hex": "ae01", "flight": "RCH1 ", "t": "C17", "lat": 10.0, "lon": 20.0, "alt_baro": 30000, "gs": 400, "track": 90, "seen_pos": 2}]})}
+            first = run_module.stage_aircraft(settings, None, now, state, getter=lambda timeout: good)
+            self.assertEqual(first["aircraft"], 1)
+            before = (out / "aircraft.json").read_text()
+
+            def offline(timeout):
+                raise urllib.error.URLError("no route to host")
+
+            def garbage(timeout):
+                raise ValueError("Expecting value: line 1 column 1 (char 0)")
+
+            for broken in (offline, garbage):
+                result = run_module.stage_aircraft(settings, None, now, state, getter=broken)
+                self.assertIn("outage", result)
+                self.assertIsNone(result["aircraft"])
+            self.assertEqual((out / "aircraft.json").read_text(), before)
+            self.assertEqual(state.load("aircraft_outage.json", {})["runs"], 2)
+            run_module.stage_aircraft(settings, None, now, state, getter=lambda timeout: good)
+            self.assertEqual(state.load("aircraft_outage.json", {}), {})
+
+    def test_outage_exits_zero_but_a_program_fault_exits_one(self):
+        import urllib.error
+
+        original = aircraft.snapshot
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                def offline(timeout=20):
+                    raise urllib.error.URLError("temporary failure in name resolution")
+
+                aircraft.snapshot = offline
+                self.assertEqual(main(["aircraft", "--out", str(Path(tmp) / "data"), "--state", str(Path(tmp) / "state")]), 0)
+                report = json.loads((Path(tmp) / "state" / "last_report.aircraft.json").read_text())["report"]
+                self.assertIn("outage", report)
+
+                def fault(timeout=20):
+                    raise KeyError("a bug, not the network")
+
+                aircraft.snapshot = fault
+                self.assertEqual(main(["aircraft", "--out", str(Path(tmp) / "data"), "--state", str(Path(tmp) / "state")]), 1)
+        finally:
+            aircraft.snapshot = original
+
+    def test_news_run_says_when_no_source_answered(self):
+        original = run_module.fetch_all
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                out, state_dir = Path(tmp) / "data", Path(tmp) / "state"
+                settings = Settings(out_dir=out, state_dir=state_dir, llm_base_url="", llm_api_key="", llm_model="")
+
+                def all_down(feeds, timeout, cache, unchanged=None):
+                    return [], [{"source_id": f["id"], "error": "URLError: offline"} for f in feeds]
+
+                run_module.fetch_all = all_down
+                result = stage_news(settings, None, datetime.now(timezone.utc), State(state_dir))
+                self.assertTrue(result["outage"])
+                self.assertEqual(json.loads((out / "stories.json").read_text())["sources_reached"], 0)
+        finally:
+            run_module.fetch_all = original
+
+
+class TrackTests(unittest.TestCase):
+    def test_trail_grows_only_when_the_aircraft_moves_and_old_aircraft_are_forgotten(self):
+        memory = {}
+        start = datetime(2026, 12, 30, 6, 0, tzinfo=timezone.utc)
+
+        def plane(lon):
+            return {"hex": "ae01", "lat": 10.0, "lon": lon, "position_age_s": 0}
+
+        from datetime import timedelta
+        first = [plane(20.0)]
+        aircraft.add_tracks(first, memory, start)
+        self.assertEqual(first[0]["track"], [[20.0, 10.0]])
+        same = [plane(20.001)]
+        aircraft.add_tracks(same, memory, start + timedelta(minutes=1))
+        self.assertEqual(len(same[0]["track"]), 1)  # too small a move adds no point
+        for minute in range(2, 30):
+            current = [plane(20.0 + minute * 0.1)]
+            aircraft.add_tracks(current, memory, start + timedelta(minutes=minute))
+        self.assertLessEqual(len(current[0]["track"]), aircraft.TRACK_POINTS)
+        self.assertEqual(current[0]["track"][-1], [22.9, 10.0])
+        self.assertTrue(current[0]["position_time"].startswith("2026-12-30T06:29"))
+        aircraft.add_tracks([], memory, start + timedelta(minutes=80))
+        self.assertEqual(memory, {})
+
+
+class TitleTests(unittest.TestCase):
+    """Headlines in the other languages: translated once, remembered, capped per day."""
+
+    def setUp(self):
+        from renbode_pipeline import titles
+
+        self.titles = titles
+        self.settings = Settings(out_dir=Path("."), llm_base_url="http://127.0.0.1:9", llm_api_key="k", llm_model="m")
+        self.now = datetime(2026, 12, 30, 6, 0, tzinfo=timezone.utc)
+
+    def stories(self, count):
+        return [{"id": f"s{n}", "title": f"Headline number {n}", "priority": "high" if n == 3 else "low",
+                 "updated": f"2026-12-30T05:{n:02d}:00+00:00"} for n in range(count)]
+
+    def fake(self, calls, drop=None):
+        def chat(cfg, system, user, **kw):
+            calls.append((user, kw.get("model")))
+            lines = [line for line in user.splitlines() if line[:1].isdigit()]
+            items = []
+            for line in lines:
+                n, text = line.split(". ", 1)
+                if drop and drop in text:
+                    items.append({"n": int(n), "ko": text})  # incomplete answer: other languages missing
+                else:
+                    items.append({"n": int(n), **{code: f"{code}:{text}" for code in self.titles.TARGETS}})
+            return {"items": items}
+        return chat
+
+    def test_translates_once_and_remembers(self):
+        calls, memory, budget = [], {}, {}
+        stories = self.stories(10)
+        report = self.titles.translate(self.settings, stories, memory, budget, self.now, chat=self.fake(calls))
+        self.assertEqual(report["translated"], 10)
+        self.assertEqual(len(calls), 2)  # 8 + 2
+        self.assertIn("Headline number 3", calls[0][0].splitlines()[2])  # the urgent story goes first
+        self.assertEqual(calls[0][1], "m")
+        self.assertEqual(stories[0]["titles"]["ko"], "ko:Headline number 0")
+        self.assertEqual(sorted(stories[0]["titles"]), sorted(self.titles.TARGETS))
+        again = self.stories(10)
+        report = self.titles.translate(self.settings, again, memory, budget, self.now, chat=self.fake(calls))
+        self.assertEqual((len(calls), report["calls"], report["waiting"]), (2, 0, 0))
+        self.assertEqual(again[5]["titles"]["ar"], "ar:Headline number 5")
+
+    def test_incomplete_answer_is_not_used_and_daily_cap_holds(self):
+        calls, memory, budget = [], {}, {}
+        stories = self.stories(3)
+        report = self.titles.translate(self.settings, stories, memory, budget, self.now, chat=self.fake(calls, drop="number 1"))
+        self.assertEqual((report["translated"], report["waiting"]), (2, 1))
+        self.assertNotIn("titles", stories[1])
+        capped = Settings(out_dir=Path("."), llm_base_url="http://127.0.0.1:9", llm_api_key="k", llm_model="m", max_title_calls_per_day=1)
+        report = self.titles.translate(capped, self.stories(3), memory, budget, self.now, chat=self.fake(calls, drop="number 1"))
+        self.assertEqual(len(calls), 1)  # the cap was already reached by the first call today
+        self.assertTrue(report["errors"])
+
+    def test_busy_model_leaves_headlines_waiting_and_no_key_means_no_calls(self):
+        from renbode_pipeline.llm import LLMError
+
+        def busy(cfg, system, user, **kw):
+            raise LLMError("HTTP 503")
+
+        stories = self.stories(2)
+        report = self.titles.translate(self.settings, stories, {}, {}, self.now, chat=busy)
+        self.assertEqual((report["translated"], report["waiting"], report["calls"]), (0, 2, 1))
+        calls = []
+        off = Settings(out_dir=Path("."), llm_base_url="", llm_api_key="", llm_model="")
+        self.titles.translate(off, self.stories(2), {}, {}, self.now, chat=self.fake(calls))
+        self.assertEqual(calls, [])
+
+    def test_old_translations_are_forgotten(self):
+        from datetime import timedelta
+
+        memory, budget = {}, {}
+        self.titles.translate(self.settings, self.stories(2), memory, budget, self.now, chat=self.fake([]))
+        self.assertEqual(len(memory), 2)
+        later = self.now + timedelta(hours=self.titles.KEEP_HOURS + 1)
+        self.titles.translate(self.settings, [], memory, budget, later, chat=self.fake([]))
+        self.assertEqual(memory, {})
+
+    def test_alerts_carry_the_translated_headline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, state_dir = Path(tmp) / "data", Path(tmp) / "state"
+            settings = Settings(out_dir=out, state_dir=state_dir, llm_base_url="http://127.0.0.1:9", llm_api_key="k", llm_model="m")
+
+            def no_labels(cfg, system, user, **kw):  # labelling answers nothing: the keyword rules take over
+                return {"items": []}
+
+            now = datetime.now(timezone.utc)
+            stage_news(settings, FIXTURES, now, State(state_dir), chat=no_labels, title_chat=self.fake([]))
+            alerts = json.loads((out / "alerts.json").read_text())["alerts"]
+            stories = json.loads((out / "stories.json").read_text())
+            if alerts:
+                self.assertTrue(alerts[0]["titles"]["ko"].startswith("ko:"))
+                self.assertIn("countries", alerts[0])
+                self.assertGreaterEqual(alerts[0]["outlets"], 1)
+            self.assertTrue(all("titles" in s for s in stories["stories"]))
+            self.assertEqual(stories["sources_reached"], stories["sources_total"])
+
+
 class EndToEndTests(unittest.TestCase):
     def test_all_stages_write_files(self):
         with tempfile.TemporaryDirectory() as tmp:

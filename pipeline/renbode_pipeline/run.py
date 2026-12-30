@@ -15,17 +15,21 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import re
 import os
+import socket
 import sys
 import tempfile
+import urllib.error
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import ai_classify
 from . import aircraft as aircraft_mod
 from . import briefing as briefing_mod
+from . import titles as titles_mod
 from . import tts
 from .classify import Gazetteer, cluster, filter_recent, is_conflict, tokens
 from .config import LANGUAGES, Settings
@@ -39,6 +43,7 @@ ATTRIBUTION = [
     "Aircraft: adsb.lol (ODbL)",
     "Country data: mledoze/countries (ODbL)",
     "Map: Natural Earth (public domain)",
+    "Satellite imagery: NASA Earth Observatory (Blue Marble, Earth at Night)",
 ]
 
 
@@ -366,7 +371,7 @@ def ai_decisions(settings: Settings, items: list[dict], feeds: list[dict], valid
     return decisions, report
 
 
-def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: State, chat=None) -> dict:
+def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: State, chat=None, title_chat=None) -> dict:
     feeds = load_feeds(settings.feeds_file)
     failures: list[dict] = []
     unchanged: list[str] = []  # feeds that answered "nothing new" to a conditional request
@@ -398,10 +403,17 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
     gazetteer = Gazetteer(settings.countries_file)
     decisions, ai_report = ai_decisions(settings, items, feeds, set(gazetteer.countries), now, state, chat)
     stories = build_stories(items, feeds, gazetteer, settings, now, decisions)
+    # Headlines in the other languages, for reading and for the spoken alerts.
+    title_memory = state.load("titles.json", {})
+    title_budget = state.load("title_budget.json", {})
+    title_report = titles_mod.translate(settings, stories, title_memory, title_budget, now, chat=title_chat or chat_json)
+    state.save("titles.json", title_memory)
+    state.save("title_budget.json", title_budget)
     registry = json.loads(settings.conflicts_file.read_text(encoding="utf-8"))["conflicts"]
     cutoff = (now - timedelta(hours=settings.alert_window_hours)).isoformat()
     alerts = [
-        {"story_id": s["id"], "title": s["title"], "time": s["updated"], "credibility": s["credibility"]["score"]}
+        {"story_id": s["id"], "title": s["title"], "titles": s.get("titles", {}), "time": s["updated"],
+         "credibility": s["credibility"]["score"], "countries": s["countries"], "outlets": len(s["sources"])}
         for s in stories
         if s["priority"] == "high" and s["updated"] >= cutoff
     ]
@@ -418,7 +430,11 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
             if code not in countries and code in gazetteer.countries:
                 c = gazetteer.countries[code]
                 countries[code] = {"lat": c["lat"], "lon": c["lon"], "n3": c.get("n3", ""), "names": c["names"]}
-    write_json(settings.out_dir / "stories.json", {"generated_at": now.isoformat(), "stories": stories, "countries": countries})
+    # How many news sources answered this time. With none, the stories below are the remembered
+    # ones and the app says that collection is interrupted.
+    reached = len(feeds) - len(failures)
+    write_json(settings.out_dir / "stories.json", {"generated_at": now.isoformat(), "sources_total": len(feeds),
+                                                   "sources_reached": reached, "stories": stories, "countries": countries})
     write_json(settings.out_dir / "conflicts.json", {"generated_at": now.isoformat(), "conflicts": conflicts})
     write_json(settings.out_dir / "alerts.json", {"generated_at": now.isoformat(), "alerts": alerts})
     # Breaking news asks for an extra briefing, at most once per cooldown period.
@@ -435,19 +451,40 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
     for item in items:
         per_feed[item["source_id"]] = per_feed.get(item["source_id"], 0) + 1
     return {"stories": len(stories), "alerts": len(alerts), "new_alerts": len(fresh), "briefing_requested": requested,
-            "failed_feeds": failures, "feeds": len(feeds), "unchanged_feeds": unchanged, "feed_items": per_feed, "ai": ai_report,
+            "failed_feeds": failures, "feeds": len(feeds), "outage": bool(feeds) and reached == 0, "titles": title_report, "unchanged_feeds": unchanged, "feed_items": per_feed, "ai": ai_report,
             "by_ai": sum(1 for s in stories if s["classified_by"] == "ai"),
             "by_rule": sum(1 for s in stories if s["classified_by"] == "rule")}
 
 
-def stage_aircraft(settings: Settings, fixtures: Path | None, now: datetime, state: State) -> dict:
+# What "the outside world did not answer" looks like: no network, a timeout, a server error,
+# or a reply that is not the expected data. None of these is a fault of this program.
+OUTAGE_ERRORS = (urllib.error.URLError, TimeoutError, ConnectionError, socket.timeout, http.client.HTTPException)
+
+
+def outage_text(exc: BaseException) -> str:
+    return f"{type(exc).__name__}: {exc}"[:200]
+
+
+def stage_aircraft(settings: Settings, fixtures: Path | None, now: datetime, state: State, getter=None) -> dict:
+    note = "Only aircraft that broadcast their position appear. An empty sky proves nothing."
     if fixtures:
         payload = read_json(fixtures / "adsb_mil.json", {"ac": []})
-        snap = {"generated_at": now.isoformat(), "attribution": aircraft_mod.ATTRIBUTION,
-                "note": "Only aircraft that broadcast their position appear. An empty sky proves nothing.",
+        snap = {"generated_at": now.isoformat(), "attribution": aircraft_mod.ATTRIBUTION, "note": note,
                 "aircraft": aircraft_mod.parse(payload)}  # type: ignore[arg-type]
     else:
-        snap = aircraft_mod.snapshot(min(settings.http_timeout, 15))
+        try:
+            snap = (getter or aircraft_mod.snapshot)(min(settings.http_timeout, 15))
+        except (*OUTAGE_ERRORS, ValueError) as exc:
+            # The source or the network is down. The last snapshot stays where it is; the app
+            # sees its age and says the signal is lost. This is recorded, not treated as a failure.
+            memo = state.load("aircraft_outage.json", {})
+            since = memo.get("since") or now.isoformat()
+            state.save("aircraft_outage.json", {"since": since, "runs": int(memo.get("runs", 0)) + 1})
+            return {"outage": outage_text(exc), "outage_since": since, "aircraft": None}
+    state.save("aircraft_outage.json", {})
+    tracks = state.load("aircraft_tracks.json", {})
+    aircraft_mod.add_tracks(snap["aircraft"], tracks, now)
+    state.save("aircraft_tracks.json", tracks)
     write_json(settings.out_dir / "aircraft.json", snap)
     return {"aircraft": len(snap["aircraft"]), "received": snap.get("received")}
 
@@ -508,6 +545,8 @@ def main(argv: list[str] | None = None) -> int:
     for stage in stages:
         try:
             report[stage] = {"news": stage_news, "aircraft": stage_aircraft, "briefing": stage_briefing}[stage](settings, args.fixtures, now, state)
+        except OUTAGE_ERRORS as exc:  # the outside world did not answer: recorded, not a failure
+            report[stage] = {"outage": outage_text(exc)}
         except Exception as exc:  # one stage failing must not erase the others' output
             failed = True
             report[stage] = {"error": f"{type(exc).__name__}: {exc}"}

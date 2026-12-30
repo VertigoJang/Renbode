@@ -33,13 +33,50 @@ def parse(payload: dict) -> list[dict]:
                 "heading": row.get("track"),
                 "position_age_s": row.get("seen_pos"),
                 "emergency": row.get("emergency") if row.get("emergency") not in (None, "none") else None,
+                # Optional fields: present only when the source knows them.
+                "category": row.get("category") or "",
+                "description": row.get("desc") or "",
+                "operator": row.get("ownOp") or "",
             }
         )
     return planes
 
 
+TRACK_POINTS = 14        # positions kept per aircraft
+TRACK_MINUTES = 25       # an aircraft not heard for this long loses its trail
+TRACK_MIN_MOVE = 0.01    # degrees; smaller moves (parked, hovering) add no point
+
+
+def add_tracks(planes: list[dict], memory: dict, now: datetime) -> dict:
+    """Give each aircraft the path it was seen flying, from positions remembered across runs.
+
+    `memory` maps hex -> [[lon, lat, unix time], ...] and is updated in place. The trail is what
+    this server recorded minute by minute, not something the source supplies.
+    """
+    stamp = int(now.timestamp())
+    oldest = stamp - TRACK_MINUTES * 60
+    for plane in planes:
+        age = plane.get("position_age_s")
+        seen = stamp - int(age) if isinstance(age, (int, float)) and 0 <= age < 3600 else stamp
+        trail = [p for p in memory.get(plane["hex"], []) if p[2] >= oldest]
+        last = trail[-1] if trail else None
+        moved = last is None or abs(last[0] - plane["lon"]) + abs(last[1] - plane["lat"]) >= TRACK_MIN_MOVE
+        if moved and (last is None or seen > last[2]):
+            trail.append([plane["lon"], plane["lat"], seen])
+        trail = trail[-TRACK_POINTS:]
+        memory[plane["hex"]] = trail
+        plane["track"] = [[p[0], p[1]] for p in trail]
+        plane["position_time"] = datetime.fromtimestamp(seen, timezone.utc).isoformat()
+    current = {plane["hex"] for plane in planes}
+    for key in [k for k, trail in memory.items() if k not in current and (not trail or trail[-1][2] < oldest)]:
+        del memory[key]
+    return memory
+
+
 def snapshot(timeout: int = 20) -> dict:
     payload = json.loads(http_get(ADSB_LOL_MIL, timeout, "application/json"))
+    if not isinstance(payload, dict):
+        raise ValueError("aircraft source did not return an object")
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "attribution": ATTRIBUTION,

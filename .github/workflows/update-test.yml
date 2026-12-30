@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Tests an update from one published version to another on a throwaway Debian 13 machine,
+# then an outage of the aircraft source, then the way back. Started by hand only. Publishes nothing.
+name: update-test
+on:
+  workflow_dispatch:
+    inputs:
+      from_commit: { description: "Full commit of the earlier version", type: string, required: true }
+      from_site_url: { description: "Address of its site.tar.gz", type: string, required: true }
+      from_sha256: { description: "sha256 of that file", type: string, required: true }
+      to_commit: { description: "Full commit of the newer version", type: string, required: true }
+      to_site_url: { description: "Address of its site.tar.gz", type: string, required: true }
+      to_sha256: { description: "sha256 of that file", type: string, required: true }
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update on Debian 13 and check
+        env:
+          RENBODE_LLM_BASE_URL: ${{ secrets.RENBODE_LLM_BASE_URL }}
+          RENBODE_LLM_API_KEY: ${{ secrets.RENBODE_LLM_API_KEY }}
+          RENBODE_LLM_MODEL_CLASSIFY: ${{ secrets.RENBODE_LLM_MODEL_CLASSIFY }}
+          RENBODE_LLM_MODEL_BRIEFING: ${{ secrets.RENBODE_LLM_MODEL_BRIEFING }}
+          RENBODE_LLM_MODEL_TRANSLATE: ${{ secrets.RENBODE_LLM_MODEL_TRANSLATE }}
+          FROM_COMMIT: ${{ inputs.from_commit }}
+          FROM_SITE_URL: ${{ inputs.from_site_url }}
+          FROM_SHA: ${{ inputs.from_sha256 }}
+          TO_COMMIT: ${{ inputs.to_commit }}
+          TO_SITE_URL: ${{ inputs.to_site_url }}
+          TO_SHA: ${{ inputs.to_sha256 }}
+        run: pipeline/deploy/ci/update-test.sh "$GITHUB_WORKSPACE"

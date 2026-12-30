@@ -29,6 +29,9 @@
 	handle {
 		root * /var/lib/renbode/site
 		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		# The satellite picture of the globe changes only with a new build of the app.
+		header /tiles/* Cache-Control "public, max-age=2592000"
+		header /earth/* Cache-Control "public, max-age=2592000"
 		file_server
 	}
 }

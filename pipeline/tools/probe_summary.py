@@ -81,10 +81,26 @@ section(f"alerts: {len(alerts)}")
 for a in alerts:
     print(f"    {a['credibility']:3} {a['time']} {a['title'][:110]}")
 
+translated = [s for s in stories if s.get("titles")]
+section(f"headlines in the other languages: {len(translated)} of {len(stories)} stories")
+for s in translated[:40]:
+    print(f"    [{s['priority']:6}] {s['title'][:110]}")
+    for code in ("ko", "ja", "de", "ar"):
+        print(f"        {code}: {s['titles'].get(code, '-')[:110]}")
+for s in [s for s in stories if not s.get("titles")][:10]:
+    print(f"    waiting: {s['title'][:100]}")
+
 planes = load(root / "data" / "aircraft.json") or {}
 craft = planes.get("aircraft", [])
 section(f"aircraft: {len(craft)} generated_at {planes.get('generated_at')}")
-for p in craft[:8]:
+for field in ("callsign", "type", "category", "description", "operator", "registration", "speed_kt", "heading", "position_time"):
+    print(f"    with {field:14} {sum(1 for p in craft if p.get(field) not in (None, ''))}")
+lengths = sorted(len(p.get("track", [])) for p in craft)
+if lengths:
+    print(f"    trail points per aircraft: min {lengths[0]}, median {lengths[len(lengths) // 2]}, max {lengths[-1]}")
+print("    categories:", sorted({p.get("category", "") for p in craft}))
+print("    types:", sorted({p.get("type", "") for p in craft})[:60])
+for p in craft[:5]:
     print("   ", json.dumps(p, ensure_ascii=False))
 
 brief = load(root / "data" / "briefing.json") or {}

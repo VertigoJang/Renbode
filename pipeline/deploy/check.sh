@@ -39,7 +39,15 @@ check_age() {  # file, limit in seconds
   if [ "$seconds" -le "$2" ]; then ok "$1 is ${seconds}s old"; else no "$1 is ${seconds}s old (limit ${2}s)"; fi
 }
 check_age /var/lib/renbode/data/stories.json 600
-check_age /var/lib/renbode/data/aircraft.json 300
+# A network or source outage is recorded in the stage's report. Old aircraft data is then expected.
+if grep -q '"outage"' /var/lib/renbode/state/last_report.aircraft.json 2>/dev/null; then
+  note "aircraft source not reachable: $(grep -o '"outage": *"[^"]*"' /var/lib/renbode/state/last_report.aircraft.json | head -c 160) (the app shows the signal as lost; nothing to fix here)"
+else
+  check_age /var/lib/renbode/data/aircraft.json 300
+fi
+if grep -q '"outage": *true' /var/lib/renbode/state/last_report.news.json 2>/dev/null; then
+  note "no news source answered in the last run: the app keeps showing the remembered reports"
+fi
 if [ -f /var/lib/renbode/data/briefing.json ]; then check_age /var/lib/renbode/data/briefing.json 14400; else note "no briefing yet (the first one comes at the next 3-hour mark or on breaking news)"; fi
 mode=$(stat -c '%a %U:%G' /etc/renbode/env 2>/dev/null)
 if [ "$mode" = "600 root:root" ]; then ok "/etc/renbode/env is $mode"; else no "/etc/renbode/env is '$mode' (expected 600 root:root)"; fi

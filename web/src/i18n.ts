@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Interface text in the ten app languages. Briefing text itself comes from the server.
 
+import { more, moreEn, type MoreKey } from "./i18n-more";
+
 export const LANGS = ["en", "ko", "de", "ja", "fr", "zh", "ru", "es", "pt", "ar"] as const;
 export type Lang = (typeof LANGS)[number];
 
@@ -61,9 +63,9 @@ const en = {
   stale: "Data may be out of date. Last update:",
 };
 
-export type Key = keyof typeof en;
+export type Key = keyof typeof en | MoreKey;
 
-const dict: Record<Lang, Record<Key, string>> = {
+const dict: Record<Lang, Record<keyof typeof en, string>> = {
   en,
   ko: {
     briefing: "브리핑", reports: "보도", conflicts: "분쟁", aircraft: "군용기",
@@ -266,7 +268,8 @@ const dict: Record<Lang, Record<Key, string>> = {
 };
 
 export function t(lang: Lang, key: Key): string {
-  return dict[lang][key] ?? en[key];
+  const base = dict[lang] as Record<string, string>;
+  return base[key] ?? more[lang]?.[key as MoreKey] ?? (en as Record<string, string>)[key] ?? moreEn[key as MoreKey];
 }
 
 export function initialLang(): Lang {

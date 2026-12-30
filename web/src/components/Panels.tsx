@@ -2,15 +2,38 @@
 import { useEffect, useState } from "react";
 import { dataUrl } from "../data";
 import { LANG_INFO, t, type Lang } from "../i18n";
+import { IconChevron, IconPlay, IconStop } from "../icons";
 import { playFile, speakWithDevice, stopSpeech } from "../speech";
 import type { AppData, BriefDoc, Conflict, Credibility, Story } from "../types";
 
-function when(iso: string, lang: Lang): string {
+export function when(iso: string, lang: Lang): string {
   try {
     return new Intl.DateTimeFormat(LANG_INFO[lang].bcp47, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
   } catch {
     return iso;
   }
+}
+
+/** "12 minutes ago" in the app language. */
+export function ago(iso: string, lang: Lang): string {
+  const seconds = Math.round((Date.parse(iso) - Date.now()) / 1000);
+  if (!Number.isFinite(seconds)) return iso;
+  try {
+    const rtf = new Intl.RelativeTimeFormat(LANG_INFO[lang].bcp47, { numeric: "auto", style: "short" });
+    const abs = Math.abs(seconds);
+    if (abs < 90) return rtf.format(Math.round(seconds / 60) || -1, "minute");
+    if (abs < 3600 * 1.5) return rtf.format(Math.round(seconds / 60), "minute");
+    if (abs < 86400 * 1.5) return rtf.format(Math.round(seconds / 3600), "hour");
+    return rtf.format(Math.round(seconds / 86400), "day");
+  } catch {
+    return when(iso, lang);
+  }
+}
+
+/** The headline in the app language when the AI has translated it, else the publisher's own. */
+export function headline(item: { title: string; titles?: Record<string, string> }, lang: Lang): { text: string; translated: boolean } {
+  const text = lang === "en" ? undefined : item.titles?.[lang];
+  return text ? { text, translated: true } : { text: item.title, translated: false };
 }
 
 export function Support({ value, lang }: { value: Credibility; lang: Lang }) {
@@ -19,43 +42,50 @@ export function Support({ value, lang }: { value: Credibility; lang: Lang }) {
     f.independent_sources != null ? `${f.independent_sources} ${t(lang, "independent")}` : "",
     f.official_source ? t(lang, "official") : "",
     f.state_media_only ? t(lang, "stateOnly") : "",
-  ].filter(Boolean).join(" · ");
+  ].filter(Boolean);
   return (
-    <span className={`support support-${value.level}`} title={t(lang, "notProof")}>
-      <b>{t(lang, "credibility")} {value.score}</b>
-      <span>{detail}</span>
-    </span>
+    <div className={`support support-${value.level}`}>
+      <span className="support-score">
+        <span className="support-label">{t(lang, "credibility")}</span>
+        <b>{value.score}</b>
+        <span className="meter" aria-hidden="true"><i style={{ inlineSize: `${Math.max(4, Math.min(100, value.score))}%` }} /></span>
+      </span>
+      {detail.map((text) => <span key={text} className="support-fact">{text}</span>)}
+    </div>
   );
 }
 
-function StoryCard({ story, lang, countryName }: { story: Story; lang: Lang; countryName: (c: string) => string }) {
+function StoryCard({ story, lang, countryName, onCountry }: { story: Story; lang: Lang; countryName: (c: string) => string; onCountry: (c: string) => void }) {
+  const shown = headline(story, lang);
+  const more = (story.report_count ?? 0) > 1 && story.reports;
   return (
-    <article className={`card priority-${story.priority}`} id={`story-${story.id}`}>
-      <header>
+    <article className={`story story-${story.priority}`} id={`story-${story.id}`}>
+      <header className="story-meta">
         {story.priority === "high" && <span className="tag">{t(lang, "breaking")}</span>}
-        <time dateTime={story.updated}>{when(story.updated, lang)}</time>
-        <span className="places">{story.countries.map(countryName).join(", ")}</span>
+        <time dateTime={story.updated} title={when(story.updated, lang)}>{ago(story.updated, lang)}</time>
+        <span className="places">
+          {story.countries.map((code) => (
+            <button key={code} type="button" className="place" onClick={() => onCountry(code)}>{countryName(code)}</button>
+          ))}
+        </span>
       </header>
-      {/* Headlines stay in the publisher's own words and language. */}
-      <h3 dir="auto" lang="en">{story.title}</h3>
+      <h3 dir="auto" lang={shown.translated ? LANG_INFO[lang].bcp47 : "en"}>{shown.text}</h3>
+      {/* The publisher's own words always stay visible next to a machine translation. */}
+      {shown.translated && <p className="original" dir="auto" lang="en">{story.title}</p>}
       <Support value={story.credibility} lang={lang} />
       <p className="sources">
-        {t(lang, "sources")}:{" "}
-        {story.sources.map((s, i) => (
-          <span key={s.id}>
-            {i > 0 && ", "}
-            <a href={s.url} target="_blank" rel="noopener noreferrer">{s.name}</a>
-          </span>
+        {story.sources.map((s) => (
+          <a key={s.id} href={s.url} target="_blank" rel="noopener noreferrer">{s.name}</a>
         ))}
       </p>
-      {story.reports && (story.report_count ?? 0) > 1 && (
+      {more && (
         <details className="reports">
-          <summary>{t(lang, "allReports")} ({story.report_count})</summary>
+          <summary><IconChevron /> {t(lang, "allReports")} <b>{story.report_count}</b></summary>
           <ul>
-            {story.reports.map((r) => (
+            {story.reports!.map((r) => (
               <li key={r.url}>
                 <a href={r.url} target="_blank" rel="noopener noreferrer" dir="auto" lang="en">{r.title}</a>
-                <span> — {r.source} · <time dateTime={r.published}>{when(r.published, lang)}</time></span>
+                <span>{r.source}, <time dateTime={r.published} title={when(r.published, lang)}>{ago(r.published, lang)}</time></span>
               </li>
             ))}
           </ul>
@@ -65,20 +95,20 @@ function StoryCard({ story, lang, countryName }: { story: Story; lang: Lang; cou
   );
 }
 
-export function Reports({ data, lang, country, onClear }: { data: AppData; lang: Lang; country: string | null; onClear: () => void }) {
+export function Reports({ data, lang, country, onClear, onCountry }: { data: AppData; lang: Lang; country: string | null; onClear: () => void; onCountry: (c: string) => void }) {
   const name = (code: string) => data.stories.countries[code]?.names[lang] ?? data.stories.countries[code]?.names.en ?? code;
   const list = country ? data.stories.stories.filter((s) => s.countries.includes(country)) : data.stories.stories;
   return (
-    <section>
+    <section className="reports-panel">
       {country && (
         <p className="filter">
           <b>{name(country)}</b>
+          <span>{list.length}</span>
           <button type="button" onClick={onClear}>{t(lang, "showAll")}</button>
         </p>
       )}
-      <p className="hint">{t(lang, "notProof")}</p>
       {list.length === 0 && <p className="empty">{t(lang, "noReports")}</p>}
-      {list.map((s) => <StoryCard key={s.id} story={s} lang={lang} countryName={name} />)}
+      {list.map((s) => <StoryCard key={s.id} story={s} lang={lang} countryName={name} onCountry={onCountry} />)}
     </section>
   );
 }
@@ -92,7 +122,6 @@ export function BriefingPanel({ data, lang, onOpenStory }: { data: AppData; lang
   const [notice, setNotice] = useState("");
   const brief = data.briefing;
   useEffect(() => {
-    stopSpeech();
     setPlaying(false);
     setNotice("");
     return stopSpeech;
@@ -119,92 +148,86 @@ export function BriefingPanel({ data, lang, onOpenStory }: { data: AppData; lang
       setNotice(t(lang, "noVoice"));
     }
   };
-  const titles = new Map(data.stories.stories.map((s) => [s.id, s.title]));
+  const stories = new Map(data.stories.stories.map((s) => [s.id, s]));
   return (
     <section className="briefing">
-      <p className="hint">{brief.ai_generated ? t(lang, "aiWritten") : t(lang, "notAi")}</p>
-      {!translated && lang !== "en" && <p className="hint">{t(lang, "noTranslation")}</p>}
-      <div className="player">
-        <button type="button" className="play" onClick={toggle} aria-pressed={playing}>
-          {playing ? `■ ${t(lang, "stop")}` : `▶ ${t(lang, "play")}`}
+      <header className="brief-head">
+        <time dateTime={brief.generated_at} title={when(brief.generated_at, lang)}>{ago(brief.generated_at, lang)}</time>
+        <button type="button" className="listen" onClick={toggle} aria-pressed={playing}>
+          {playing ? <IconStop /> : <IconPlay />}
+          {playing ? t(lang, "stop") : t(lang, "play")}
         </button>
-        <span>{file ? t(lang, "serverVoice") : t(lang, "deviceVoice")} · {LANG_INFO[voiceLang].name}</span>
-      </div>
+      </header>
       {notice && <p className="warn">{notice}</p>}
       <div lang={LANG_INFO[voiceLang].bcp47} dir={LANG_INFO[voiceLang].rtl ? "rtl" : "ltr"}>
         <h2>{doc.headline}</h2>
-        {doc.sections.map((section, i) => (
-          <div key={i} className="brief-section">
-            {section.title && <h3>{section.title}</h3>}
-            <p>{section.text}</p>
-            {section.story_ids.filter((id) => titles.has(id)).map((id, n) => (
-              <button key={id} type="button" className="cite" onClick={() => onOpenStory(id)} title={titles.get(id)}>[{n + 1}]</button>
-            ))}
-          </div>
-        ))}
+        {doc.sections.map((section, i) => {
+          const cited = section.story_ids.map((id) => stories.get(id)).filter((s): s is Story => Boolean(s));
+          return (
+            <div key={i} className="brief-section">
+              {section.title && <h3>{section.title}</h3>}
+              <p>{section.text}</p>
+              {cited.length > 0 && (
+                <p className="cites">
+                  {cited.map((story) => (
+                    <button key={story.id} type="button" className="cite" onClick={() => onOpenStory(story.id)}>
+                      {story.sources[0]?.name ?? "↗"}{story.sources.length > 1 ? ` +${story.sources.length - 1}` : ""}
+                    </button>
+                  ))}
+                </p>
+              )}
+            </div>
+          );
+        })}
       </div>
-      <p className="stamp">{t(lang, "updated")}: {when(brief.generated_at, lang)}</p>
     </section>
   );
 }
 
 export function Conflicts({ data, lang, onPick, onOpenStory }: { data: AppData; lang: Lang; onPick: (c: Conflict) => void; onOpenStory: (id: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
+  const stories = new Map(data.stories.stories.map((s) => [s.id, s]));
+  const most = Math.max(1, ...data.conflicts.map((c) => c.report_count ?? c.story_count));
   return (
-    <section>
-      {data.conflicts.map((c) => (
-        <article key={c.id} className="card">
-          <button
-            type="button" className="conflict-head" aria-expanded={open === c.id}
-            onClick={() => { setOpen(open === c.id ? null : c.id); onPick(c); }}
-          >
-            <b>
-              {c.names[lang] ?? c.names.en}
-              {c.status === "auto" && <span className="auto-tag">{t(lang, "autoTag")}</span>}
-            </b>
-            <span className="count">{c.report_count ?? c.story_count}</span>
-          </button>
-          {open === c.id && (
-            <div>
-              {c.status === "unverified" && <p className="warn">{t(lang, "unverified")}</p>}
-              {c.status === "auto" && <p className="warn">{t(lang, "autoAdded")}</p>}
-              <h4>{t(lang, "timeline")}</h4>
-              {c.timeline.length === 0 && <p className="empty">{t(lang, "noReports")}</p>}
-              <ol className="timeline">
-                {c.timeline.map((e) => (
-                  <li key={e.story_id}>
-                    <time dateTime={e.time}>{when(e.time, lang)}</time>
-                    <button type="button" className="link" onClick={() => onOpenStory(e.story_id)} lang="en" dir="auto">{e.title}</button>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          )}
-        </article>
-      ))}
-    </section>
-  );
-}
-
-export function Aircraft({ data, lang }: { data: AppData; lang: Lang }) {
-  const planes = data.aircraft?.aircraft ?? [];
-  return (
-    <section>
-      <p className="hint">{t(lang, "aircraftNote")}</p>
-      {planes.length === 0 && <p className="empty">{t(lang, "noReports")}</p>}
-      <table className="planes">
-        <tbody>
-          {planes.slice(0, 200).map((p) => (
-            <tr key={p.hex}>
-              <td><b>{p.callsign || p.hex}</b></td>
-              <td>{p.type}</td>
-              <td>{p.on_ground ? t(lang, "ground") : p.altitude_ft != null ? `${p.altitude_ft.toLocaleString()} ft` : "—"}</td>
-              <td>{p.speed_kt != null ? `${Math.round(p.speed_kt)} kt` : "—"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {data.aircraft && <p className="stamp">{data.aircraft.attribution} · {t(lang, "updated")}: {when(data.aircraft.generated_at, lang)}</p>}
+    <section className="conflicts">
+      {data.conflicts.map((c) => {
+        const count = c.report_count ?? c.story_count;
+        return (
+          <article key={c.id} className={`conflict${open === c.id ? " conflict-open" : ""}`}>
+            <button
+              type="button" className="conflict-head" aria-expanded={open === c.id}
+              onClick={() => { setOpen(open === c.id ? null : c.id); onPick(c); }}
+            >
+              <span className="conflict-name">
+                {c.names[lang] ?? c.names.en}
+                {c.status === "auto" && <span className="auto-tag">{t(lang, "autoTag")}</span>}
+              </span>
+              <span className="conflict-count" title={t(lang, "reports48")}>{count}</span>
+              <span className="volume" aria-hidden="true"><i style={{ inlineSize: `${count === 0 ? 0 : Math.max(3, (count / most) * 100)}%` }} /></span>
+            </button>
+            {open === c.id && (
+              <div className="conflict-body">
+                {c.status === "unverified" && <p className="warn">{t(lang, "unverified")}</p>}
+                {c.status === "auto" && <p className="warn">{t(lang, "autoAdded")}</p>}
+                {c.timeline.length === 0 && <p className="empty">{t(lang, "noReports")}</p>}
+                <ol className="timeline">
+                  {c.timeline.map((e) => {
+                    const shown = headline(stories.get(e.story_id) ?? { title: e.title }, lang);
+                    return (
+                      <li key={e.story_id} className={`tl-${e.priority}`}>
+                        <time dateTime={e.time} title={when(e.time, lang)}>{ago(e.time, lang)}</time>
+                        <button type="button" className="link" onClick={() => onOpenStory(e.story_id)} dir="auto" lang={shown.translated ? LANG_INFO[lang].bcp47 : "en"}>
+                          {shown.text}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            )}
+          </article>
+        );
+      })}
     </section>
   );
 }

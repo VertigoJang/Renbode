@@ -108,6 +108,8 @@ for unit in "${UNITS[@]}"; do
 done
 systemctl daemon-reload
 echo "installed: ${UNITS[*]}"
+# On an update the web server is already running with the old configuration: load the new one.
+systemctl try-restart renbode-web.service
 
 say "7/7 first run"
 if [ "$start" = no ]; then

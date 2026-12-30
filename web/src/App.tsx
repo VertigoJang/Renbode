@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useCallback, useEffect, useRef, useState } from "react";
-import GlobeMap from "./components/GlobeMap";
-import { Aircraft, BriefingPanel, Conflicts, Reports } from "./components/Panels";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import GlobeMap, { type Padding } from "./components/GlobeMap";
+import Info from "./components/Info";
+import { BriefingPanel, Conflicts, Reports, ago, headline, when } from "./components/Panels";
 import { loadAll } from "./data";
 import { LANGS, LANG_INFO, initialLang, t, type Lang } from "./i18n";
-import type { AppData } from "./types";
+import { IconBell, IconVoice, IconVoiceOff, IconX } from "./icons";
+import type { Alert, AppData } from "./types";
+import { announce, hasVoice, onVoiceState, setVoice, voiceState, voiceSupported, type Line, type VoiceState } from "./voice";
 
-type Tab = "briefing" | "reports" | "conflicts" | "aircraft";
-const TABS: Tab[] = ["briefing", "reports", "conflicts", "aircraft"];
+type Tab = "briefing" | "reports" | "conflicts";
+const TABS: Tab[] = ["briefing", "reports", "conflicts"];
 const REFRESH_MS = 30_000;
 const STALE_MS = 15 * 60_000; // news should refresh every 3 minutes; 15 means something is wrong
+const ALERT_MAX_AGE_MS = 6 * 3600_000;
+const WAIT_FOR_TRANSLATION_MS = 4 * 60_000;
 
 /** Android Chrome refuses `new Notification()`; the service worker route works everywhere. */
 async function showAlert(body: string, tag: string): Promise<void> {
@@ -23,12 +28,45 @@ async function showAlert(body: string, tag: string): Promise<void> {
   }
 }
 
-function remember(key: string, value: string): void {
+function load(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function save(key: string, value: string): void {
   try {
     localStorage.setItem(key, value);
   } catch {
     /* storage is a convenience only */
   }
+}
+function heardIds(): Set<string> {
+  try {
+    return new Set(JSON.parse(load("renbode.heard") ?? "[]") as string[]);
+  } catch {
+    return new Set();
+  }
+}
+
+function alertLines(alert: Alert, lang: Lang): Line[] {
+  const shown = headline(alert, lang);
+  const tail = (alert.outlets ?? 0) >= 2 ? ` ${t(lang, "reportedBy").replace("{n}", String(alert.outlets))}` : "";
+  const here = LANG_INFO[lang].bcp47;
+  if (shown.translated || lang === "en") return [{ text: `${t(lang, "breaking")}. ${shown.text}.${tail}`, bcp47: here }];
+  // No translation yet: say "breaking" in the app language, then the headline in its own.
+  return [{ text: `${t(lang, "breaking")}.`, bcp47: here }, { text: alert.title, bcp47: "en-US" }];
+}
+
+function Clock({ lang }: { lang: Lang }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const text = new Intl.DateTimeFormat(LANG_INFO[lang].bcp47, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "UTC" }).format(now);
+  return <time className="clock" dateTime={now.toISOString()}>{text} <abbr title="Coordinated Universal Time">UTC</abbr></time>;
 }
 
 export default function App() {
@@ -37,33 +75,93 @@ export default function App() {
   const [lang, setLang] = useState<Lang>(initialLang);
   const [tab, setTab] = useState<Tab>("briefing");
   const [country, setCountry] = useState<string | null>(null);
+  const [focus, setFocus] = useState<{ code: string; at: number } | null>(null);
+  const [sheet, setSheet] = useState<0 | 1 | 2>(1);
+  const [padding, setPadding] = useState<Padding>({ top: 60, right: 0, bottom: 0, left: 0 });
   const [notify, setNotify] = useState<"off" | "on" | "denied">(
     typeof Notification !== "undefined" && Notification.permission === "granted" ? "on" : "off",
   );
-  const seenAlerts = useRef<Set<string> | null>(null);
+  const [voiceOn, setVoiceOn] = useState(() => load("renbode.voice") === "1");
+  const [voiceBrief, setVoiceBrief] = useState(() => load("renbode.voiceBrief") !== "0");
+  const [keepAwake, setKeepAwake] = useState(() => load("renbode.awake") === "1");
+  const [voiceMenu, setVoiceMenu] = useState(false);
+  const [vState, setVState] = useState<VoiceState>(voiceState());
+  const [tick, setTick] = useState(0);
+
+  const langRef = useRef(lang);
+  langRef.current = lang;
+  const voiceRef = useRef({ on: voiceOn, brief: voiceBrief });
+  voiceRef.current = { on: voiceOn, brief: voiceBrief };
+  const firstLoad = useRef(true);
+  const pending = useRef(new Map<string, number>()); // alerts waiting for their translation
+  const lastBrief = useRef<string | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLDivElement>(null);
+  const voiceWrap = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ y: number; moved: boolean } | null>(null);
+
+  const handleAlerts = useCallback((next: AppData) => {
+    const heard = heardIds();
+    const now = Date.now();
+    const language = langRef.current;
+    const fresh = next.alerts.filter((a) => !heard.has(a.story_id) && now - Date.parse(a.time) < ALERT_MAX_AGE_MS);
+    // Oldest first so they are spoken in the order they happened; after an absence, the latest two.
+    const queue = fresh.sort((a, b) => Date.parse(a.time) - Date.parse(b.time)).slice(firstLoad.current ? -2 : -4);
+    let turned = false;
+    for (const alert of queue) {
+      const shown = headline(alert, language);
+      if (voiceRef.current.on && language !== "en" && !shown.translated) {
+        // The translation usually arrives with the alert; give it a few minutes before reading the original.
+        const since = pending.current.get(alert.story_id) ?? now;
+        pending.current.set(alert.story_id, since);
+        if (now - since < WAIT_FOR_TRANSLATION_MS) continue;
+      }
+      pending.current.delete(alert.story_id);
+      heard.add(alert.story_id);
+      if (voiceRef.current.on) announce(alertLines(alert, language));
+      if (!firstLoad.current) void showAlert(shown.text, alert.story_id);
+      const code = alert.countries?.find((c) => next.stories.countries[c]);
+      if (code && !turned && (voiceRef.current.on || !firstLoad.current)) {
+        setFocus({ code, at: now });
+        turned = true;
+      }
+    }
+    for (const alert of fresh) if (!queue.includes(alert)) heard.add(alert.story_id);
+    save("renbode.heard", JSON.stringify([...heard].slice(-300)));
+
+    const brief = next.briefing;
+    if (brief && lastBrief.current && brief.id !== lastBrief.current && voiceRef.current.on && voiceRef.current.brief) {
+      const doc = brief.texts[language] ?? brief.texts.en;
+      const spokenLang = brief.texts[language] ? language : "en";
+      if (doc) {
+        announce([
+          { text: t(language, "voiceNewBriefing"), bcp47: LANG_INFO[language].bcp47 },
+          { text: doc.headline, bcp47: LANG_INFO[spokenLang].bcp47 },
+        ]);
+      }
+    }
+    if (brief) lastBrief.current = brief.id;
+    firstLoad.current = false;
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
       const next = await loadAll();
       setData(next);
       setError(false);
-      const ids = next.alerts.map((a) => a.story_id);
-      if (seenAlerts.current) {
-        for (const alert of next.alerts) {
-          if (!seenAlerts.current.has(alert.story_id)) void showAlert(alert.title, alert.story_id);
-        }
-      }
-      seenAlerts.current = new Set(ids);
+      handleAlerts(next);
     } catch {
       setError(true);
     }
-  }, []);
+  }, [handleAlerts]);
 
   useEffect(() => {
     void refresh();
-    // Re-read every 30 s, but only while the app is on screen: no battery or data use in the background.
+    // Re-read every 30 s while the app is on screen. With spoken alerts on it keeps listening in a
+    // background tab too, because that is the point of them.
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void refresh();
+      setTick((n) => n + 1);
+      if (document.visibilityState === "visible" || voiceRef.current.on) void refresh();
     }, REFRESH_MS);
     const onShow = () => {
       if (document.visibilityState === "visible") void refresh();
@@ -78,82 +176,283 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = LANG_INFO[lang].bcp47;
     document.documentElement.dir = LANG_INFO[lang].rtl ? "rtl" : "ltr";
-    remember("renbode.lang", lang);
+    save("renbode.lang", lang);
   }, [lang]);
+
+  // Spoken alerts: restore the saved choice. After a reload the browser wants one tap first.
+  useEffect(() => onVoiceState(setVState), []);
+  useEffect(() => {
+    if (voiceOn) setVoice(true, false);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Keep the screen on while listening, when asked to.
+  useEffect(() => {
+    if (!voiceOn || !keepAwake || !("wakeLock" in navigator)) return;
+    let lock: WakeLockSentinel | null = null;
+    let gone = false;
+    const hold = async () => {
+      try {
+        if (document.visibilityState === "visible") lock = await navigator.wakeLock.request("screen");
+        if (gone) void lock?.release();
+      } catch {
+        /* the system may refuse (low battery); nothing else depends on it */
+      }
+    };
+    void hold();
+    document.addEventListener("visibilitychange", hold);
+    return () => {
+      gone = true;
+      document.removeEventListener("visibilitychange", hold);
+      void lock?.release();
+    };
+  }, [voiceOn, keepAwake]);
+
+  // The globe keeps clear of the panel: measure what the panel and the top bar cover.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const head = headRef.current;
+    if (!panel || !head) return;
+    let timer = 0;
+    const measure = () => {
+      const p = panel.getBoundingClientRect();
+      const top = Math.round(head.getBoundingClientRect().bottom) + 8;
+      const wide = window.matchMedia("(min-width: 900px)").matches;
+      const rtl = document.documentElement.dir === "rtl";
+      const side = Math.round(wide ? (rtl ? p.right : window.innerWidth - p.left) : 0);
+      setPadding({
+        top,
+        bottom: wide ? 12 : Math.round(Math.min(window.innerHeight - p.top, window.innerHeight * 0.62)),
+        left: wide && rtl ? side : 0,
+        right: wide && !rtl ? side : 0,
+      });
+    };
+    const later = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(measure, 220);
+    };
+    measure();
+    const observer = new ResizeObserver(later);
+    observer.observe(panel);
+    observer.observe(head);
+    window.addEventListener("resize", later);
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+      window.removeEventListener("resize", later);
+    };
+  }, [lang]);
+
+  useEffect(() => {
+    if (!voiceMenu) return;
+    const away = (event: PointerEvent) => {
+      if (!voiceWrap.current?.contains(event.target as Node)) setVoiceMenu(false);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [voiceMenu]);
 
   const openStory = (id: string) => {
     setCountry(null);
     setTab("reports");
-    window.setTimeout(() => document.getElementById(`story-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+    setSheet((s) => (s === 0 ? 1 : s));
+    window.setTimeout(() => document.getElementById(`story-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+  };
+  const pickCountry = (code: string | null) => {
+    setCountry(code);
+    if (code) {
+      setTab("reports");
+      setSheet((s) => (s === 0 ? 1 : s));
+    }
   };
   const askNotify = async () => {
     if (typeof Notification === "undefined") return setNotify("denied");
     const answer = await Notification.requestPermission();
     setNotify(answer === "granted" ? "on" : "denied");
   };
+  const switchVoice = (on: boolean) => {
+    setVoiceOn(on);
+    save("renbode.voice", on ? "1" : "0");
+    setVoice(on, true);
+    if (!on) return;
+    announce([{ text: t(lang, "voiceReady"), bcp47: LANG_INFO[lang].bcp47 }]);
+    const latest = data?.alerts[0];
+    if (latest && Date.now() - Date.parse(latest.time) < ALERT_MAX_AGE_MS) announce(alertLines(latest, lang));
+  };
 
-  const top = data?.alerts[0];
+  const alerts = data?.alerts ?? [];
+  const top = alerts.length > 0 ? alerts[tick % alerts.length] : undefined;
+  const topShown = top ? headline(top, lang) : null;
+  const isStale = data && !data.meta.sample && Date.now() - Date.parse(data.stories.generated_at) > STALE_MS;
+  const cut = data ? data.stories.sources_reached === 0 && (data.stories.sources_total ?? 0) > 0 : false;
+  const brief = data?.briefing;
+  const briefTranslated = Boolean(brief?.texts[lang]);
+  const voiceLabel = voiceOn ? t(lang, "voice") : t(lang, "voice");
+
+  const credits = data && (
+    <ul className="credits">
+      {data.meta.attribution.map((line) => <li key={line}>{line}</li>)}
+    </ul>
+  );
+  const panelInfo = data && (
+    <Info label={t(lang, "about")} closeLabel={t(lang, "close")}>
+      {tab === "briefing" && (
+        <>
+          <p>{brief?.ai_generated ? t(lang, "aiWritten") : t(lang, "notAi")}</p>
+          {brief && !briefTranslated && lang !== "en" && <p>{t(lang, "noTranslation")}</p>}
+          {brief && <p>{brief.audio[briefTranslated ? lang : "en"] ? t(lang, "serverVoice") : t(lang, "deviceVoice")}: {LANG_INFO[briefTranslated ? lang : "en"].name}</p>}
+          {brief && <p className="stamp">{t(lang, "updated")}: {when(brief.generated_at, lang)}</p>}
+        </>
+      )}
+      {tab === "reports" && (
+        <>
+          <p>{t(lang, "notProof")}</p>
+          {lang !== "en" && <p>{t(lang, "aiTranslated")}</p>}
+          <p className="stamp">{t(lang, "updated")}: {when(data.stories.generated_at, lang)}</p>
+        </>
+      )}
+      {tab === "conflicts" && (
+        <>
+          <p>{t(lang, "autoAdded")}</p>
+          <p>{t(lang, "unverified")}</p>
+        </>
+      )}
+      {credits}
+    </Info>
+  );
+  const mapInfo = data && (
+    <Info label={t(lang, "about")} closeLabel={t(lang, "close")} side="up">
+      <p>{t(lang, "aircraftNote")}</p>
+      <p>{t(lang, "estimated")}</p>
+      <p>{t(lang, "nightNote")}</p>
+      <p>{t(lang, "imagery")}</p>
+      {data.aircraft && <p className="stamp">{data.aircraft.attribution}, {t(lang, "updated")}: {when(data.aircraft.generated_at, lang)}</p>}
+    </Info>
+  );
+
   return (
-    <div className="app">
-      <header className="bar">
-        <h1>Ren<span>bode</span></h1>
-        <button type="button" className={`bell bell-${notify}`} onClick={() => void askNotify()} disabled={notify === "on"}>
-          {notify === "on" ? t(lang, "alertsOn") : notify === "denied" ? t(lang, "alertsDenied") : t(lang, "alertsOff")}
-        </button>
-        <label className="lang">
-          <span className="sr">{t(lang, "language")}</span>
-          <select value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
-            {LANGS.map((code) => <option key={code} value={code}>{LANG_INFO[code].name}</option>)}
-          </select>
-        </label>
-      </header>
-
-      {data?.meta.sample && <p className="sample">{t(lang, "sample")}</p>}
-      {data && !data.meta.sample && Date.now() - Date.parse(data.stories.generated_at) > STALE_MS && (
-        <p className="sample stale">
-          {t(lang, "stale")} {new Intl.DateTimeFormat(LANG_INFO[lang].bcp47, { dateStyle: "medium", timeStyle: "short" }).format(new Date(data.stories.generated_at))}
-        </p>
-      )}
-      {top && (
-        <button type="button" className="alert" onClick={() => openStory(top.story_id)}>
-          <b>{t(lang, "breaking")}</b>
-          <span lang="en" dir="auto">{top.title}</span>
-        </button>
-      )}
-
+    <div className={`app sheet-${sheet}`}>
       <main className="stage">
         {data ? (
           <GlobeMap
-            stories={data.stories}
-            planes={data.aircraft?.aircraft ?? []}
-            showPlanes={tab === "aircraft"}
-            selected={country}
-            onSelect={(code) => { setCountry(code); setTab("reports"); }}
-            failedText={t(lang, "mapFailed")}
+            stories={data.stories} aircraft={data.aircraft} lang={lang} selected={country} focus={focus}
+            onSelect={pickCountry} padding={padding} info={mapInfo} sample={data.meta.sample}
           />
         ) : (
-          <div className="globe"><p className="globe-failed">{error ? t(lang, "loadFailed") : t(lang, "loading")}</p></div>
+          <div className="globe"><div className="stars" aria-hidden="true" /><p className="globe-failed">{error ? t(lang, "loadFailed") : t(lang, "loading")}</p></div>
         )}
-        <div className="panel">
+      </main>
+
+      <div className="head" ref={headRef}>
+        <header className="bar">
+          <h1>Renbode</h1>
+          <span className={`live${isStale || cut ? " live-off" : ""}`} title={data ? when(data.stories.generated_at, lang) : ""}>
+            <i aria-hidden="true" />
+            <span>{t(lang, "live")}</span>
+          </span>
+          <Clock lang={lang} />
+          <span className="spacer" />
+          <div className="voice" ref={voiceWrap}>
+            <button
+              type="button" className={`icon-btn voice-btn voice-${voiceOn ? vState : "off"}`} aria-pressed={voiceOn}
+              aria-expanded={voiceMenu} aria-label={voiceLabel} title={voiceLabel} onClick={() => setVoiceMenu((open) => !open)}
+            >
+              {voiceOn ? <IconVoice /> : <IconVoiceOff />}
+            </button>
+            {voiceMenu && (
+              <div className="voice-pop" role="dialog" aria-label={t(lang, "voice")}>
+                <button type="button" className="icon-btn info-close" aria-label={t(lang, "close")} onClick={() => setVoiceMenu(false)}><IconX /></button>
+                <label className="switch switch-main">
+                  <input type="checkbox" checked={voiceOn} disabled={!voiceSupported()} onChange={(e) => switchVoice(e.target.checked)} />
+                  <span>{t(lang, "voice")}</span>
+                </label>
+                <p>{t(lang, "voiceIntro")}</p>
+                {!voiceSupported() || (voiceOn && !hasVoice(LANG_INFO[lang].bcp47)) ? <p className="warn">{t(lang, "noVoice")}</p> : null}
+                {voiceOn && vState === "needs-tap" && <p className="warn">{t(lang, "voiceTap")}</p>}
+                <label className="switch">
+                  <input type="checkbox" checked={voiceBrief} disabled={!voiceOn} onChange={(e) => { setVoiceBrief(e.target.checked); save("renbode.voiceBrief", e.target.checked ? "1" : "0"); }} />
+                  <span>{t(lang, "voiceBrief")}</span>
+                </label>
+                {"wakeLock" in navigator && (
+                  <label className="switch">
+                    <input type="checkbox" checked={keepAwake} disabled={!voiceOn} onChange={(e) => { setKeepAwake(e.target.checked); save("renbode.awake", e.target.checked ? "1" : "0"); }} />
+                    <span>{t(lang, "keepAwake")}</span>
+                  </label>
+                )}
+                <button
+                  type="button" className="pill" disabled={!voiceOn}
+                  onClick={() => announce([{ text: `${t(lang, "breaking")}. ${t(lang, "voiceSample")}`, bcp47: LANG_INFO[lang].bcp47 }])}
+                >
+                  {t(lang, "voiceTest")}
+                </button>
+              </div>
+            )}
+          </div>
+          <button
+            type="button" className={`icon-btn bell bell-${notify}`} onClick={() => void askNotify()} disabled={notify === "on"}
+            aria-label={notify === "on" ? t(lang, "alertsOn") : notify === "denied" ? t(lang, "alertsDenied") : t(lang, "alertsOff")}
+            title={notify === "on" ? t(lang, "alertsOn") : notify === "denied" ? t(lang, "alertsDenied") : t(lang, "alertsOff")}
+          >
+            <IconBell />
+          </button>
+          <label className="lang">
+            <span className="sr">{t(lang, "language")}</span>
+            <select value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
+              {LANGS.map((code) => <option key={code} value={code}>{LANG_INFO[code].name}</option>)}
+            </select>
+          </label>
+        </header>
+
+        {data?.meta.sample && <p className="notice">{t(lang, "sample")}</p>}
+        {isStale && !cut && <p className="notice notice-bad">{t(lang, "stale")} {when(data.stories.generated_at, lang)}</p>}
+        {cut && <p className="notice notice-bad">{t(lang, "newsInterrupted")}</p>}
+        {top && topShown && (
+          <button type="button" className="ticker" onClick={() => { openStory(top.story_id); const code = top.countries?.[0]; if (code) setFocus({ code, at: Date.now() }); }}>
+            <b>{t(lang, "breaking")}</b>
+            <span key={top.story_id} className="ticker-text" dir="auto" lang={topShown.translated ? LANG_INFO[lang].bcp47 : "en"}>{topShown.text}</span>
+            <time dateTime={top.time}>{ago(top.time, lang)}</time>
+            {alerts.length > 1 && <span className="ticker-count">{(tick % alerts.length) + 1}/{alerts.length}</span>}
+          </button>
+        )}
+      </div>
+
+      <div className="panel" ref={panelRef}>
+        <button
+          type="button" className="grip" aria-label={t(lang, "resize")}
+          onPointerDown={(e) => { drag.current = { y: e.clientY, moved: false }; }}
+          onPointerUp={(e) => {
+            const from = drag.current;
+            drag.current = null;
+            const dy = from ? e.clientY - from.y : 0;
+            if (dy < -24) setSheet((s) => (s < 2 ? ((s + 1) as 0 | 1 | 2) : s));
+            else if (dy > 24) setSheet((s) => (s > 0 ? ((s - 1) as 0 | 1 | 2) : s));
+            else setSheet((s) => (s === 2 ? 1 : s === 1 ? 2 : 1));
+          }}
+        >
+          <i aria-hidden="true" />
+        </button>
+        <div className="tabs-row">
           <nav className="tabs" role="tablist">
             {TABS.map((name) => (
-              <button key={name} type="button" role="tab" aria-selected={tab === name} onClick={() => setTab(name)}>
+              <button
+                key={name} type="button" role="tab" aria-selected={tab === name}
+                onClick={() => { setTab(name); setSheet((s) => (s === 0 ? 1 : s)); }}
+              >
                 {t(lang, name)}
+                {name === "reports" && data && <span className="tab-count">{data.stories.stories.length}</span>}
               </button>
             ))}
           </nav>
-          <div className="panel-body" role="tabpanel">
-            {!data && <p className="empty">{error ? t(lang, "loadFailed") : t(lang, "loading")}</p>}
-            {data && tab === "briefing" && <BriefingPanel data={data} lang={lang} onOpenStory={openStory} />}
-            {data && tab === "reports" && <Reports data={data} lang={lang} country={country} onClear={() => setCountry(null)} />}
-            {data && tab === "conflicts" && (
-              <Conflicts data={data} lang={lang} onOpenStory={openStory} onPick={(c) => setCountry(c.countries.find((code) => data.stories.countries[code]) ?? null)} />
-            )}
-            {data && tab === "aircraft" && <Aircraft data={data} lang={lang} />}
-            {data && <p className="credits">{data.meta.attribution.join(" · ")}</p>}
-          </div>
+          {panelInfo}
         </div>
-      </main>
+        <div className="panel-body" role="tabpanel">
+          {!data && <p className="empty">{error ? t(lang, "loadFailed") : t(lang, "loading")}</p>}
+          {data && tab === "briefing" && <BriefingPanel data={data} lang={lang} onOpenStory={openStory} />}
+          {data && tab === "reports" && <Reports data={data} lang={lang} country={country} onClear={() => setCountry(null)} onCountry={pickCountry} />}
+          {data && tab === "conflicts" && (
+            <Conflicts data={data} lang={lang} onOpenStory={openStory} onPick={(c) => setCountry(c.countries.find((code) => data.stories.countries[code]) ?? null)} />
+          )}
+        </div>
+      </div>
     </div>
   );
 }

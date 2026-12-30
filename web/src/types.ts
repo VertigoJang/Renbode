@@ -9,6 +9,8 @@ export interface Credibility {
 export interface Story {
   id: string;
   title: string;
+  /** The headline in the other app languages, translated by AI. Missing until translated. */
+  titles?: Record<string, string>;
   summary: string;
   published: string;
   updated: string;
@@ -28,6 +30,8 @@ export interface Country {
 }
 export interface StoriesFile {
   generated_at: string;
+  sources_total?: number;
+  sources_reached?: number;
   stories: Story[];
   countries: Record<string, Country>;
 }
@@ -64,12 +68,26 @@ export interface Plane {
   speed_kt: number | null;
   heading: number | null;
   position_age_s: number | null;
+  position_time?: string;
+  track?: [number, number][];
+  category?: string;
+  description?: string;
+  operator?: string;
+  emergency?: string | null;
+}
+export interface AircraftFile {
+  generated_at: string;
+  attribution: string;
+  aircraft: Plane[];
 }
 export interface Alert {
   story_id: string;
   title: string;
+  titles?: Record<string, string>;
   time: string;
   credibility: number;
+  countries?: string[];
+  outlets?: number;
 }
 export interface Meta {
   sample: boolean;
@@ -80,6 +98,6 @@ export interface AppData {
   stories: StoriesFile;
   briefing: Briefing | null;
   conflicts: Conflict[];
-  aircraft: { generated_at: string; attribution: string; aircraft: Plane[] } | null;
+  aircraft: AircraftFile | null;
   alerts: Alert[];
 }

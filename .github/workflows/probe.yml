@@ -34,6 +34,8 @@ jobs:
       - name: Unit tests
         working-directory: pipeline
         run: python -m unittest discover -s tests
+      - name: Unit tests of the terminal version
+        run: python -m unittest discover -s terminal/tests
       - name: News, aircraft and one briefing with real sources
         working-directory: pipeline
         env:
