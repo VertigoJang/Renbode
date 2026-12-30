@@ -42,7 +42,7 @@ import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 REFRESH_SECONDS = 30
 ALERT_MAX_AGE = 6 * 3600
 STALE_NEWS = 15 * 60
@@ -67,6 +67,7 @@ TEXT = {
         "none": "No reports yet.", "loading": "Loading…", "min": "{n} min ago", "hour": "{n} h ago", "day": "{n} d ago",
         "auto": "auto", "more": "{n} more", "rotation": "Rotation",
         "ask_server": "SSH address of the Renbode server (for example user@192.168.0.10): ",
+        "ssh_asks": "The server has a question before it lets this computer in. Answer it below.",
         "no_server": "No server is set. Run: renbode --server user@address",
         "ssh_failed": "The server could not be reached over SSH:",
         "help": "Tab 1 2 3 view  ↑↓ move  PgUp PgDn scroll  Enter go  ←→ turn  +/- zoom  g globe  l language  v voice  a aircraft  r rotate  o open  q quit",
@@ -81,6 +82,7 @@ TEXT = {
         "none": "아직 보도가 없습니다.", "loading": "불러오는 중…", "min": "{n}분 전", "hour": "{n}시간 전", "day": "{n}일 전",
         "auto": "자동", "more": "{n}건 더", "rotation": "회전",
         "ask_server": "Renbode 서버의 SSH 주소 (예: user@192.168.0.10): ",
+        "ssh_asks": "서버가 이 컴퓨터를 들이기 전에 확인할 것이 있습니다. 아래 물음에 답하세요.",
         "no_server": "서버가 지정되지 않았습니다. 실행: renbode --server 사용자@주소",
         "ssh_failed": "SSH로 서버에 닿지 못했습니다:",
         "help": "Tab 1 2 3 화면  ↑↓ 이동  PgUp PgDn 넘기기  Enter 이동  ←→ 돌리기  +/- 확대  g 지구본  l 언어  v 음성  a 군용기  r 회전  o 열기  q 종료",
@@ -95,6 +97,7 @@ TEXT = {
         "none": "Noch keine Meldungen.", "loading": "Wird geladen…", "min": "vor {n} Min.", "hour": "vor {n} Std.", "day": "vor {n} T.",
         "auto": "auto", "more": "{n} weitere", "rotation": "Drehung",
         "ask_server": "SSH-Adresse des Renbode-Servers (zum Beispiel user@192.168.0.10): ",
+        "ssh_asks": "Der Server hat eine Frage, bevor er diesen Rechner hereinlässt. Bitte unten antworten.",
         "no_server": "Kein Server festgelegt. Starten mit: renbode --server user@adresse",
         "ssh_failed": "Der Server war über SSH nicht erreichbar:",
         "help": "Tab 1 2 3 Ansicht  ↑↓ bewegen  Bild↑↓ blättern  Enter hin  ←→ drehen  +/- Zoom  g Globus  l Sprache  v Stimme  a Flugzeuge  r Drehung  o öffnen  q Ende",
@@ -109,6 +112,7 @@ TEXT = {
         "none": "まだ報道はありません。", "loading": "読み込み中…", "min": "{n}分前", "hour": "{n}時間前", "day": "{n}日前",
         "auto": "自動", "more": "あと{n}件", "rotation": "回転",
         "ask_server": "RenbodeサーバーのSSHアドレス (例: user@192.168.0.10): ",
+        "ssh_asks": "サーバーがこのコンピューターを受け入れる前に確認があります。下の質問に答えてください。",
         "no_server": "サーバーが設定されていません。実行: renbode --server user@address",
         "ssh_failed": "SSHでサーバーに接続できませんでした:",
         "help": "Tab 1 2 3 画面  ↑↓ 移動  PgUp PgDn 送り  Enter 移動  ←→ 回す  +/- 拡大  g 地球儀  l 言語  v 音声  a 軍用機  r 回転  o 開く  q 終了",
@@ -123,6 +127,7 @@ TEXT = {
         "none": "Aucune dépêche pour l'instant.", "loading": "Chargement…", "min": "il y a {n} min", "hour": "il y a {n} h", "day": "il y a {n} j",
         "auto": "auto", "more": "{n} de plus", "rotation": "Rotation",
         "ask_server": "Adresse SSH du serveur Renbode (par exemple user@192.168.0.10) : ",
+        "ssh_asks": "Le serveur a une question avant de laisser entrer cet ordinateur. Répondez ci-dessous.",
         "no_server": "Aucun serveur défini. Lancez : renbode --server user@adresse",
         "ssh_failed": "Le serveur n'a pas pu être joint par SSH :",
         "help": "Tab 1 2 3 vue  ↑↓ bouger  PgUp PgDn défiler  Entrée aller  ←→ tourner  +/- zoom  g globe  l langue  v voix  a aéronefs  r rotation  o ouvrir  q quitter",
@@ -137,6 +142,7 @@ TEXT = {
         "none": "暂无报道。", "loading": "加载中…", "min": "{n}分钟前", "hour": "{n}小时前", "day": "{n}天前",
         "auto": "自动", "more": "还有{n}条", "rotation": "旋转",
         "ask_server": "Renbode 服务器的 SSH 地址（例如 user@192.168.0.10）：",
+        "ssh_asks": "服务器在接受这台电脑之前需要确认。请回答下面的提问。",
         "no_server": "尚未设置服务器。运行：renbode --server user@address",
         "ssh_failed": "无法通过 SSH 连接服务器：",
         "help": "Tab 1 2 3 画面  ↑↓ 移动  PgUp PgDn 翻页  Enter 前往  ←→ 转动  +/- 缩放  g 地球  l 语言  v 语音  a 军机  r 旋转  o 打开  q 退出",
@@ -151,6 +157,7 @@ TEXT = {
         "none": "Сообщений пока нет.", "loading": "Загрузка…", "min": "{n} мин назад", "hour": "{n} ч назад", "day": "{n} дн. назад",
         "auto": "авто", "more": "ещё {n}", "rotation": "Вращение",
         "ask_server": "SSH-адрес сервера Renbode (например, user@192.168.0.10): ",
+        "ssh_asks": "Сервер задаёт вопрос, прежде чем впустить этот компьютер. Ответьте ниже.",
         "no_server": "Сервер не задан. Запустите: renbode --server user@address",
         "ssh_failed": "Не удалось связаться с сервером по SSH:",
         "help": "Tab 1 2 3 вид  ↑↓ движение  PgUp PgDn листать  Enter перейти  ←→ повернуть  +/- масштаб  g шар  l язык  v голос  a авиация  r вращение  o открыть  q выход",
@@ -165,6 +172,7 @@ TEXT = {
         "none": "Aún no hay informes.", "loading": "Cargando…", "min": "hace {n} min", "hour": "hace {n} h", "day": "hace {n} d",
         "auto": "auto", "more": "{n} más", "rotation": "Rotación",
         "ask_server": "Dirección SSH del servidor Renbode (por ejemplo user@192.168.0.10): ",
+        "ssh_asks": "El servidor tiene una pregunta antes de dejar entrar a este equipo. Responda abajo.",
         "no_server": "No hay servidor definido. Ejecute: renbode --server user@direccion",
         "ssh_failed": "No se pudo llegar al servidor por SSH:",
         "help": "Tab 1 2 3 vista  ↑↓ mover  PgUp PgDn pasar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  a aeronaves  r rotación  o abrir  q salir",
@@ -179,6 +187,7 @@ TEXT = {
         "none": "Ainda não há relatos.", "loading": "Carregando…", "min": "há {n} min", "hour": "há {n} h", "day": "há {n} d",
         "auto": "auto", "more": "mais {n}", "rotation": "Rotação",
         "ask_server": "Endereço SSH do servidor Renbode (por exemplo user@192.168.0.10): ",
+        "ssh_asks": "O servidor tem uma pergunta antes de deixar este computador entrar. Responda abaixo.",
         "no_server": "Nenhum servidor definido. Execute: renbode --server user@endereco",
         "ssh_failed": "Não foi possível alcançar o servidor por SSH:",
         "help": "Tab 1 2 3 tela  ↑↓ mover  PgUp PgDn rolar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  a aeronaves  r rotação  o abrir  q sair",
@@ -193,6 +202,7 @@ TEXT = {
         "none": "لا توجد تقارير بعد.", "loading": "جارٍ التحميل…", "min": "قبل {n} د", "hour": "قبل {n} س", "day": "قبل {n} ي",
         "auto": "تلقائي", "more": "{n} أخرى", "rotation": "الدوران",
         "ask_server": "عنوان SSH لخادم Renbode (مثال: user@192.168.0.10): ",
+        "ssh_asks": "لدى الخادم سؤال قبل أن يسمح لهذا الحاسوب بالدخول. أجب في الأسفل.",
         "no_server": "لم يُحدَّد خادم. شغّل: renbode --server user@address",
         "ssh_failed": "تعذّر الوصول إلى الخادم عبر SSH:",
         "help": "Tab 1 2 3 view  ↑↓ move  PgUp PgDn scroll  Enter go  ←→ turn  +/- zoom  g globe  l language  v voice  a aircraft  r rotate  o open  q quit",
@@ -846,7 +856,9 @@ class Link:
             return False
         return self.tunnel is None or self.tunnel.poll() is None
 
-    def connect(self) -> bool:
+    def connect(self, ask: bool = False) -> bool:
+        """Opens the way to the server. With ask, ssh may put its own question (a password, a new
+        server key) to the person in this terminal; this program never sees the answer."""
         if self.fixed:
             return True
         self.close()
@@ -861,16 +873,17 @@ class Link:
             with socket.socket() as probe:
                 probe.bind(("127.0.0.1", 0))
                 port = probe.getsockname()[1]
-            command = ["ssh", "-N", "-o", "BatchMode=yes", "-o", "ConnectTimeout=6", "-o", "ExitOnForwardFailure=yes",
-                       "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=3",
+            command = ["ssh", "-N", "-o", f"BatchMode={'no' if ask else 'yes'}", "-o", "ConnectTimeout=6",
+                       "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=3",
                        "-L", f"127.0.0.1:{port}:127.0.0.1:{SERVER_PORT}", "--", name]
             try:
-                tunnel = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)  # noqa: S603
+                tunnel = subprocess.Popen(command, stdin=None if ask else subprocess.DEVNULL, stdout=subprocess.DEVNULL,  # noqa: S603
+                                          stderr=None if ask else subprocess.PIPE)
             except OSError as exc:
                 self.error = str(exc)
                 continue
             there = Source(f"http://127.0.0.1:{port}")
-            deadline = time.monotonic() + 12
+            deadline = time.monotonic() + (120 if ask else 12)
             while time.monotonic() < deadline and tunnel.poll() is None:
                 if there.answers():
                     self.tunnel, self.source, self.label, self.error = tunnel, there, name, ""
@@ -1371,7 +1384,12 @@ class App:
         lines = self.telemetry(now)
         label = max(text_width(name) for name, _, _ in lines)
         value = max(text_width(text) for _, text, _ in lines[:-1])
-        block = min(label + 3 + max(value, 12), x + width - 2 - left)
+        room = x + width - 2 - left
+        # The server's name is shown whole when the frame is wide enough to keep the briefing beside it.
+        whole = min(text_width(lines[-1][1]), 32)
+        if room - (label + 3 + max(value, whole)) >= 40:
+            value = max(value, whole)
+        block = min(label + 3 + max(value, 12), room)
         if block < 16:
             return
         start = y + 1 + max(0, (rows - len(lines)) // 2)
@@ -1678,6 +1696,15 @@ def main() -> int:
         if answer and SERVER_NAME.match(answer):
             config["servers"] = link.servers = [answer]
             save_config(config)
+    if not once and not link.fixed and not link.connect() and link.servers and \
+            any(word in link.error for word in ("Permission denied", "Host key verification failed")):
+        # The quiet attempt was refused because the server wants an answer from a person.
+        print(TEXT.get(lang, TEXT["en"])["ssh_asks"], flush=True)
+        try:
+            link.connect(ask=True)
+        except KeyboardInterrupt:
+            link.close()
+            return 130
     app = App(link, config, lang, bool(args.voice or config.get("voice")))
     if args.lang or args.voice:
         app.remember()
