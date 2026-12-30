@@ -42,7 +42,7 @@ import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.4.1"
+VERSION = "0.5.0"
 REFRESH_SECONDS = 30
 ALERT_MAX_AGE = 6 * 3600
 STALE_NEWS = 15 * 60
@@ -71,7 +71,8 @@ TEXT = {
         "web_open": "Web page: {url}   (stays open while this runs; Ctrl+C ends it)",
         "no_server": "No server is set. Run: renbode --server user@address",
         "ssh_failed": "The server could not be reached over SSH:",
-        "help": "Tab 1 2 3 view  ↑↓ move  PgUp PgDn scroll  Enter go  ←→ turn  +/- zoom  g globe  l language  v voice  a aircraft  r rotate  o open  q quit",
+        "kind_auto": "auto", "kind_f1": "female", "kind_m1": "male", "kind_gemini": "Gemini", "kind_device": "device", "no_player": "no player program",
+        "help": "Tab 1 2 3 view  ↑↓ move  PgUp PgDn scroll  Enter go  ←→ turn  +/- zoom  g globe  l language  v voice  s speaker  a aircraft  r rotate  o open  q quit",
     },
     "ko": {
         "briefing": "브리핑", "reports": "보도", "conflicts": "분쟁", "breaking": "속보", "events": "사건",
@@ -87,7 +88,8 @@ TEXT = {
         "web_open": "웹 화면: {url}   (이 명령이 떠 있는 동안 열립니다. 끝내려면 Ctrl+C)",
         "no_server": "서버가 지정되지 않았습니다. 실행: renbode --server 사용자@주소",
         "ssh_failed": "SSH로 서버에 닿지 못했습니다:",
-        "help": "Tab 1 2 3 화면  ↑↓ 이동  PgUp PgDn 넘기기  Enter 이동  ←→ 돌리기  +/- 확대  g 지구본  l 언어  v 음성  a 군용기  r 회전  o 열기  q 종료",
+        "kind_auto": "자동", "kind_f1": "여성", "kind_m1": "남성", "kind_gemini": "Gemini", "kind_device": "기기", "no_player": "재생 프로그램 없음",
+        "help": "Tab 1 2 3 화면  ↑↓ 이동  PgUp PgDn 넘기기  Enter 이동  ←→ 돌리기  +/- 확대  g 지구본  l 언어  v 음성  s 목소리  a 군용기  r 회전  o 열기  q 종료",
     },
     "de": {
         "briefing": "Briefing", "reports": "Meldungen", "conflicts": "Konflikte", "breaking": "Eilmeldung", "events": "Ereignisse",
@@ -103,7 +105,8 @@ TEXT = {
         "web_open": "Webseite: {url}   (offen, solange dies läuft; Strg+C beendet)",
         "no_server": "Kein Server festgelegt. Starten mit: renbode --server user@adresse",
         "ssh_failed": "Der Server war über SSH nicht erreichbar:",
-        "help": "Tab 1 2 3 Ansicht  ↑↓ bewegen  Bild↑↓ blättern  Enter hin  ←→ drehen  +/- Zoom  g Globus  l Sprache  v Stimme  a Flugzeuge  r Drehung  o öffnen  q Ende",
+        "kind_auto": "automatisch", "kind_f1": "weiblich", "kind_m1": "männlich", "kind_gemini": "Gemini", "kind_device": "Gerät", "no_player": "kein Abspielprogramm",
+        "help": "Tab 1 2 3 Ansicht  ↑↓ bewegen  Bild↑↓ blättern  Enter hin  ←→ drehen  +/- Zoom  g Globus  l Sprache  v Stimme  s Sprecher  a Flugzeuge  r Drehung  o öffnen  q Ende",
     },
     "ja": {
         "briefing": "ブリーフィング", "reports": "報道", "conflicts": "紛争", "breaking": "速報", "events": "事案",
@@ -119,7 +122,8 @@ TEXT = {
         "web_open": "ウェブ画面: {url}   (このコマンドの実行中だけ開きます。Ctrl+C で終了)",
         "no_server": "サーバーが設定されていません。実行: renbode --server user@address",
         "ssh_failed": "SSHでサーバーに接続できませんでした:",
-        "help": "Tab 1 2 3 画面  ↑↓ 移動  PgUp PgDn 送り  Enter 移動  ←→ 回す  +/- 拡大  g 地球儀  l 言語  v 音声  a 軍用機  r 回転  o 開く  q 終了",
+        "kind_auto": "自動", "kind_f1": "女性", "kind_m1": "男性", "kind_gemini": "Gemini", "kind_device": "端末", "no_player": "再生プログラムなし",
+        "help": "Tab 1 2 3 画面  ↑↓ 移動  PgUp PgDn 送り  Enter 移動  ←→ 回す  +/- 拡大  g 地球儀  l 言語  v 音声  s 話者  a 軍用機  r 回転  o 開く  q 終了",
     },
     "fr": {
         "briefing": "Briefing", "reports": "Dépêches", "conflicts": "Conflits", "breaking": "Dernière minute", "events": "Événements",
@@ -135,7 +139,8 @@ TEXT = {
         "web_open": "Page web : {url}   (ouverte tant que ceci tourne ; Ctrl+C pour arrêter)",
         "no_server": "Aucun serveur défini. Lancez : renbode --server user@adresse",
         "ssh_failed": "Le serveur n'a pas pu être joint par SSH :",
-        "help": "Tab 1 2 3 vue  ↑↓ bouger  PgUp PgDn défiler  Entrée aller  ←→ tourner  +/- zoom  g globe  l langue  v voix  a aéronefs  r rotation  o ouvrir  q quitter",
+        "kind_auto": "auto", "kind_f1": "féminine", "kind_m1": "masculine", "kind_gemini": "Gemini", "kind_device": "appareil", "no_player": "aucun lecteur audio",
+        "help": "Tab 1 2 3 vue  ↑↓ bouger  PgUp PgDn défiler  Entrée aller  ←→ tourner  +/- zoom  g globe  l langue  v voix  s locuteur  a aéronefs  r rotation  o ouvrir  q quitter",
     },
     "zh": {
         "briefing": "简报", "reports": "报道", "conflicts": "冲突", "breaking": "突发", "events": "事件",
@@ -151,7 +156,8 @@ TEXT = {
         "web_open": "网页：{url}   （此命令运行期间可用，按 Ctrl+C 结束）",
         "no_server": "尚未设置服务器。运行：renbode --server user@address",
         "ssh_failed": "无法通过 SSH 连接服务器：",
-        "help": "Tab 1 2 3 画面  ↑↓ 移动  PgUp PgDn 翻页  Enter 前往  ←→ 转动  +/- 缩放  g 地球  l 语言  v 语音  a 军机  r 旋转  o 打开  q 退出",
+        "kind_auto": "自动", "kind_f1": "女声", "kind_m1": "男声", "kind_gemini": "Gemini", "kind_device": "本机", "no_player": "没有播放程序",
+        "help": "Tab 1 2 3 画面  ↑↓ 移动  PgUp PgDn 翻页  Enter 前往  ←→ 转动  +/- 缩放  g 地球  l 语言  v 语音  s 发音人  a 军机  r 旋转  o 打开  q 退出",
     },
     "ru": {
         "briefing": "Сводка", "reports": "Сообщения", "conflicts": "Конфликты", "breaking": "Срочно", "events": "События",
@@ -167,7 +173,8 @@ TEXT = {
         "web_open": "Веб-страница: {url}   (открыта, пока это работает; Ctrl+C — выход)",
         "no_server": "Сервер не задан. Запустите: renbode --server user@address",
         "ssh_failed": "Не удалось связаться с сервером по SSH:",
-        "help": "Tab 1 2 3 вид  ↑↓ движение  PgUp PgDn листать  Enter перейти  ←→ повернуть  +/- масштаб  g шар  l язык  v голос  a авиация  r вращение  o открыть  q выход",
+        "kind_auto": "авто", "kind_f1": "женский", "kind_m1": "мужской", "kind_gemini": "Gemini", "kind_device": "устройство", "no_player": "нет программы воспроизведения",
+        "help": "Tab 1 2 3 вид  ↑↓ движение  PgUp PgDn листать  Enter перейти  ←→ повернуть  +/- масштаб  g шар  l язык  v голос  s диктор  a авиация  r вращение  o открыть  q выход",
     },
     "es": {
         "briefing": "Resumen", "reports": "Informes", "conflicts": "Conflictos", "breaking": "Última hora", "events": "Sucesos",
@@ -183,7 +190,8 @@ TEXT = {
         "web_open": "Página web: {url}   (abierta mientras esto se ejecuta; Ctrl+C para terminar)",
         "no_server": "No hay servidor definido. Ejecute: renbode --server user@direccion",
         "ssh_failed": "No se pudo llegar al servidor por SSH:",
-        "help": "Tab 1 2 3 vista  ↑↓ mover  PgUp PgDn pasar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  a aeronaves  r rotación  o abrir  q salir",
+        "kind_auto": "auto", "kind_f1": "femenina", "kind_m1": "masculina", "kind_gemini": "Gemini", "kind_device": "dispositivo", "no_player": "sin reproductor",
+        "help": "Tab 1 2 3 vista  ↑↓ mover  PgUp PgDn pasar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  s locutor  a aeronaves  r rotación  o abrir  q salir",
     },
     "pt": {
         "briefing": "Resumo", "reports": "Relatos", "conflicts": "Conflitos", "breaking": "Urgente", "events": "Eventos",
@@ -199,7 +207,8 @@ TEXT = {
         "web_open": "Página web: {url}   (aberta enquanto isto estiver a correr; Ctrl+C termina)",
         "no_server": "Nenhum servidor definido. Execute: renbode --server user@endereco",
         "ssh_failed": "Não foi possível alcançar o servidor por SSH:",
-        "help": "Tab 1 2 3 tela  ↑↓ mover  PgUp PgDn rolar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  a aeronaves  r rotação  o abrir  q sair",
+        "kind_auto": "auto", "kind_f1": "feminina", "kind_m1": "masculina", "kind_gemini": "Gemini", "kind_device": "dispositivo", "no_player": "sem reprodutor",
+        "help": "Tab 1 2 3 tela  ↑↓ mover  PgUp PgDn rolar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  s locutor  a aeronaves  r rotação  o abrir  q sair",
     },
     "ar": {
         "briefing": "الموجز", "reports": "التقارير", "conflicts": "النزاعات", "breaking": "عاجل", "events": "الأحداث",
@@ -215,7 +224,8 @@ TEXT = {
         "web_open": "صفحة الويب: {url}   (تبقى مفتوحة ما دام هذا يعمل؛ Ctrl+C للإنهاء)",
         "no_server": "لم يُحدَّد خادم. شغّل: renbode --server user@address",
         "ssh_failed": "تعذّر الوصول إلى الخادم عبر SSH:",
-        "help": "Tab 1 2 3 view  ↑↓ move  PgUp PgDn scroll  Enter go  ←→ turn  +/- zoom  g globe  l language  v voice  a aircraft  r rotate  o open  q quit",
+        "kind_auto": "تلقائي", "kind_f1": "أنثوي", "kind_m1": "ذكوري", "kind_gemini": "Gemini", "kind_device": "الجهاز", "no_player": "لا يوجد برنامج تشغيل",
+        "help": "Tab 1 2 3 view  ↑↓ move  PgUp PgDn scroll  Enter go  ←→ turn  +/- zoom  g globe  l language  v voice  s القارئ  a aircraft  r rotate  o open  q quit",
     },
 }
 
@@ -831,7 +841,7 @@ class Source:
     def load_all(self) -> dict:
         return {
             "stories": self.json("data/stories.json"),
-            "alerts": self.json("data/alerts.json", {"alerts": []}).get("alerts", []),
+            **(lambda doc: {"alerts": doc.get("alerts", []), "voices": doc.get("voices", [])})(self.json("data/alerts.json", {"alerts": []})),
             "briefing": self.json("data/briefing.json", {}) or None,
             "conflicts": self.json("data/conflicts.json", {"conflicts": []}).get("conflicts", []),
             "aircraft": self.json("data/aircraft.json", {}) or None,
@@ -966,36 +976,84 @@ def parse_time(text: str | None) -> float:
 ESPEAK_VOICE = {"zh": "cmn", "pt": "pt-br"}
 
 
+SOUND_PATH = re.compile(r"^audio/alerts/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(mp3|wav)$")
+PLAYERS = (
+    ("mpv", ["--no-video", "--really-quiet", "--no-terminal"], ("mp3", "wav")),
+    ("ffplay", ["-nodisp", "-autoexit", "-loglevel", "quiet"], ("mp3", "wav")),
+    ("pw-play", [], ("mp3", "wav")),
+    ("paplay", [], ("mp3", "wav")),
+    ("mpg123", ["-q"], ("mp3",)),
+    ("aplay", ["-q"], ("wav",)),
+)
+
+
 class Voice:
-    """Reads lines aloud one after another with whatever speech program is installed."""
+    """Says alerts one after another: a sound file the server made when there is one and a
+    program here can play it, else the text with whatever speech program is installed."""
 
     def __init__(self):
         self.engine = next((name for name in ("spd-say", "espeak-ng", "espeak", "say") if shutil.which(name)), None)
-        self.jobs: queue.Queue[tuple[str, str]] = queue.Queue()
+        self.players = [(name, options, kinds) for name, options, kinds in PLAYERS if shutil.which(name)]
+        self.jobs: queue.Queue[tuple] = queue.Queue()
         self.on = False
         threading.Thread(target=self._work, daemon=True).start()
 
+    def can_play(self, path: str) -> bool:
+        return bool(SOUND_PATH.match(path)) and any(path.rsplit(".", 1)[-1] in kinds for _, _, kinds in self.players)
+
     def say(self, text: str, lang: str) -> None:
         if self.on and text.strip():
-            self.jobs.put((text, lang))
+            self.jobs.put(("say", text, lang))
+
+    def play(self, source: "Source", path: str, instead: list[tuple[str, str]]) -> None:
+        """Plays the server's file; if that does not work, says `instead` (text, language)."""
+        if self.on:
+            self.jobs.put(("play", source, path, instead))
+
+    def _speak(self, text: str, lang: str) -> None:
+        if self.engine == "spd-say":
+            command = ["spd-say", "-w", "-l", lang, "--", text]
+        elif self.engine in ("espeak-ng", "espeak"):
+            command = [self.engine, "-v", ESPEAK_VOICE.get(lang, lang), "--", text]
+        elif self.engine == "say":
+            command = ["say", "--", text]
+        else:
+            return
+        try:
+            subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=90, check=False)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    def _play(self, source: "Source", path: str) -> bool:
+        if not self.can_play(path):
+            return False
+        ending = path.rsplit(".", 1)[-1]
+        name, options, _ = next(player for player in self.players if ending in player[2])
+        folder = cache_dir() / "sound"
+        try:
+            data = source.read(f"data/{path}", timeout=20)
+            if len(data) < 500:
+                return False
+            folder.mkdir(parents=True, exist_ok=True)
+            file = folder / f"alert.{ending}"
+            file.write_bytes(data)
+            done = subprocess.run([name, *options, str(file)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL, timeout=90, check=False)
+            file.unlink(missing_ok=True)
+            return done.returncode == 0
+        except (OSError, ValueError, subprocess.SubprocessError, urllib.error.URLError):
+            return False
 
     def _work(self) -> None:
         while True:
-            text, lang = self.jobs.get()
+            job = self.jobs.get()
             if not self.on:
                 continue
-            if self.engine == "spd-say":
-                command = ["spd-say", "-w", "-l", lang, "--", text]
-            elif self.engine in ("espeak-ng", "espeak"):
-                command = [self.engine, "-v", ESPEAK_VOICE.get(lang, lang), "--", text]
-            elif self.engine == "say":
-                command = ["say", "--", text]
-            else:
-                continue
-            try:
-                subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=90, check=False)
-            except (OSError, subprocess.SubprocessError):
-                pass
+            if job[0] == "say":
+                self._speak(job[1], job[2])
+            elif not self._play(job[1], job[2]):
+                for text, lang in job[3]:
+                    self._speak(text, lang)
 
 
 # ---- the app -------------------------------------------------------------------------------------
@@ -1012,6 +1070,7 @@ class App:
         self.voice = Voice()
         self.voice.on = voice_on
         self.show_server = bool(config.get("show_server"))
+        self.voice_kind = str(config.get("voice_kind") or "auto")   # auto, a server voice's id, or device
         self.mode = 1                   # 0 briefing, 1 reports, 2 conflicts
         self.pick = [0, 0, 0]           # selected row of the reports and conflicts lists
         self.list_top = [0, 0, 0]
@@ -1051,7 +1110,8 @@ class App:
         return names.get(self.lang) or names.get("en") or code
 
     def remember(self) -> None:
-        self.config.update({"lang": self.lang, "voice": self.voice.on, "planes": self.show_planes, "rotate": self.rotate})
+        self.config.update({"lang": self.lang, "voice": self.voice.on, "planes": self.show_planes, "rotate": self.rotate,
+                            "voice_kind": self.voice_kind})
         save_config(self.config)
 
     # -- alerts --
@@ -1089,6 +1149,42 @@ class App:
                 text = text.replace(part, "•••")
         return text
 
+    # -- which voice says an alert --
+    def offered(self, data: dict | None = None) -> list[str]:
+        """Ids of the server's voices that speak the current language."""
+        voices = (data if data is not None else self.data or {}).get("voices") or []
+        return [v["id"] for v in voices if isinstance(v, dict) and self.lang in (v.get("languages") or [])]
+
+    def sound_for(self, alert: dict, data: dict | None = None) -> tuple[str | None, bool]:
+        """The server's sound file for this alert (the chosen voice's when it has one, else another
+        server voice's), and whether such a file may still be on its way."""
+        offered = self.offered(data)
+        if self.voice_kind == "device" or not offered or not self.voice.players:
+            return None, False
+        wanted = self.voice_kind if self.voice_kind in offered else offered[0]
+        for voice in [wanted] + [other for other in offered if other != wanted]:
+            path = ((alert.get("audio") or {}).get(voice) or {}).get(self.lang)
+            if isinstance(path, str) and self.voice.can_play(path):
+                return path, True
+        return None, True
+
+    def kind_text(self) -> str:
+        offered = self.offered()
+        kind = self.voice_kind if self.voice_kind in offered or self.voice_kind in ("auto", "device") else "auto"
+        return TEXT[self.lang].get(f"kind_{kind}", kind)
+
+    def next_kind(self) -> None:
+        kinds = ["auto"] + self.offered() + ["device"]
+        here = kinds.index(self.voice_kind) if self.voice_kind in kinds else 0
+        self.voice_kind = kinds[(here + 1) % len(kinds)]
+        self.remember()
+        if self.voice.on:  # let the new choice be heard at once
+            spoken = next((a for a in (self.data or {}).get("alerts", []) if self.sound_for(a)[0]), None)
+            if spoken:
+                self.voice.play(self.link.source, self.sound_for(spoken)[0], [])
+            elif self.voice_kind == "device":
+                self.voice.say(f"{self.t('voice')} {self.t('on')}", self.lang)
+
     def handle_news(self, data: dict) -> None:
         """New breaking reports: say them, ring, and turn the globe to where they happened."""
         now = time.time()
@@ -1101,16 +1197,25 @@ class App:
                 since = self.pending.setdefault(alert["story_id"], now)
                 if now - since < 240:
                     continue  # the translation usually arrives a moment after the alert
+            sound, expected = self.sound_for(alert, data)
+            if self.voice.on and expected and not sound:
+                since = self.pending.setdefault(alert["story_id"], now)
+                if now - since < 150:
+                    continue  # the server is still making this alert's sound file
             self.pending.pop(alert["story_id"], None)
             self.heard.add(alert["story_id"])
             if translated or self.lang == "en":
                 tail = f" {self.t('outlets').format(n=alert['outlets'])}" if (alert.get("outlets") or 0) >= 2 else ""
-                self.voice.say(f"{self.t('breaking')}. {text}.{tail}", self.lang)
+                words = [(f"{self.t('breaking')}. {text}.{tail}", self.lang)]
             else:
-                self.voice.say(self.t("breaking") + ".", self.lang)
-                self.voice.say(alert["title"], "en")
+                words = [(self.t("breaking") + ".", self.lang), (alert["title"], "en")]
+            if sound:
+                self.voice.play(self.link.source, sound, words)
+            else:
+                for line, language in words:
+                    self.voice.say(line, language)
             if not self.first or self.voice.on:
-                self.bell = self.bell or not (self.voice.on and self.voice.engine)
+                self.bell = self.bell or not (self.voice.on and (self.voice.engine or sound))
                 place = next((c for c in alert.get("countries") or [] if c in data["stories"].get("countries", {})), None)
                 if place:
                     entry = data["stories"]["countries"][place]
@@ -1249,8 +1354,11 @@ class App:
                 (self.t("sources"), f"{data['stories'].get('sources_reached', '–')}/{data['stories'].get('sources_total', '–')}", NORMAL),
             ]
         voice = self.t("on") if self.voice.on else self.t("off")
-        if self.voice.on and not self.voice.engine:
-            voice += f" ({self.t('no_engine')})"
+        if self.voice.on:
+            uses_server = self.voice_kind != "device" and bool(self.offered()) and bool(self.voice.players)
+            voice += f" · {self.kind_text() if uses_server or self.voice_kind == 'device' else TEXT[self.lang]['kind_device']}"
+            if not uses_server and not self.voice.engine:
+                voice += f" ({self.t('no_player') if self.offered() and self.voice_kind != 'device' else self.t('no_engine')})"
         east = f"{abs(self.globe.lon):.0f}°{'E' if self.globe.lon >= 0 else 'W'}"
         north = f"{abs(self.globe.lat):.0f}°{'N' if self.globe.lat >= 0 else 'S'}"
         rows += [
@@ -1565,6 +1673,8 @@ class App:
             if self.voice.on:
                 self.voice.say(f"{self.t('voice')} {self.t('on')}", self.lang)
             self.remember()
+        elif name == "s":
+            self.next_kind()
         elif name == "a":
             self.show_planes = not self.show_planes
             self.remember()

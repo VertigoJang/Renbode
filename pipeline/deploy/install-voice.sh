@@ -91,17 +91,13 @@ printf '%s' '{"jobs": [{"lang": "en", "text": "This is a test.", "out": "'"$BASE
 [ -s "$BASE/try/first.mp3" ] || fail "the engine did not speak after fetching the model (is huggingface.co reachable?)"
 [ -d "$MODEL" ] || fail "the model is not where it was expected ($MODEL)"
 ( cd "$MODEL" && find . -type f ! -path './.cache/*' ! -name '*.lock' -print0 | sort -z | xargs -0 sha256sum ) > "$BASE/model.sha256"
-if [ -s "$DEPLOY/voice-model.sha256" ]; then
-  if diff <(sort -k2 "$DEPLOY/voice-model.sha256" | grep -v '^#') <(sort -k2 "$BASE/model.sha256") >/dev/null; then
-    echo "model files match voice-model.sha256 ($(wc -l < "$BASE/model.sha256") files)"
-  else
-    echo "the model that was fetched is not the one this version was tested with:" >&2
-    diff <(sort -k2 "$DEPLOY/voice-model.sha256" | grep -v '^#') <(sort -k2 "$BASE/model.sha256") | head -12 >&2 || true
-    rm -rf "$BASE/store"
-    fail "model removed again; nothing was turned on"
-  fi
+# The files that make up the model (networks, voices, settings) must be the ones this version was tested with.
+if ( cd "$MODEL" && sha256sum --check --quiet --strict "$DEPLOY/voice-model.sha256" ); then
+  echo "model files match voice-model.sha256 ($(wc -l < "$DEPLOY/voice-model.sha256") files)"
 else
-  echo "no list to compare the model with; its files are listed in $BASE/model.sha256"
+  echo "the model that was fetched is not the one this version was tested with" >&2
+  rm -rf "$BASE/store"
+  fail "model removed again; nothing was turned on"
 fi
 chown -R root:root "$BASE/store"; chmod -R a-w,a+rX "$BASE/store"; chmod u+w "$BASE/store"
 du -sh "$MODEL" | sed 's/^/  /'

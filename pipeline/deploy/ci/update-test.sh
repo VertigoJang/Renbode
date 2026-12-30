@@ -139,7 +139,12 @@ in_box 'grep -v "api.adsb.lol" /etc/hosts > /root/hosts.clean; cat /root/hosts.c
 expect "after the source is back the report is normal again" '! docker exec "$box" grep -q "\"outage\"" /var/lib/renbode/state/last_report.aircraft.json'
 
 step "the way back to the earlier version"
-in_box "git -C /opt/renbode checkout -q --detach $FROM_COMMIT
+# Units the earlier version does not know are taken away first, as the instructions for going back say.
+in_box "systemctl disable --now renbode-speech.path 2>/dev/null || true
+rm -f /etc/systemd/system/renbode-speech.path /var/lib/renbode/state/speech.request
+rm -rf /etc/systemd/system/renbode@speech.service.d
+systemctl daemon-reload
+git -C /opt/renbode checkout -q --detach $FROM_COMMIT
 /opt/renbode/pipeline/deploy/install.sh --site /root/site-old.tar.gz --sha256 $FROM_SHA" | tail -4
 sleep 5
 in_box '/opt/renbode/pipeline/deploy/check.sh | tail -12' || failed=1

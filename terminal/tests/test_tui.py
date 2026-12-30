@@ -170,6 +170,61 @@ class LinkTests(unittest.TestCase):
             self.assertEqual(bad.returncode, 2)
 
 
+class ServerVoiceTests(unittest.TestCase):
+    VOICES = [{"id": "f1", "languages": ["ko", "en"]}, {"id": "m1", "languages": ["ko", "en"]}, {"id": "gemini", "languages": ["ko"]}]
+
+    def app(self, lang="ko", kind="auto", players=True):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        sample_folder(self.tmp.name)
+        app = tui.App(tui.Link(self.tmp.name, []), {"voice_kind": kind}, lang, False)
+        app.voice.players = [("true", [], ("mp3", "wav"))] if players else []
+        app.data = {"voices": self.VOICES, "alerts": []}
+        return app
+
+    def test_which_file_says_an_alert(self):
+        full = {"audio": {"f1": {"ko": "audio/alerts/a.f1.ko.mp3"}, "m1": {"ko": "audio/alerts/a.m1.ko.mp3"}, "gemini": {"ko": "audio/alerts/a.gemini.ko.wav"}}}
+        self.assertEqual(self.app().sound_for(full), ("audio/alerts/a.f1.ko.mp3", True))
+        self.assertEqual(self.app(kind="m1").sound_for(full), ("audio/alerts/a.m1.ko.mp3", True))
+        self.assertEqual(self.app(kind="gemini").sound_for(full), ("audio/alerts/a.gemini.ko.wav", True))
+        only_f1 = {"audio": {"f1": {"ko": "audio/alerts/a.f1.ko.mp3"}}}
+        self.assertEqual(self.app(kind="gemini").sound_for(only_f1), ("audio/alerts/a.f1.ko.mp3", True))  # another server voice
+        self.assertEqual(self.app().sound_for({}), (None, True))                 # not made yet: worth waiting for
+        self.assertEqual(self.app(kind="device").sound_for(full), (None, False))
+        self.assertEqual(self.app(players=False).sound_for(full), (None, False))  # nothing here can play a file
+        self.assertEqual(self.app(lang="zh").sound_for(full), (None, False))      # the server has no Chinese voice
+        self.assertEqual(self.app(kind="gemini", lang="en").sound_for({"audio": {"f1": {"en": "audio/alerts/a.f1.en.mp3"}}}),
+                         ("audio/alerts/a.f1.en.mp3", True))
+
+    def test_only_sound_files_of_alerts_are_fetched(self):
+        app = self.app()
+        for bad in ("../state/feeds.json", "audio/alerts/../../x.mp3", "audio/alerts/a.f1.ko.exe", "/etc/passwd", "audio/briefing.mp3", ""):
+            self.assertFalse(app.voice.can_play(bad), bad)
+        self.assertEqual(app.sound_for({"audio": {"f1": {"ko": "../state/feeds.json"}}}), (None, True))
+
+    def test_the_choice_goes_round_and_is_remembered(self):
+        app = self.app()
+        seen = []
+        for _ in range(6):
+            app.next_kind()
+            seen.append(app.voice_kind)
+        self.assertEqual(seen, ["f1", "m1", "gemini", "device", "auto", "f1"])
+        self.assertEqual(app.config["voice_kind"], "f1")
+        english = self.app(lang="en")
+        english.next_kind(); english.next_kind(); english.next_kind()
+        self.assertEqual(english.voice_kind, "device")  # English has no Gemini voice
+
+    def test_a_file_is_played_and_a_missing_one_is_not(self):
+        app = self.app()
+        folder = Path(self.tmp.name) / "data" / "audio" / "alerts"
+        folder.mkdir(parents=True)
+        (folder / "a.f1.ko.mp3").write_bytes(b"x" * 2000)
+        self.assertTrue(app.voice._play(app.link.source, "audio/alerts/a.f1.ko.mp3"))
+        self.assertFalse(app.voice._play(app.link.source, "audio/alerts/missing.f1.ko.mp3"))
+        app.voice.players = [("false", [], ("mp3", "wav"))]   # a player that fails: the caller reads the text instead
+        self.assertFalse(app.voice._play(app.link.source, "audio/alerts/a.f1.ko.mp3"))
+
+
 class OneFrameTests(unittest.TestCase):
     def test_every_size_fills_the_terminal_exactly_and_uses_no_colour(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -21,9 +21,11 @@
 	# Generated data: always revalidated, so a 30-second refresh costs almost nothing when unchanged.
 	handle_path /data/* {
 		root * /var/lib/renbode/data
-		header Cache-Control "no-cache"
-		# A spoken alert's file never changes (its name is made from its words).
-		header /audio/alerts/* Cache-Control "public, max-age=86400"
+		# A spoken alert's file never changes (its name is made from its words); everything else is asked for again.
+		@sound path /audio/alerts/*
+		@fresh not path /audio/alerts/*
+		header @fresh Cache-Control "no-cache"
+		header @sound Cache-Control "public, max-age=86400"
 		file_server
 	}
 
