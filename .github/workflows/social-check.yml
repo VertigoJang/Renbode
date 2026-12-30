@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Looks up Bluesky accounts through Bluesky's public reading service: do they exist, are they
+# marked as verified, when did they last post. Reads only; uses no key and no AI.
+name: social-check
+on:
+  workflow_dispatch:
+    inputs:
+      handles:
+        description: "Handles to look at, separated by commas (empty = the accounts in pipeline/data/social.json)"
+        type: string
+        default: ""
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Look up the accounts
+        working-directory: pipeline
+        env:
+          HANDLES: ${{ inputs.handles }}
+        run: |
+          if [ -n "$HANDLES" ]; then python -m renbode_pipeline.social check --handles "$HANDLES"; else python -m renbode_pipeline.social check; fi
