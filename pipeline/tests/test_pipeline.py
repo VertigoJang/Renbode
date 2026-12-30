@@ -919,6 +919,15 @@ class AuditTests(unittest.TestCase):
             self.assertEqual(order, ["first in", "first out", "second in"])
             with State(None).publishing():  # without a working folder there is nothing to share
                 pass
+            lock = Path(tmp) / "publish.lock"
+            lock.chmod(0o444)                # made by another account: reading is enough to lock
+            with State(Path(tmp)).publishing():
+                order.append("read-only lock file")
+            blocked = Path(tmp) / "file-not-folder"
+            blocked.write_text("")
+            with State(blocked / "state").publishing():  # no lock to be had: the stage still runs
+                order.append("no lock")
+            self.assertEqual(order[-2:], ["read-only lock file", "no lock"])
 
 
 if __name__ == "__main__":

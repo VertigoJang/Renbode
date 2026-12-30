@@ -89,15 +89,22 @@ class State:
             finally:
                 self._held -= 1
             return
-        self.folder.mkdir(parents=True, exist_ok=True)
-        with open(self.folder / "publish.lock", "w", encoding="utf-8") as handle:
-            fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            self.folder.mkdir(parents=True, exist_ok=True)
+            # Opened for reading: that is enough to lock, and it also works on a file that another
+            # account made (somebody ran a stage by hand as root).
+            handle = os.open(self.folder / "publish.lock", os.O_RDONLY | os.O_CREAT, 0o644)
+        except OSError:
+            handle = None  # no lock to be had: carry on as before rather than stop the stage
+        try:
+            if handle is not None:
+                fcntl.flock(handle, fcntl.LOCK_EX)
             self._held = 1
-            try:
-                yield
-            finally:
-                self._held = 0
-                fcntl.flock(handle, fcntl.LOCK_UN)
+            yield
+        finally:
+            self._held = 0
+            if handle is not None:
+                os.close(handle)  # closing gives the lock back
 
     def load(self, name: str, default: dict) -> dict:
         if not self.folder:

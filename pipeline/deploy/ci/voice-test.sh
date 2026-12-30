@@ -178,7 +178,9 @@ expect "second run made nothing" 'docker exec "$box" grep -q "\"made\":0" /var/l
 in_box 'journalctl -q --no-pager -p warning -u "renbode@speech.service" | tail -8; echo "--- last engine lines"; journalctl -q --no-pager -u renbode@speech.service -o cat | tail -6 | cut -c1-400'
 
 step "check.sh"
-in_box 'systemctl start renbode-news.timer; sleep 2; /opt/renbode/pipeline/deploy/check.sh | sed -n "/spoken alerts/,\$p"' || failed=1
+# The news schedule was stopped for the test's own alert: one real run now, so that the check
+# does not depend on how fast this machine got here. A failed line is shown wherever it stands.
+in_box 'systemctl start renbode-news.timer; systemctl start renbode@news.service || true; sleep 2; /opt/renbode/pipeline/deploy/check.sh | sed -n "/FAIL/p;/spoken alerts/,\$p"' || failed=1
 
 step "restart the machine: the voices are still there"
 docker restart "$box" >/dev/null
@@ -188,13 +190,13 @@ for _ in $(seq 1 30); do
   sleep 2
 done
 sleep 40
-in_box '/opt/renbode/pipeline/deploy/check.sh | sed -n "/spoken alerts/,\$p"' || failed=1
+in_box '/opt/renbode/pipeline/deploy/check.sh | sed -n "/FAIL/p;/spoken alerts/,\$p"' || failed=1
 
 step "install-voice.sh --remove"
 in_box '/opt/renbode/pipeline/deploy/install-voice.sh --remove; sleep 3'
 expect "engine, model and settings are gone" '! docker exec "$box" sh -c "test -e /var/lib/renbode/tts || test -e /etc/renbode/tts.json || test -e /var/lib/renbode/data/audio/alerts || test -e /var/lib/renbode/data/audio/test || test -e /var/lib/renbode/data/audio/read"'
 expect "the alert list offers no voice any more" '[ "$(docker exec "$box" python3 -c "import json; print(len(json.load(open(\"/var/lib/renbode/data/alerts.json\")).get(\"voices\", [])))")" = 0 ]'
-in_box '/opt/renbode/pipeline/deploy/check.sh | tail -6' || failed=1
+in_box '/opt/renbode/pipeline/deploy/check.sh | sed -n "/FAIL/p;/spoken alerts/,\$p"' || failed=1
 
 step "result"
 if [ "$failed" -eq 0 ]; then echo "VOICE TEST PASSED"; else echo "VOICE TEST FAILED"; fi
