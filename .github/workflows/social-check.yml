@@ -25,3 +25,17 @@ jobs:
           HANDLES: ${{ inputs.handles }}
         run: |
           if [ -n "$HANDLES" ]; then python -m renbode_pipeline.social check --handles "$HANDLES"; else python -m renbode_pipeline.social check; fi
+      - name: Travel advice of governments, read once (prints what would be shown)
+        if: ${{ inputs.handles == '' }}
+        working-directory: pipeline
+        run: |
+          python -m renbode_pipeline.run advisories --out "$RUNNER_TEMP/adv/data" --state "$RUNNER_TEMP/adv/state"
+          python - <<'PY'
+          import json, os
+          d = json.load(open(os.environ["RUNNER_TEMP"] + "/adv/data/advisories.json"))
+          print({g: (v["countries"], v.get("error")) for g, v in d["governments"].items()})
+          print(len(d["countries"]), "countries listed")
+          for r in d["countries"][:45]:
+              print(r["code"], r["names"]["en"][:22].ljust(22), str(r["score"]).rjust(3),
+                    " ".join(f"{g}{e['level']}{'p' if e.get('partial') else ''}{'+' + ','.join(f[:3] for f in e['flags']) if e['flags'] else ''}" for g, e in sorted(r["levels"].items())))
+          PY

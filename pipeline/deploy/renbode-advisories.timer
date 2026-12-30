@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+[Unit]
+Description=Renbode travel advice of governments (every 30 minutes)
+
+[Timer]
+OnCalendar=*:07/30
+Unit=renbode@advisories.service
+AccuracySec=30s
+RandomizedDelaySec=60
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -25,7 +25,7 @@ set -euo pipefail
 REPO=/opt/renbode
 DEPLOY="$REPO/pipeline/deploy"
 PORT=8787
-UNITS=(renbode@.service renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path renbode-speech.path)
+UNITS=(renbode@.service renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-advisories.timer renbode-briefing.path renbode-speech.path)
 
 site=""
 sha=""
@@ -121,13 +121,14 @@ systemctl try-restart renbode-web.service
 say "7/7 first run"
 if [ "$start" = no ]; then
   echo "--no-start: nothing started. Start later with:"
-  echo "  systemctl start renbode@aircraft.service renbode@news.service"
-  echo "  systemctl enable --now renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path renbode-speech.path"
+  echo "  systemctl start renbode@aircraft.service renbode@news.service renbode@advisories.service"
+  echo "  systemctl enable --now renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-advisories.timer renbode-briefing.path renbode-speech.path"
   exit 0
 fi
 systemctl start renbode@aircraft.service || echo "aircraft stage failed (see: journalctl -u renbode@aircraft.service -n 30)"
+systemctl start --no-block renbode@advisories.service || true   # asks four governments: it may take a minute, nothing waits for it
 systemctl start renbode@news.service || fail "news stage failed (see: journalctl -u renbode@news.service -n 50)"
-systemctl enable --now renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-briefing.path renbode-speech.path
+systemctl enable --now renbode-web.service renbode-news.timer renbode-aircraft.timer renbode-briefing.timer renbode-advisories.timer renbode-briefing.path renbode-speech.path
 sleep 2
 systemctl is-active --quiet renbode-web.service || fail "web server did not start (see: journalctl -u renbode-web.service -n 30)"
 echo

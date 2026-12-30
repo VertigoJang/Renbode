@@ -29,6 +29,7 @@ import urllib.error
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from . import advisories as advisories_mod
 from . import ai_classify
 from . import aircraft as aircraft_mod
 from . import briefing as briefing_mod
@@ -650,6 +651,36 @@ def stage_briefing(settings: Settings, fixtures: Path | None, now: datetime, sta
             "errors": errors, "used_today": used}
 
 
+def stage_advisories(settings: Settings, fixtures: Path | None, now: datetime, state: State, fetch=None) -> dict:
+    """What four governments advise about other countries and did about their own staff there
+    (advisories.py). Writes advisories.json; what each said last time is kept in the working
+    folder, so that a change can be told from the starting point."""
+    gazetteer = Gazetteer(settings.countries_file)
+    exact = {" ".join(country["names"]["en"].lower().split()): code for code, country in gazetteer.countries.items()}
+
+    def code_of(name: str) -> str | None:
+        plain = " ".join(re.sub(r"\([^)]*\)", " ", name).lower().split())
+        return exact.get(plain) or next(iter(gazetteer.find(name)), None)
+
+    if fetch is None and fixtures:
+        folder = fixtures / "advisories"
+        files = {advisories_mod.US_FEED: "us.xml", advisories_mod.DE_LIST: "de.json", advisories_mod.CA_LIST: "ca.json",
+                 advisories_mod.GB_INDEX: "gb-index.json", advisories_mod.GB_ATOM: "gb.atom"}
+
+        def fetch(url: str) -> bytes:
+            name = files.get(url) or "gb-" + url.rsplit("/", 1)[-1] + ".json"
+            return (folder / name).read_bytes()
+    memory = state.load("advisories.json", {})
+    before = json.loads(json.dumps(memory.get("gov", {})))
+    errors = advisories_mod.read_all(memory, code_of, now, fetch or advisories_mod.get)
+    events = advisories_mod.note_changes(before, memory.get("gov", {}), memory.setdefault("events", []), now)
+    state.save("advisories.json", memory)
+    doc = advisories_mod.publish(memory.get("gov", {}), events, gazetteer.countries, errors, now)
+    write_json(settings.out_dir / "advisories.json", doc)
+    return {"governments": {gov: len(memory.get("gov", {}).get(gov, {})) for gov in advisories_mod.GOVERNMENTS},
+            "errors": errors, "listed": len(doc["countries"]), "events": len(doc["events"])}
+
+
 def publish_listen(settings: Settings, voices: list, now: datetime) -> tuple[dict, list]:
     """Writes listen.json (what can be heard on request, as far as the files exist) and returns it
     with the files still to be made. Any stage may call it: it only looks at what is published."""
@@ -733,7 +764,7 @@ def stage_speech(settings: Settings, fixtures: Path | None, now: datetime, state
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="renbode_pipeline")
-    parser.add_argument("stage", choices=["news", "aircraft", "briefing", "speech", "all"])
+    parser.add_argument("stage", choices=["news", "aircraft", "briefing", "speech", "advisories", "all"])
     parser.add_argument("--out", required=True, type=Path, help="folder the web app reads (…/data)")
     parser.add_argument("--fixtures", type=Path, help="read saved files instead of the network")
     parser.add_argument("--sample", action="store_true", help="mark output as placeholder data")
@@ -746,12 +777,12 @@ def main(argv: list[str] | None = None) -> int:
     state = State(state_dir)
     now = datetime.now(timezone.utc)
     report: dict[str, object] = {}
-    stages = ["news", "aircraft", "briefing"] if args.stage == "all" else [args.stage]
+    stages = ["news", "aircraft", "briefing", "advisories"] if args.stage == "all" else [args.stage]
     failed = False
     for stage in stages:
         try:
             report[stage] = {"news": stage_news, "aircraft": stage_aircraft, "briefing": stage_briefing,
-                             "speech": stage_speech}[stage](settings, args.fixtures, now, state)
+                             "speech": stage_speech, "advisories": stage_advisories}[stage](settings, args.fixtures, now, state)
         except OUTAGE_ERRORS as exc:  # the outside world did not answer: recorded, not a failure
             report[stage] = {"outage": outage_text(exc)}
         except Exception as exc:  # one stage failing must not erase the others' output
