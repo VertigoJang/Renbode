@@ -45,8 +45,9 @@ jobs:
         env:
           RENBODE_FRED_KEY: ${{ secrets.RENBODE_FRED_KEY }}
           RENBODE_EIA_KEY: ${{ secrets.RENBODE_EIA_KEY }}
+          RENBODE_ECOS_KEY: ${{ secrets.RENBODE_ECOS_KEY }}
         run: |
-          echo "FRED key set: $([ -n "$RENBODE_FRED_KEY" ] && echo yes || echo no)   EIA key set: $([ -n "$RENBODE_EIA_KEY" ] && echo yes || echo no)"
+          echo "FRED key set: $([ -n "$RENBODE_FRED_KEY" ] && echo yes || echo no)   EIA key set: $([ -n "$RENBODE_EIA_KEY" ] && echo yes || echo no)   ECOS key set: $([ -n "$RENBODE_ECOS_KEY" ] && echo yes || echo no)"
           python -m renbode_pipeline.run markets --out "$RUNNER_TEMP/mk/data" --state "$RUNNER_TEMP/mk/state"
           python - <<'PY'
           import json, os

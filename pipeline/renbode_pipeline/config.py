@@ -55,6 +55,7 @@ class Settings:
     # Free keys for market figures (markets.py). Without a key that source is left out.
     fred_key: str = field(default_factory=lambda: os.environ.get("RENBODE_FRED_KEY", ""))
     eia_key: str = field(default_factory=lambda: os.environ.get("RENBODE_EIA_KEY", ""))
+    ecos_key: str = field(default_factory=lambda: os.environ.get("RENBODE_ECOS_KEY", ""))
     # Bluesky accounts read beside the feeds (see social.py). An empty list reads none.
     social_file: Path = field(default_factory=lambda: _social_file())
     social_time_budget_seconds: float = 40

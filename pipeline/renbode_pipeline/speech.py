@@ -199,7 +199,7 @@ def test_jobs(out_dir: Path, voices: list[Voice]) -> list[Job]:
 
 def _headline(item: dict, lang: str, outlets: int) -> str | None:
     """The headline as a sentence, with how many outlets report it; None while it is not translated."""
-    headline = item.get("title", "") if lang == "en" else (item.get("titles") or {}).get(lang, "")
+    headline = item.get("title", "") if lang == item.get("lang", "en") else (item.get("titles") or {}).get(lang, "")
     headline = " ".join(str(headline).split())
     if not headline or lang not in PHRASES:
         return None

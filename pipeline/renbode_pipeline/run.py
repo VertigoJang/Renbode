@@ -159,6 +159,8 @@ def pick_lead(members: list[dict], sources: dict[str, dict], urgent_ids: frozens
         return (LEAD_ORDER.get(src.get("type", "independent"), 1), int(src.get("tier", 4)), member["published"])
 
     pool = [m for m in members if not _noisy(m["title"])] or members
+    # A headline in English names the story when there is one: it is what the other languages are made from.
+    pool = [m for m in pool if sources[m["source_id"]].get("lang", "en") == "en"] or pool
     pool = [m for m in pool if m["id"] in urgent_ids] or pool
     if len(pool) >= 3:
         words = [tokens(m["title"]) for m in pool]
@@ -189,6 +191,7 @@ def _story(members: list[dict], sources: dict[str, dict], story_id: str, countri
     return {
         "id": story_id,
         "title": lead["title"],
+        "lang": sources[lead["source_id"]].get("lang", "en"),
         "summary": lead.get("summary", ""),
         "published": min(m["published"] for m in members),
         "updated": max(m["published"] for m in members),
@@ -490,7 +493,7 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
     registry = json.loads(settings.conflicts_file.read_text(encoding="utf-8"))["conflicts"]
     cutoff = (now - timedelta(hours=settings.alert_window_hours)).isoformat()
     alerts = [
-        {"story_id": s["id"], "title": s["title"], "titles": s.get("titles", {}), "time": s["updated"],
+        {"story_id": s["id"], "title": s["title"], "lang": s.get("lang", "en"), "titles": s.get("titles", {}), "time": s["updated"],
          "credibility": s["credibility"]["score"], "countries": s["countries"],
          # "Reported by N outlets" is said of newsrooms only.
          "outlets": 0 if s.get("unverified") else len(s["sources"]), **({"unverified": True} if s.get("unverified") else {})}
@@ -706,16 +709,18 @@ def stage_advisories(settings: Settings, fixtures: Path | None, now: datetime, s
 
 def stage_markets(settings: Settings, fixtures: Path | None, now: datetime, state: State, fetch=None) -> dict:
     """Daily market figures (markets.py). Writes markets.json. The keys never reach a report."""
-    fred_key, eia_key = settings.fred_key, settings.eia_key
+    fred_key, eia_key, ecos_key = settings.fred_key, settings.eia_key, settings.ecos_key
     if fetch is None and fixtures:
         folder = fixtures / "markets"
-        fred_key = eia_key = "fixture"
+        fred_key = eia_key = ecos_key = "fixture"
 
         def fetch(url: str, params=None) -> bytes:
             if url == markets_mod.FRED_URL:
                 return (folder / f"fred-{dict(params)['series_id']}.json").read_bytes()
+            if url.startswith(markets_mod.ECOS_URL):
+                return (folder / f"ecos-{url.rsplit('/', 1)[1]}.json").read_bytes()
             return (folder / {markets_mod.EIA_OIL: "eia-oil.json", markets_mod.EIA_GAS: "eia-gas.json", markets_mod.ECB_URL: "ecb.xml"}[url]).read_bytes()
-    items, errors = markets_mod.read_all(fred_key, eia_key, fetch or markets_mod.get)
+    items, errors = markets_mod.read_all(fred_key, eia_key, fetch or markets_mod.get, ecos_key=ecos_key, today=now.date())
     remembered = state.load("markets.json", {})
     doc = markets_mod.publish(items, remembered, errors, now.isoformat())
     state.save("markets.json", remembered)

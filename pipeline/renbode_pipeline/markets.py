@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import urllib.error
+from datetime import timedelta
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -27,12 +28,19 @@ SOURCES = {
     "fred": {"name": "FRED, Federal Reserve Bank of St. Louis", "url": "https://fred.stlouisfed.org/",
              "notice": "This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis."},
     "eia": {"name": "U.S. Energy Information Administration (EIA)", "url": "https://www.eia.gov/opendata/"},
+    "ecos": {"name": "Bank of Korea, Economic Statistics System (ECOS)", "url": "https://ecos.bok.or.kr/"},
     "ecb": {"name": "European Central Bank, euro foreign exchange reference rates", "url": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/"},
 }
 FRED_URL = "https://api.stlouisfed.org/fred/series/observations"
 EIA_OIL = "https://api.eia.gov/v2/petroleum/pri/spt/data/"
 EIA_GAS = "https://api.eia.gov/v2/natural-gas/pri/fut/data/"
 ECB_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml"
+
+ECOS_URL = "https://ecos.bok.or.kr/api/StatisticSearch"
+ECOS_TABLE = "802Y001"   # 1.5.1.1. stock market (daily)
+# (group, id, name, unit, digits, item code in the table)
+ECOS_SERIES = [("indices", "KOSPI", "KOSPI", "", 2, "0001000"), ("indices", "KOSDAQ", "KOSDAQ", "", 2, "0089000")]
+ORDER = ["SP500", "NASDAQCOM", "DJIA", "NIKKEI225", "KOSPI", "KOSDAQ", "VIXCLS", "RBRTE", "RWTC", "RNGWHHD", "DGS10", "DTWEXBGS"]
 
 # (group, id, name, unit, digits). Names are the instruments' own names and are not translated.
 FRED_SERIES = [
@@ -111,6 +119,28 @@ def parse_eia(body: bytes) -> dict[str, list[tuple[str, float]]]:
     return found
 
 
+def ecos_address(key: str, item: str, today) -> str:
+    """The Bank of Korea puts everything in the path, the key too: this address is never written anywhere."""
+    start = (today - timedelta(days=75)).strftime("%Y%m%d")
+    return f"{ECOS_URL}/{urllib.parse.quote(key, safe='')}/json/en/1/60/{ECOS_TABLE}/D/{start}/{today.strftime('%Y%m%d')}/{item}"
+
+
+def parse_ecos(body: bytes) -> list[tuple[str, float]]:
+    """Rows as (day, value). An answer that is a message instead (a wrong key, no data) raises
+    ValueError with the Bank's own code, such as INFO-100."""
+    doc = json.loads(body)
+    if "StatisticSearch" not in doc:
+        raise ValueError(str((doc.get("RESULT") or {}).get("CODE", "no rows"))[:20])
+    rows = []
+    for row in doc["StatisticSearch"].get("row", []):
+        try:
+            day = str(row["TIME"])
+            rows.append((f"{day[:4]}-{day[4:6]}-{day[6:8]}", float(row["DATA_VALUE"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return rows
+
+
 def parse_ecb(body: bytes) -> dict[str, list[tuple[str, float]]]:
     """{currency: [(day, units of it per euro)]}."""
     head = body[:4096].upper()
@@ -142,7 +172,7 @@ def fx_rows(per_euro: dict[str, list[tuple[str, float]]], code: str, dollars_per
     return rows
 
 
-def read_all(fred_key: str, eia_key: str, fetch=get) -> tuple[list[dict], dict[str, str]]:
+def read_all(fred_key: str, eia_key: str, fetch=get, ecos_key: str = "", today=None) -> tuple[list[dict], dict[str, str]]:
     """Every figure that could be read, and for each source that failed, why. A source without
     its key is left out and named as "no key"."""
     items: list[dict] = []
@@ -178,6 +208,21 @@ def read_all(fred_key: str, eia_key: str, fetch=get) -> tuple[list[dict], dict[s
                 errors[f"eia:{entry[1]}"] = problem(exc)
     else:
         errors["eia"] = "no key"
+    if ecos_key and today:
+        for group, ident, name, unit, digits, code in ECOS_SERIES:
+            try:
+                item = _item(group, ident, name, unit, digits, "ecos", parse_ecos(fetch(ecos_address(ecos_key, code, today))))
+                if item:
+                    items.append(item)
+                else:
+                    errors[f"ecos:{ident}"] = "no values"
+            except ValueError as exc:
+                # parse_ecos names the Bank's code; anything else is named by its kind only
+                errors[f"ecos:{ident}"] = str(exc) if str(exc).startswith(("INFO-", "ERROR-")) else type(exc).__name__
+            except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, KeyError, AttributeError, TypeError) as exc:
+                errors[f"ecos:{ident}"] = problem(exc)
+    else:
+        errors["ecos"] = "no key"
     try:
         per_euro = parse_ecb(fetch(ECB_URL))
         for ident, name, code, dollars_per_unit, digits in FX_PAIRS:
@@ -194,7 +239,7 @@ def publish(items: list[dict], remembered: dict[str, dict], errors: dict[str, st
     own date), so one source being away does not empty the page."""
     for item in items:
         remembered[item["id"]] = item
-    order = {ident: place for place, ident in enumerate([s[1] for s in FRED_SERIES] + [s[1] for s in EIA_SERIES] + [p[0] for p in FX_PAIRS])}
+    order = {ident: place for place, ident in enumerate(ORDER + [p[0] for p in FX_PAIRS])}
     shown = sorted((item for ident, item in remembered.items() if ident in order), key=lambda item: order[item["id"]])
     used = {item["source"] for item in shown}
     return {

@@ -26,7 +26,9 @@ SYSTEM = (
     "soften or strengthen any claim: a headline that says 'claims' or 'reportedly' keeps that meaning. "
     "Use the usual news style of each language. Portuguese is Brazilian Portuguese; Chinese is Simplified Chinese. "
     'Answer with JSON only: {"items":[{"n":1,"ko":"...","de":"...","ja":"...","fr":"...","zh":"...","ru":"...",'
-    '"es":"...","pt":"...","ar":"..."}]} with one entry per headline, in the same order.'
+    '"es":"...","pt":"...","ar":"..."}]} with one entry per headline, in the same order. The keys are exactly the '
+    "language codes listed after 'Languages:' (for headlines that are not in English that list has en and "
+    "leaves out the headlines' own language)."
 )
 
 
@@ -34,11 +36,16 @@ def key_of(title: str) -> str:
     return hashlib.sha1(title.encode("utf-8")).hexdigest()[:16]
 
 
-def _valid(entry: object) -> dict[str, str] | None:
+def targets_for(lang: str) -> list[str]:
+    """Every language of the app but the headline's own."""
+    return [code for code in LANGUAGES if code != lang]
+
+
+def _valid(entry: object, targets: list[str] = TARGETS) -> dict[str, str] | None:
     if not isinstance(entry, dict):
         return None
     out = {}
-    for code in TARGETS:
+    for code in targets:
         text = entry.get(code)
         if not isinstance(text, str) or not text.strip() or len(text) > MAX_LENGTH:
             return None
@@ -72,18 +79,26 @@ def translate(settings: Settings, stories: list[dict], memory: dict, budget: dic
     started = clock()
     garbled = 0
     if settings.llm_enabled:
-        for offset in range(0, len(pending), BATCH):
+        # Headlines of one language travel together: what is asked for depends on it.
+        groups: list[list[dict]] = []
+        for story in pending:
+            lang = story.get("lang", "en")
+            if not groups or groups[-1][0].get("lang", "en") != lang or len(groups[-1]) >= BATCH:
+                groups.append([story])
+            else:
+                groups[-1].append(story)
+        for batch in groups:
+            targets = targets_for(batch[0].get("lang", "en"))
             if budget["calls"] >= settings.max_title_calls_per_day:
                 report["errors"].append("daily limit for headline translation reached")
                 break
             if clock() - started > settings.title_time_budget_seconds:
                 break
-            batch = pending[offset:offset + BATCH]
             listing = "\n".join(f"{n}. {story['title']}" for n, story in enumerate(batch, 1))
             budget["calls"] += 1
             report["calls"] += 1
             try:
-                answer = chat(settings, SYSTEM, f"Languages: {', '.join(TARGETS)}\nHeadlines:\n{listing}",
+                answer = chat(settings, SYSTEM, f"Languages: {', '.join(targets)}\nHeadlines:\n{listing}",
                               model=settings.model_for("translate"), temperature=0.1, retries=1,
                               timeout=settings.title_call_timeout)
             except LLMError as exc:
@@ -95,7 +110,7 @@ def translate(settings: Settings, stories: list[dict], memory: dict, budget: dic
             rows = answer.get("items") if isinstance(answer, dict) else None
             for n, story in enumerate(batch, 1):
                 row = next((r for r in rows or [] if isinstance(r, dict) and r.get("n") == n), None)
-                texts = _valid(row)
+                texts = _valid(row, targets)
                 if texts:
                     memory[key_of(story["title"])] = {"t": texts, "at": stamp}
                     report["translated"] += 1

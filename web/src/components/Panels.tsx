@@ -35,8 +35,9 @@ export function ago(iso: string, lang: Lang): string {
 }
 
 /** The headline in the app language when the AI has translated it, else the publisher's own. */
-export function headline(item: { title: string; titles?: Record<string, string> }, lang: Lang): { text: string; translated: boolean } {
-  const text = lang === "en" ? undefined : item.titles?.[lang];
+export function headline(item: { title: string; lang?: string; titles?: Record<string, string> }, lang: Lang): { text: string; translated: boolean } {
+  // Readers of a headline's own language see it as its publisher wrote it.
+  const text = lang === (item.lang ?? "en") ? undefined : item.titles?.[lang];
   return text ? { text, translated: true } : { text: item.title, translated: false };
 }
 

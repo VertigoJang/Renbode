@@ -161,3 +161,15 @@ if leads:
     print(f"    stories with both a feed report and a post: {len(leads)}; the first post came before the first feed report in "
           f"{sum(1 for m in leads if m > 0)}, after it in {sum(1 for m in leads if m < 0)}; median lead of the post {leads[len(leads) // 2]} minutes "
           f"(all: {leads})")
+
+
+# ---- Feeds whose headlines are not in English: which stories they joined, and how the headline reads in English
+foreign_feeds = {"연합뉴스", "자유아시아방송 (RFA)"}
+own = [s for s in stories if s.get("lang", "en") != "en"]
+joined = [s for s in stories if s.get("lang", "en") == "en" and any(src["name"] in foreign_feeds for src in s["sources"])]
+section(f"Not in English: {len(own)} stories keep a headline of their own language; {len(joined)} English-named stories also have such a report")
+for s in own[:25]:
+    print(f"    [{s.get('lang')}] {s['credibility']['score']:3} {s['priority']:6} {[src['name'] for src in s['sources']]} | {s['title'][:90]}")
+    print(f"          en: {(s.get('titles') or {}).get('en', '- (not translated yet)')[:120]}")
+for s in joined[:12]:
+    print(f"    joined: {[src['name'] for src in s['sources']]} | {s['title'][:100]}")

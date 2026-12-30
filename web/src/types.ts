@@ -10,6 +10,8 @@ export interface Story {
   id: string;
   title: string;
   /** The headline in the other app languages, translated by AI. Missing until translated. */
+  /** Language of `title` when it is not English. */
+  lang?: string;
   titles?: Record<string, string>;
   published: string;
   updated: string;
@@ -84,6 +86,8 @@ export interface AircraftFile {
 export interface Alert {
   story_id: string;
   title: string;
+  /** Language of `title` when it is not English. */
+  lang?: string;
   titles?: Record<string, string>;
   time: string;
   credibility: number;

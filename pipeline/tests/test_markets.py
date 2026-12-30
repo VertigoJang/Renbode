@@ -25,6 +25,8 @@ def from_files(url, params=None):
     folder = FIXTURES / "markets"
     if url == markets.FRED_URL:
         return (folder / f"fred-{dict(params)['series_id']}.json").read_bytes()
+    if url.startswith(markets.ECOS_URL):
+        return (folder / f"ecos-{url.rsplit('/', 1)[1]}.json").read_bytes()
     return (folder / {markets.EIA_OIL: "eia-oil.json", markets.EIA_GAS: "eia-gas.json", markets.ECB_URL: "ecb.xml"}[url]).read_bytes()
 
 
@@ -35,22 +37,24 @@ class MarketTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.state = State(self.root / "state")
 
-    def run_stage(self, fetch=from_files, fred=KEY, eia=KEY):
+    def run_stage(self, fetch=from_files, fred=KEY, eia=KEY, ecos=KEY):
         settings = Settings(out_dir=self.root / "data")
-        settings.fred_key, settings.eia_key = fred, eia
+        settings.fred_key, settings.eia_key, settings.ecos_key = fred, eia, ecos
         report = stage_markets(settings, None, NOW, self.state, fetch=fetch)
         return report, json.loads((self.root / "data" / "markets.json").read_text())
 
     def test_every_figure_has_its_day_its_change_and_its_source(self):
         report, doc = self.run_stage()
-        self.assertEqual((report["read"], report["shown"], report["errors"]), (17, 17, {}))
+        self.assertEqual((report["read"], report["shown"], report["errors"]), (19, 19, {}))
         self.assertEqual([group["id"] for group in doc["groups"]], ["indices", "volatility", "energy", "rates", "fx"])
         rows = {item["id"]: item for group in doc["groups"] for item in group["items"]}
         sp = rows["SP500"]
         self.assertEqual((sp["date"], sp["value"], sp["source"]), ("2026-12-29", 6852.34, "fred"))
         self.assertEqual(sp["change"], round((6852.34 - 6840.0) / 6840.0 * 100, 2))   # against the day before; the day written "." is left out
         self.assertEqual(len(sp["series"]), 4)
-        self.assertEqual(set(doc["sources"]), {"fred", "eia", "ecb"})
+        self.assertEqual(set(doc["sources"]), {"fred", "eia", "ecos", "ecb"})
+        self.assertEqual([item["id"] for item in doc["groups"][0]["items"]], ["SP500", "NASDAQCOM", "DJIA", "NIKKEI225", "KOSPI", "KOSDAQ"])
+        self.assertEqual((rows["KOSPI"]["date"], rows["KOSPI"]["value"], rows["KOSPI"]["source"]), ("2026-12-30", 5290.34, "ecos"))
         self.assertIn("FRED", doc["sources"]["fred"]["notice"])                        # the notice FRED asks for travels with the figures
         self.assertTrue(all("error" not in source for source in doc["sources"].values()))
 
@@ -65,8 +69,8 @@ class MarketTests(unittest.TestCase):
         self.assertEqual(asked, [["RBRTE"], ["RWTC"], ["RNGWHHD"]])
 
     def test_without_keys_the_exchange_rates_are_still_shown(self):
-        report, doc = self.run_stage(fred="", eia="")
-        self.assertEqual(report["errors"], {"fred": "no key", "eia": "no key"})
+        report, doc = self.run_stage(fred="", eia="", ecos="")
+        self.assertEqual(report["errors"], {"fred": "no key", "eia": "no key", "ecos": "no key"})
         self.assertEqual([group["id"] for group in doc["groups"]], ["fx"])
         self.assertEqual(set(doc["sources"]), {"ecb"})
 
@@ -76,11 +80,15 @@ class MarketTests(unittest.TestCase):
         def fetch(url, params=None):
             if url == markets.EIA_OIL:
                 raise TimeoutError
+            if url.startswith(markets.ECOS_URL):
+                self.assertIn(KEY, url)                                               # the Bank of Korea wants the key in the path
+                return json.dumps({"RESULT": {"CODE": "INFO-100", "MESSAGE": f"wrong key {KEY}"}}).encode()
             if url == markets.FRED_URL:
                 raise urllib.error.HTTPError(f"{url}?api_key={KEY}", 403, f"Forbidden {KEY}", {}, io.BytesIO(b""))
             return from_files(url, params)
         report, doc = self.run_stage(fetch=fetch)
-        self.assertEqual(report["shown"], 17)                                          # nothing left the page
+        self.assertEqual(report["shown"], 19)                                          # nothing left the page
+        self.assertEqual(report["errors"]["ecos:KOSPI"], "INFO-100")                   # the Bank's code, not its sentence
         self.assertEqual(report["errors"]["eia:RBRTE"], "TimeoutError")
         self.assertEqual(report["errors"]["fred:SP500"], "HTTP 403")
         self.assertTrue(doc["sources"]["fred"]["error"] and doc["sources"]["eia"]["error"])

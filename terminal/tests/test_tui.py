@@ -30,6 +30,22 @@ def sample_folder(tmp: str) -> None:
     (data / "alerts.json").write_text(json.dumps({"alerts": [{"story_id": "s1", "title": story["title"], "titles": story["titles"], "time": now,
                                                               "credibility": 70, "countries": ["SD"], "outlets": 3}]}))
     (data / "meta.json").write_text(json.dumps({"app": "Renbode"}))
+    level = lambda n, **more: {"level": n, "partial": False, "flags": [], "updated": now, "url": "https://example.org/advice", **more}  # noqa: E731
+    (data / "advisories.json").write_text(json.dumps({
+        "generated_at": now,
+        "governments": {"us": {"names": {"en": "United States", "ko": "미국"}}, "gb": {"names": {"en": "United Kingdom", "ko": "영국"}},
+                        "de": {"names": {"en": "Germany", "ko": "독일"}}, "ca": {"names": {"en": "Canada", "ko": "캐나다"}}},
+        "countries": [{"code": "SD", "names": {"en": "Sudan", "ko": "수단"}, "score": 16,
+                       "levels": {"us": level(3, flags=["ordered_departure", "embassy_closed"]), "gb": level(3, partial=True), "de": level(2)}}],
+        "events": [{"time": now, "gov": "us", "code": "SD", "kind": "raised", "from": 2, "to": 3, "names": {"en": "Sudan", "ko": "수단"}}]}))
+    (data / "markets.json").write_text(json.dumps({
+        "generated_at": now,
+        "groups": [{"id": "energy", "items": [{"id": "RBRTE", "group": "energy", "name": "Brent", "unit": "$/bbl", "digits": 2, "source": "eia",
+                                               "date": "2026-12-29", "value": 88.09, "change": -2.24, "series": [84.0, 86.5, 90.11, 88.09]}]},
+                   {"id": "fx", "items": [{"id": "USDKRW", "group": "fx", "name": "USD/KRW", "unit": "", "digits": 1, "source": "ecb",
+                                           "date": "2026-12-30", "value": 1333.396, "change": None, "series": [1333.396]}]}],
+        "sources": {"eia": {"name": "U.S. Energy Information Administration (EIA)", "url": "https://www.eia.gov/"},
+                    "ecb": {"name": "European Central Bank", "url": "https://www.ecb.europa.eu/", "error": True}}}))
 
 
 def one_frame(tmp: str, size: str, lang: str = "ko") -> str:
@@ -37,6 +53,77 @@ def one_frame(tmp: str, size: str, lang: str = "ko") -> str:
     done = subprocess.run([sys.executable, PROGRAM, "--url", tmp, "--lang", lang, "--once", size], capture_output=True, text=True, env=env, timeout=60)
     assert done.returncode == 0, done.stderr
     return done.stdout
+
+
+class SignsAndMarketsTests(unittest.TestCase):
+    """Tabs 4 and 5: what the web app shows under Warnings and Markets."""
+
+    def frame(self, key: str, size: tuple[int, int], lang: str = "ko", more: str = "") -> tuple[str, "tui.App"]:
+        with tempfile.TemporaryDirectory() as tmp:
+            sample_folder(tmp)
+            old = {k: os.environ.get(k) for k in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME")}
+            os.environ.update(XDG_CONFIG_HOME=tmp, XDG_CACHE_HOME=tmp)
+            try:
+                app = tui.App(tui.Link(tmp, []), {}, lang, False)
+                self.assertTrue(app.load_once())
+                for name in key + more:
+                    app.key({"j": "down"}.get(name, name))
+                screen = tui.Screen(*size)
+                app.draw(screen, 0.0)
+                return "\n".join(screen.row_text(y) for y in range(size[1])), app
+            finally:
+                for k, v in old.items():
+                    os.environ.pop(k, None) if v is None else os.environ.update({k: v})
+
+    def test_warning_signs_show_each_governments_level_and_its_steps(self):
+        text, app = self.frame("4", (120, 40))
+        self.assertIn("US GB DE CA", text)
+        self.assertRegex(text, r"수단 +│ 3! 3\* 2  · +│ +16")          # US with a step about staff, UK for parts only, Germany 2, Canada silent
+        self.assertIn("미국", text)
+        self.assertIn("3/3 [###]", text)
+        self.assertIn(app.t("flag_ordered"), text)
+        self.assertIn(app.t("partial"), text)
+        self.assertIn("2 → 3", text)                                      # the change the server saw
+        self.assertIn(app.t("signs_note")[:12], text)                     # a warning, not a forecast
+        self.assertEqual(app.selected_codes(), ["SD"])
+        self.assertEqual(app.sign_link(), "https://example.org/advice")
+
+    def test_markets_show_value_change_day_and_source(self):
+        text, app = self.frame("5", (120, 40))
+        self.assertRegex(text, r"Brent +│ +88\.09 │ +-2\.24% │ 12-29")
+        self.assertRegex(text, r"USD/KRW +│ +1,333\.4 │ +│ 12-30")       # no change known: left empty, not shown as zero
+        self.assertIn("88.09 $/bbl", text)
+        self.assertIn("U.S. Energy Information Administration", text)
+        self.assertIn(app.t("g_energy"), text)
+        self.assertIn(app.t("markets_note")[:10], text)
+        text, _ = self.frame("5", (120, 40), more="j")
+        self.assertIn("European Central Bank –", text)                    # a source that did not answer is marked
+
+    def test_the_reports_list_can_be_searched(self):
+        text, app = self.frame("/", (120, 40), more="공습")
+        self.assertTrue(app.typing)
+        self.assertEqual((app.mode, len(app.stories())), (1, 1))             # found by its Korean headline
+        self.assertIn("/공습_", text)
+        app.key("backspace"), app.key("backspace")
+        for letter in "nothing":
+            app.key(letter)
+        self.assertEqual(len(app.stories()), 0)
+        self.assertTrue(app.key("q"))                                        # while typing, q is a letter and does not quit
+        app.key("esc")
+        self.assertEqual((app.typing, app.query, len(app.stories())), (False, "", 1))
+        text, app = self.frame("/", (120, 40), more="example")               # found by its outlet, whatever the letter case
+        self.assertEqual(len(app.stories()), 1)
+        app.key("enter")
+        self.assertEqual((app.typing, app.query), (False, "example"))        # Enter keeps the search and gives the keys back
+
+    def test_small_terminals_and_every_language_draw_both_tabs(self):
+        for lang in tui.LANGS:
+            for size in ((40, 14), (60, 20), (80, 24), (200, 50)):
+                for key in "45":
+                    text, app = self.frame(key, size, lang)
+                    self.assertIn(app.t("signs" if key == "4" else "markets").upper()[:4], text.upper(), (lang, size, key))
+                    for row in text.split("\n"):
+                        self.assertLessEqual(tui.text_width(re.sub(r"\x1b\[[0-9;]*m", "", row)), size[0], (lang, size, key))
 
 
 class TextTests(unittest.TestCase):
@@ -706,6 +793,10 @@ class OneFrameTests(unittest.TestCase):
                 screen = tui.Screen(120, 40)
                 app.key("3")
                 self.assertEqual(app.mode, 2)
+                app.key("tab")
+                self.assertEqual(app.mode, 3)                      # warning signs
+                app.key("5")
+                self.assertEqual(app.mode, 4)                      # markets
                 app.key("tab")
                 self.assertEqual(app.mode, 0)
                 app.key("g")

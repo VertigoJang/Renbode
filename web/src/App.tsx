@@ -60,9 +60,10 @@ function alertLines(alert: Alert, lang: Lang): Line[] {
   const tail = (alert.outlets ?? 0) >= 2 ? ` ${t(lang, "reportedBy").replace("{n}", String(alert.outlets))}` : "";
   const here = LANG_INFO[lang].bcp47;
   const label = t(lang, alert.unverified ? "tagUnverified" : "breaking");  // never "breaking" for what no newsroom reports yet
-  if (shown.translated || lang === "en") return [{ text: `${label}. ${shown.text}.${tail}`, bcp47: here }];
+  const own = (alert.lang ?? "en") as Lang;
+  if (shown.translated || lang === own) return [{ text: `${label}. ${shown.text}.${tail}`, bcp47: here }];
   // No translation yet: say the label in the app language, then the headline in its own.
-  return [{ text: `${label}.`, bcp47: here }, { text: alert.title, bcp47: "en-US" }];
+  return [{ text: `${label}.`, bcp47: here }, { text: alert.title, bcp47: LANG_INFO[own]?.bcp47 ?? "en-US" }];
 }
 
 /** How long a new alert may wait for the server's sound file before the device's voice reads it. */

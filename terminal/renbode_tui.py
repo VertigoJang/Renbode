@@ -49,7 +49,7 @@ import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.10.0"
+VERSION = "0.11.0"
 REFRESH_SECONDS = 30
 ALERT_MAX_AGE = 6 * 3600
 STALE_NEWS = 15 * 60
@@ -65,6 +65,8 @@ SGR = {NORMAL: "\x1b[0m", BOLD: "\x1b[0;1m", DIM: "\x1b[0;2m", REVERSE: "\x1b[0;
 
 TEXT = {
     "en": {
+        "signs": "Warnings", "markets": "Markets", "flag_ordered": "Staff ordered to leave", "flag_authorized": "Staff allowed to leave", "flag_leave": "Citizens told to leave now", "flag_closed": "Embassy closed", "partial": "parts", "signs_note": "A government pulling out its people is a strong warning, not a forecast of war.", "markets_note": "Daily values, not live prices. The date beside each figure is the day it is from; the change is against the value before it.", "g_indices": "Share indices", "g_volatility": "Volatility", "g_energy": "Oil and gas", "g_rates": "Interest and dollar", "g_fx": "Exchange rates",
+        "search": "Search reports",
         "briefing": "Briefing", "unverified": "Unverified", "reports": "Reports", "conflicts": "Conflicts", "breaking": "Breaking", "events": "Events",
         "aircraft": "Aircraft", "live": "live", "connecting": "connecting…", "offline": "no connection", "stale": "out of date",
         "status": "Status", "sources": "Sources", "server": "Server", "centre": "Centre", "detail": "Detail", "voice": "Voice",
@@ -81,9 +83,11 @@ TEXT = {
         "kind_auto": "auto", "kind_f1": "female", "kind_m1": "male", "kind_gemini": "Gemini", "kind_device": "device", "no_player": "no player program",
         "sound_fetch": "sound file not received", "sound_play": "{name} could not play it",
         "no_sound": "no sound file yet",
-        "help": "Tab 1 2 3 view  ↑↓ move  PgUp PgDn scroll  Enter go  ←→ turn  +/- zoom  g globe  l language  v voice  s speaker  a aircraft  r rotate  o open  q quit",
+        "help": "Tab 1-5 view  ↑↓ move  PgUp PgDn scroll  Enter go  ←→ turn  +/- zoom  g globe  l language  v voice  s speaker  a aircraft  r rotate  o open  q quit",
     },
     "ko": {
+        "signs": "징후", "markets": "시장", "flag_ordered": "인원 철수 명령", "flag_authorized": "인원 자진 출국 허가", "flag_leave": "자국민 즉시 출국 권고", "flag_closed": "대사관 폐쇄", "partial": "일부 지역", "signs_note": "정부가 자국 인원을 빼는 것은 강한 경고이지, 전쟁 예고는 아닙니다.", "markets_note": "하루 단위 값이며 실시간 시세가 아닙니다. 각 값 옆의 날짜가 기준일이고, 변동률은 바로 앞 값과 비교한 것입니다.", "g_indices": "주가지수", "g_volatility": "변동성", "g_energy": "유가·가스", "g_rates": "금리·달러", "g_fx": "환율",
+        "search": "보도 검색",
         "briefing": "브리핑", "unverified": "미확인", "reports": "보도", "conflicts": "분쟁", "breaking": "속보", "events": "사건",
         "aircraft": "군용기", "live": "실시간", "connecting": "연결 중…", "offline": "연결 끊김", "stale": "갱신 지연",
         "status": "상태", "sources": "출처", "server": "서버", "centre": "중심", "detail": "상세", "voice": "음성",
@@ -100,9 +104,11 @@ TEXT = {
         "kind_auto": "자동", "kind_f1": "여성", "kind_m1": "남성", "kind_gemini": "Gemini", "kind_device": "기기", "no_player": "재생 프로그램 없음",
         "sound_fetch": "음성 파일을 받지 못함", "sound_play": "{name} 재생 실패",
         "no_sound": "음성 파일이 아직 없음",
-        "help": "Tab 1 2 3 화면  ↑↓ 이동  PgUp PgDn 넘기기  Enter 이동  ←→ 돌리기  +/- 확대  g 지구본  l 언어  v 음성  s 목소리  a 군용기  r 회전  o 열기  q 종료",
+        "help": "Tab 1-5 화면  ↑↓ 이동  PgUp PgDn 넘기기  Enter 이동  ←→ 돌리기  +/- 확대  g 지구본  l 언어  v 음성  s 목소리  a 군용기  r 회전  o 열기  q 종료",
     },
     "de": {
+        "signs": "Warnungen", "markets": "Märkte", "flag_ordered": "Personal abgezogen", "flag_authorized": "Ausreise des Personals erlaubt", "flag_leave": "Bürger sollen sofort ausreisen", "flag_closed": "Botschaft geschlossen", "partial": "Teile", "signs_note": "Zieht eine Regierung ihre Leute ab, ist das eine starke Warnung, keine Vorhersage eines Krieges.", "markets_note": "Tageswerte, keine Echtzeitkurse. Das Datum neben jedem Wert ist sein Stichtag; die Veränderung bezieht sich auf den Wert davor.", "g_indices": "Aktienindizes", "g_volatility": "Volatilität", "g_energy": "Öl und Gas", "g_rates": "Zinsen und Dollar", "g_fx": "Wechselkurse",
+        "search": "Meldungen suchen",
         "briefing": "Briefing", "unverified": "Unbestätigt", "reports": "Meldungen", "conflicts": "Konflikte", "breaking": "Eilmeldung", "events": "Ereignisse",
         "aircraft": "Flugzeuge", "live": "live", "connecting": "Verbindung…", "offline": "keine Verbindung", "stale": "veraltet",
         "status": "Status", "sources": "Quellen", "server": "Server", "centre": "Mitte", "detail": "Details", "voice": "Stimme",
@@ -119,9 +125,11 @@ TEXT = {
         "kind_auto": "automatisch", "kind_f1": "weiblich", "kind_m1": "männlich", "kind_gemini": "Gemini", "kind_device": "Gerät", "no_player": "kein Abspielprogramm",
         "sound_fetch": "Tondatei nicht erhalten", "sound_play": "{name} konnte sie nicht abspielen",
         "no_sound": "noch keine Tondatei",
-        "help": "Tab 1 2 3 Ansicht  ↑↓ bewegen  Bild↑↓ blättern  Enter hin  ←→ drehen  +/- Zoom  g Globus  l Sprache  v Stimme  s Sprecher  a Flugzeuge  r Drehung  o öffnen  q Ende",
+        "help": "Tab 1-5 Ansicht  ↑↓ bewegen  Bild↑↓ blättern  Enter hin  ←→ drehen  +/- Zoom  g Globus  l Sprache  v Stimme  s Sprecher  a Flugzeuge  r Drehung  o öffnen  q Ende",
     },
     "ja": {
+        "signs": "兆候", "markets": "市場", "flag_ordered": "職員に退避命令", "flag_authorized": "職員の自主退避を許可", "flag_leave": "自国民に即時出国を勧告", "flag_closed": "大使館閉鎖", "partial": "一部地域", "signs_note": "政府が自国の職員を退避させるのは強い警告であり、戦争の予告ではありません。", "markets_note": "日次の値であり、リアルタイムの相場ではありません。各値の横の日付が基準日で、変化率は直前の値との比較です。", "g_indices": "株価指数", "g_volatility": "ボラティリティ", "g_energy": "原油・ガス", "g_rates": "金利・ドル", "g_fx": "為替レート",
+        "search": "報道を検索",
         "briefing": "ブリーフィング", "unverified": "未確認", "reports": "報道", "conflicts": "紛争", "breaking": "速報", "events": "事案",
         "aircraft": "軍用機", "live": "ライブ", "connecting": "接続中…", "offline": "接続なし", "stale": "更新遅延",
         "status": "状態", "sources": "出典", "server": "サーバー", "centre": "中心", "detail": "詳細", "voice": "音声",
@@ -138,9 +146,11 @@ TEXT = {
         "kind_auto": "自動", "kind_f1": "女性", "kind_m1": "男性", "kind_gemini": "Gemini", "kind_device": "端末", "no_player": "再生プログラムなし",
         "sound_fetch": "音声ファイルを取得できず", "sound_play": "{name} で再生できず",
         "no_sound": "音声ファイルはまだありません",
-        "help": "Tab 1 2 3 画面  ↑↓ 移動  PgUp PgDn 送り  Enter 移動  ←→ 回す  +/- 拡大  g 地球儀  l 言語  v 音声  s 話者  a 軍用機  r 回転  o 開く  q 終了",
+        "help": "Tab 1-5 画面  ↑↓ 移動  PgUp PgDn 送り  Enter 移動  ←→ 回す  +/- 拡大  g 地球儀  l 言語  v 音声  s 話者  a 軍用機  r 回転  o 開く  q 終了",
     },
     "fr": {
+        "signs": "Alertes", "markets": "Marchés", "flag_ordered": "Départ du personnel ordonné", "flag_authorized": "Départ du personnel autorisé", "flag_leave": "Citoyens appelés à partir immédiatement", "flag_closed": "Ambassade fermée", "partial": "certaines zones", "signs_note": "Un gouvernement qui retire son personnel donne un avertissement fort, pas une prévision de guerre.", "markets_note": "Valeurs quotidiennes, pas des cours en direct. La date à côté de chaque valeur est son jour de référence ; la variation est calculée par rapport à la valeur précédente.", "g_indices": "Indices boursiers", "g_volatility": "Volatilité", "g_energy": "Pétrole et gaz", "g_rates": "Taux et dollar", "g_fx": "Taux de change",
+        "search": "Rechercher dans les articles",
         "briefing": "Briefing", "unverified": "Non confirmé", "reports": "Dépêches", "conflicts": "Conflits", "breaking": "Dernière minute", "events": "Événements",
         "aircraft": "Aéronefs", "live": "en direct", "connecting": "connexion…", "offline": "pas de connexion", "stale": "données anciennes",
         "status": "État", "sources": "Sources", "server": "Serveur", "centre": "Centre", "detail": "Détail", "voice": "Voix",
@@ -157,9 +167,11 @@ TEXT = {
         "kind_auto": "auto", "kind_f1": "féminine", "kind_m1": "masculine", "kind_gemini": "Gemini", "kind_device": "appareil", "no_player": "aucun lecteur audio",
         "sound_fetch": "fichier son non reçu", "sound_play": "{name} n'a pas pu le lire",
         "no_sound": "pas encore de fichier son",
-        "help": "Tab 1 2 3 vue  ↑↓ bouger  PgUp PgDn défiler  Entrée aller  ←→ tourner  +/- zoom  g globe  l langue  v voix  s locuteur  a aéronefs  r rotation  o ouvrir  q quitter",
+        "help": "Tab 1-5 vue  ↑↓ bouger  PgUp PgDn défiler  Entrée aller  ←→ tourner  +/- zoom  g globe  l langue  v voix  s locuteur  a aéronefs  r rotation  o ouvrir  q quitter",
     },
     "zh": {
+        "signs": "征兆", "markets": "市场", "flag_ordered": "下令撤离人员", "flag_authorized": "允许人员自愿撤离", "flag_leave": "要求公民立即离境", "flag_closed": "使馆关闭", "partial": "部分地区", "signs_note": "政府撤走本国人员是强烈的警告，并不是对战争的预告。", "markets_note": "这是每日数值，不是实时行情。每个数值旁的日期是其基准日，涨跌幅是与前一个数值相比。", "g_indices": "股指", "g_volatility": "波动率", "g_energy": "石油和天然气", "g_rates": "利率与美元", "g_fx": "汇率",
+        "search": "搜索报道",
         "briefing": "简报", "unverified": "未证实", "reports": "报道", "conflicts": "冲突", "breaking": "突发", "events": "事件",
         "aircraft": "军机", "live": "实时", "connecting": "连接中…", "offline": "无连接", "stale": "数据过期",
         "status": "状态", "sources": "来源", "server": "服务器", "centre": "中心", "detail": "详情", "voice": "语音",
@@ -176,9 +188,11 @@ TEXT = {
         "kind_auto": "自动", "kind_f1": "女声", "kind_m1": "男声", "kind_gemini": "Gemini", "kind_device": "本机", "no_player": "没有播放程序",
         "sound_fetch": "未收到声音文件", "sound_play": "{name} 无法播放",
         "no_sound": "还没有声音文件",
-        "help": "Tab 1 2 3 画面  ↑↓ 移动  PgUp PgDn 翻页  Enter 前往  ←→ 转动  +/- 缩放  g 地球  l 语言  v 语音  s 发音人  a 军机  r 旋转  o 打开  q 退出",
+        "help": "Tab 1-5 画面  ↑↓ 移动  PgUp PgDn 翻页  Enter 前往  ←→ 转动  +/- 缩放  g 地球  l 语言  v 语音  s 发音人  a 军机  r 旋转  o 打开  q 退出",
     },
     "ru": {
+        "signs": "Признаки", "markets": "Рынки", "flag_ordered": "Персоналу приказано уехать", "flag_authorized": "Персоналу разрешено уехать", "flag_leave": "Гражданам советуют уехать немедленно", "flag_closed": "Посольство закрыто", "partial": "часть страны", "signs_note": "Когда правительство вывозит своих людей, это серьёзное предупреждение, а не прогноз войны.", "markets_note": "Это дневные значения, а не котировки в реальном времени. Дата рядом с каждым значением — день, к которому оно относится; изменение считается к предыдущему значению.", "g_indices": "Фондовые индексы", "g_volatility": "Волатильность", "g_energy": "Нефть и газ", "g_rates": "Ставки и доллар", "g_fx": "Курсы валют",
+        "search": "Поиск по сообщениям",
         "briefing": "Сводка", "unverified": "Не подтверждено", "reports": "Сообщения", "conflicts": "Конфликты", "breaking": "Срочно", "events": "События",
         "aircraft": "Авиация", "live": "эфир", "connecting": "соединение…", "offline": "нет связи", "stale": "данные устарели",
         "status": "Состояние", "sources": "Источники", "server": "Сервер", "centre": "Центр", "detail": "Подробности", "voice": "Голос",
@@ -195,9 +209,11 @@ TEXT = {
         "kind_auto": "авто", "kind_f1": "женский", "kind_m1": "мужской", "kind_gemini": "Gemini", "kind_device": "устройство", "no_player": "нет программы воспроизведения",
         "sound_fetch": "звуковой файл не получен", "sound_play": "{name} не смог воспроизвести",
         "no_sound": "звукового файла пока нет",
-        "help": "Tab 1 2 3 вид  ↑↓ движение  PgUp PgDn листать  Enter перейти  ←→ повернуть  +/- масштаб  g шар  l язык  v голос  s диктор  a авиация  r вращение  o открыть  q выход",
+        "help": "Tab 1-5 вид  ↑↓ движение  PgUp PgDn листать  Enter перейти  ←→ повернуть  +/- масштаб  g шар  l язык  v голос  s диктор  a авиация  r вращение  o открыть  q выход",
     },
     "es": {
+        "signs": "Señales", "markets": "Mercados", "flag_ordered": "Salida del personal ordenada", "flag_authorized": "Salida del personal autorizada", "flag_leave": "Piden a sus ciudadanos salir ya", "flag_closed": "Embajada cerrada", "partial": "algunas zonas", "signs_note": "Que un gobierno retire a su gente es una advertencia fuerte, no un pronóstico de guerra.", "markets_note": "Valores diarios, no precios en tiempo real. La fecha junto a cada cifra es su día de referencia; la variación es respecto al valor anterior.", "g_indices": "Índices bursátiles", "g_volatility": "Volatilidad", "g_energy": "Petróleo y gas", "g_rates": "Tipos y dólar", "g_fx": "Tipos de cambio",
+        "search": "Buscar noticias",
         "briefing": "Resumen", "unverified": "Sin confirmar", "reports": "Informes", "conflicts": "Conflictos", "breaking": "Última hora", "events": "Sucesos",
         "aircraft": "Aeronaves", "live": "en vivo", "connecting": "conectando…", "offline": "sin conexión", "stale": "datos antiguos",
         "status": "Estado", "sources": "Fuentes", "server": "Servidor", "centre": "Centro", "detail": "Detalle", "voice": "Voz",
@@ -214,9 +230,11 @@ TEXT = {
         "kind_auto": "auto", "kind_f1": "femenina", "kind_m1": "masculina", "kind_gemini": "Gemini", "kind_device": "dispositivo", "no_player": "sin reproductor",
         "sound_fetch": "archivo de sonido no recibido", "sound_play": "{name} no pudo reproducirlo",
         "no_sound": "aún no hay archivo de sonido",
-        "help": "Tab 1 2 3 vista  ↑↓ mover  PgUp PgDn pasar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  s locutor  a aeronaves  r rotación  o abrir  q salir",
+        "help": "Tab 1-5 vista  ↑↓ mover  PgUp PgDn pasar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  s locutor  a aeronaves  r rotación  o abrir  q salir",
     },
     "pt": {
+        "signs": "Sinais", "markets": "Mercados", "flag_ordered": "Saída do pessoal ordenada", "flag_authorized": "Saída do pessoal autorizada", "flag_leave": "Cidadãos orientados a sair já", "flag_closed": "Embaixada fechada", "partial": "algumas áreas", "signs_note": "Um governo retirar o seu pessoal é um alerta forte, não uma previsão de guerra.", "markets_note": "Valores diários, não cotações em tempo real. A data ao lado de cada número é o dia de referência; a variação é em relação ao valor anterior.", "g_indices": "Índices de ações", "g_volatility": "Volatilidade", "g_energy": "Petróleo e gás", "g_rates": "Juros e dólar", "g_fx": "Câmbio",
+        "search": "Buscar notícias",
         "briefing": "Resumo", "unverified": "Não confirmado", "reports": "Relatos", "conflicts": "Conflitos", "breaking": "Urgente", "events": "Eventos",
         "aircraft": "Aeronaves", "live": "ao vivo", "connecting": "conectando…", "offline": "sem conexão", "stale": "dados antigos",
         "status": "Estado", "sources": "Fontes", "server": "Servidor", "centre": "Centro", "detail": "Detalhe", "voice": "Voz",
@@ -233,9 +251,11 @@ TEXT = {
         "kind_auto": "auto", "kind_f1": "feminina", "kind_m1": "masculina", "kind_gemini": "Gemini", "kind_device": "dispositivo", "no_player": "sem reprodutor",
         "sound_fetch": "ficheiro de som não recebido", "sound_play": "{name} não conseguiu reproduzir",
         "no_sound": "ainda sem ficheiro de som",
-        "help": "Tab 1 2 3 tela  ↑↓ mover  PgUp PgDn rolar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  s locutor  a aeronaves  r rotação  o abrir  q sair",
+        "help": "Tab 1-5 tela  ↑↓ mover  PgUp PgDn rolar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  s locutor  a aeronaves  r rotação  o abrir  q sair",
     },
     "ar": {
+        "signs": "مؤشرات", "markets": "الأسواق", "flag_ordered": "أمر بمغادرة الموظفين", "flag_authorized": "السماح بمغادرة الموظفين", "flag_leave": "دعوة المواطنين إلى المغادرة فورًا", "flag_closed": "السفارة مغلقة", "partial": "بعض المناطق", "signs_note": "سحب حكومةٍ لموظفيها تحذير قوي، وليس توقعًا بالحرب.", "markets_note": "قيم يومية وليست أسعارًا لحظية. التاريخ بجانب كل قيمة هو يومها المرجعي، والتغيّر محسوب مقارنةً بالقيمة السابقة.", "g_indices": "مؤشرات الأسهم", "g_volatility": "التقلب", "g_energy": "النفط والغاز", "g_rates": "الفائدة والدولار", "g_fx": "أسعار الصرف",
+        "search": "ابحث في التقارير",
         "briefing": "الموجز", "unverified": "غير مؤكد", "reports": "التقارير", "conflicts": "النزاعات", "breaking": "عاجل", "events": "الأحداث",
         "aircraft": "الطائرات", "live": "مباشر", "connecting": "جارٍ الاتصال…", "offline": "لا اتصال", "stale": "بيانات قديمة",
         "status": "الحالة", "sources": "المصادر", "server": "الخادم", "centre": "المركز", "detail": "التفاصيل", "voice": "الصوت",
@@ -252,7 +272,7 @@ TEXT = {
         "kind_auto": "تلقائي", "kind_f1": "أنثوي", "kind_m1": "ذكوري", "kind_gemini": "Gemini", "kind_device": "الجهاز", "no_player": "لا يوجد برنامج تشغيل",
         "sound_fetch": "لم يصل ملف الصوت", "sound_play": "تعذّر التشغيل بواسطة {name}",
         "no_sound": "لا يوجد ملف صوتي بعد",
-        "help": "Tab 1 2 3 view  ↑↓ move  PgUp PgDn scroll  Enter go  ←→ turn  +/- zoom  g globe  l language  v voice  s القارئ  a aircraft  r rotate  o open  q quit",
+        "help": "Tab 1-5 view  ↑↓ move  PgUp PgDn scroll  Enter go  ←→ turn  +/- zoom  g globe  l language  v voice  s القارئ  a aircraft  r rotate  o open  q quit",
     },
 }
 
@@ -518,6 +538,10 @@ COAST = (
 
 
 # ---- text width ----------------------------------------------------------------------------------
+GOVERNMENTS = ("us", "gb", "de", "ca")   # the order of the columns in the warning-signs list
+FLAG_KEYS = {"ordered_departure": "flag_ordered", "authorized_departure": "flag_authorized", "leave_now": "flag_leave", "embassy_closed": "flag_closed"}
+
+
 def char_width(ch: str) -> int:
     if unicodedata.combining(ch) or unicodedata.category(ch) in ("Mn", "Me", "Cf"):
         return 0
@@ -1095,6 +1119,8 @@ class Source:
             "conflicts": self.json("data/conflicts.json", {"conflicts": []}).get("conflicts", []),
             "aircraft": self.json("data/aircraft.json", {}) or None,
             "listen": self.json("data/listen.json", {}),
+            "advisories": self.json("data/advisories.json", {}) or None,
+            "markets": self.json("data/markets.json", {}) or None,
         }
 
     def answers(self) -> bool:
@@ -1456,9 +1482,11 @@ class App:
         self.picture_cell: tuple[float, float] | None = None    # a character's size in pixels, when the terminal shows pictures
         self.picture: tuple[int, int, int, int] | None = None   # where this frame wants the globe's picture (x, y, columns, rows)
         self.icon: tuple[int, int] | None = None                # where this frame wants the mark (x, y)
-        self.mode = 1                   # 0 briefing, 1 reports, 2 conflicts
-        self.pick = [0, 0, 0]           # selected row of the reports and conflicts lists
-        self.list_top = [0, 0, 0]
+        self.mode = 1                   # 0 briefing, 1 reports, 2 conflicts, 3 warning signs, 4 markets
+        self.pick = [0] * 5             # selected row of each list
+        self.query = ""                 # what the reports list is searched for ("/")
+        self.typing = False             # keys go into the search until Enter or Esc
+        self.list_top = [0] * 5
         self.detail_scroll = 0
         self.only = ""                  # "" for the full layout, "globe" or "detail" for one thing on the whole screen
         self.show_planes = bool(config.get("planes", True))
@@ -1487,7 +1515,7 @@ class App:
         return self.t("day").format(n=round(seconds / 86400))
 
     def title(self, item: dict) -> tuple[str, bool]:
-        text = None if self.lang == "en" else (item.get("titles") or {}).get(self.lang)
+        text = None if self.lang == item.get("lang", "en") else (item.get("titles") or {}).get(self.lang)
         shown, translated = (text, True) if text else (item.get("title", ""), False)
         if item.get("unverified"):  # only reporters' or analysts' accounts say it: marked wherever it is shown
             shown = f"[{self.t('unverified')}] {shown}"
@@ -1587,7 +1615,8 @@ class App:
         elif self.mode == 1 and self.stories():
             story = self.stories()[min(self.pick[1], len(self.stories()) - 1)]
             sounds = (listen.get("stories") or {}).get(story.get("id"))
-            lang = self.lang if self.lang == "en" or (story.get("titles") or {}).get(self.lang) else "en"
+            own = story.get("lang", "en")
+            lang = self.lang if self.lang == own or (story.get("titles") or {}).get(self.lang) else own
         if not isinstance(sounds, dict) or not self.voice.players:
             return None
         have = [voice for voice, by_lang in sounds.items() if isinstance(by_lang, dict) and isinstance(by_lang.get(lang), str) and self.voice.can_play(by_lang[lang])]
@@ -1644,11 +1673,11 @@ class App:
                     continue  # the server is still making this alert's sound file
             self.pending.pop(alert["story_id"], None)
             self.heard.add(alert["story_id"])
-            if translated or self.lang == "en":
+            if translated or self.lang == alert.get("lang", "en"):
                 tail = f" {self.t('outlets').format(n=alert['outlets'])}" if (alert.get("outlets") or 0) >= 2 else ""
                 words = [(f"{self.t('breaking')}. {text}.{tail}", self.lang)]
             else:
-                words = [(self.t("breaking") + ".", self.lang), (alert["title"], "en")]
+                words = [(self.t("breaking") + ".", self.lang), (alert["title"], alert.get("lang", "en"))]
             if sound:
                 self.voice.play(self.link.source, sound, words)
             else:
@@ -1700,13 +1729,43 @@ class App:
             time.sleep(REFRESH_SECONDS if ok else 8)
 
     # -- what is selected --
-    def stories(self) -> list[dict]:
+    def all_stories(self) -> list[dict]:
         return (self.data or {}).get("stories", {}).get("stories", [])
+
+    def stories(self) -> list[dict]:
+        """The reports list: every story, or while a search is typed those whose headline (original
+        or in the chosen language) or outlets contain it."""
+        found = self.all_stories()
+        words = self.query.strip().lower()
+        if not words:
+            return found
+        return [s for s in found if words in " ".join([s.get("title", ""), (s.get("titles") or {}).get(self.lang, "")]
+                                                      + [o.get("name", "") for o in s.get("sources", [])]).lower()]
 
     def conflicts(self) -> list[dict]:
         return (self.data or {}).get("conflicts", [])
 
+    def signs(self) -> list[dict]:
+        """Countries some government warns about, strongest first (the server's order)."""
+        return ((self.data or {}).get("advisories") or {}).get("countries") or []
+
+    def market_rows(self) -> list[tuple[str, dict]]:
+        """Every market figure with the group it belongs to, in the server's order."""
+        groups = ((self.data or {}).get("markets") or {}).get("groups") or []
+        return [(group.get("id", ""), item) for group in groups for item in group.get("items", [])]
+
+    def sign_link(self) -> str:
+        """The page of the government that warns most strongly about the selected country."""
+        rows = self.signs()
+        if not rows:
+            return ""
+        levels = rows[min(self.pick[3], len(rows) - 1)].get("levels") or {}
+        best = max(levels.values(), key=lambda level: (level.get("level", 0), len(level.get("flags") or [])), default={})
+        return best.get("url") or ""
+
     def selected_codes(self) -> list[str]:
+        if self.mode == 3 and self.signs():
+            return [self.signs()[min(self.pick[3], len(self.signs()) - 1)].get("code", "")]
         if self.mode == 2 and self.conflicts():
             return self.conflicts()[min(self.pick[2], len(self.conflicts()) - 1)].get("countries", [])
         if self.stories():
@@ -1847,7 +1906,7 @@ class App:
             return [(self.t("none") if self.data else self.t(self.state), DIM)]
         lines: list[tuple[str, int]] = [(self.ago(brief.get("generated_at", "")), DIM), ("", NORMAL)]
         lines += [(part, BOLD) for part in wrap(doc.get("headline", ""), width)]
-        names = {s["id"]: s for s in self.stories()}
+        names = {s["id"]: s for s in self.all_stories()}
         for section in doc.get("sections", []):
             lines.append(("", NORMAL))
             if section.get("title"):
@@ -1904,6 +1963,63 @@ class App:
                     parts = wrap(f"{report['title']} ({report['source']}, {self.ago(report.get('published', ''))})", width - 2)
                     lines += [(("· " if n == 0 else "  ") + part, DIM) for n, part in enumerate(parts)]
             return self.t("detail"), lines
+        if self.mode == 3:
+            signs = self.signs()
+            if not signs:
+                return self.t("detail"), [(self.t("none"), DIM)]
+            country = signs[min(self.pick[3], len(signs) - 1)]
+            advisories = self.data.get("advisories") or {}
+            governments = advisories.get("governments") or {}
+
+            def government(gov: str) -> str:
+                names = (governments.get(gov) or {}).get("names") or {}
+                return names.get(self.lang) or names.get("en") or gov.upper()
+            lines += [(part, BOLD) for part in wrap((country.get("names") or {}).get(self.lang) or (country.get("names") or {}).get("en", ""), width)]
+            lines.append(("", NORMAL))
+            levels = country.get("levels") or {}
+            label = max([text_width(government(gov)) for gov in levels] + [4])
+            for gov in GOVERNMENTS:
+                level = levels.get(gov)
+                if not level:
+                    continue
+                steps = ", ".join(self.t(FLAG_KEYS[flag]) for flag in level.get("flags") or [] if flag in FLAG_KEYS)
+                grade = int(level.get("level", 0))
+                field(government(gov), f"{grade}/3 [{'#' * grade}{'-' * (3 - grade)}]" + (f" ({self.t('partial')})" if level.get("partial") else "")
+                      + (f"  {self.ago(level['updated'])}" if level.get("updated") else ""))
+                if steps:
+                    lines += [(" " * (label + 3) + part, BOLD) for part in wrap("! " + steps, max(8, width - label - 3))]
+            changes = [event for event in advisories.get("events") or [] if event.get("code") == country.get("code")]
+            for event in changes[:8]:
+                what = self.t(FLAG_KEYS[event["flag"]]) if event.get("kind") == "flag" and event.get("flag") in FLAG_KEYS else f"{event.get('from', '?')} → {event.get('to', '?')}"
+                lines += [("", NORMAL)] if event is changes[0] else []
+                lines += [(part, DIM) for part in wrap(f"· {self.ago(event.get('time', ''))}  {government(event.get('gov', ''))}: {what}", width)]
+            lines.append(("", NORMAL))
+            lines += [(part, DIM) for part in wrap(self.t("signs_note"), width)]
+            return self.t("detail"), lines
+        if self.mode == 4:
+            rows = self.market_rows()
+            if not rows:
+                return self.t("detail"), [(self.t("none"), DIM)]
+            group, item = rows[min(self.pick[4], len(rows) - 1)]
+            markets = self.data.get("markets") or {}
+            source = (markets.get("sources") or {}).get(item.get("source", "")) or {}
+            change = item.get("change")
+            lines += [(part, BOLD) for part in wrap(item.get("name", ""), width)]
+            lines.append((self.t("g_" + group) if "g_" + group in TEXT["en"] else group, DIM))
+            lines.append(("", NORMAL))
+            lines.append((f"{item.get('value', 0):,.{int(item.get('digits', 2))}f} {item.get('unit', '')}".rstrip(), BOLD))
+            lines.append((("" if change is None else f"{change:+.2f}%   ") + str(item.get("date", "")), NORMAL))
+            series = [v for v in item.get("series") or [] if isinstance(v, (int, float))][-max(2, min(width, 30)):]
+            if len(series) >= 2:
+                low, span = min(series), (max(series) - min(series)) or 1
+                lines.append(("".join("▁▂▃▄▅▆▇█"[min(7, int((v - low) / span * 8))] for v in series), NORMAL))
+            lines.append(("", NORMAL))
+            lines += [(part, DIM) for part in wrap(source.get("name", "") + (" –" if source.get("error") else ""), width)]
+            if source.get("notice"):
+                lines += [(part, DIM) for part in wrap(source["notice"], width)]
+            lines.append(("", NORMAL))
+            lines += [(part, DIM) for part in wrap(self.t("markets_note"), width)]
+            return self.t("detail"), lines
         conflicts = self.conflicts()
         if not conflicts:
             return self.t("detail"), [(self.t("none"), DIM)]
@@ -1913,7 +2029,7 @@ class App:
         lines.append(("", NORMAL))
         field(self.t("place"), ", ".join(self.country(c) for c in conflict.get("countries", [])) or "–")
         field(self.t("reports"), str(conflict.get("report_count") or conflict.get("story_count") or 0))
-        stories = {s["id"]: s for s in self.stories()}
+        stories = {s["id"]: s for s in self.all_stories()}
         for row in conflict.get("timeline", []):
             text, _ = self.title(stories.get(row["story_id"], {"title": row.get("title", "")}))
             lines.append(("", NORMAL))
@@ -1927,7 +2043,7 @@ class App:
         """The reports list, or the conflicts list, with the selected row reversed."""
         inner_w, inner_h = width - 2, height - 2
         self.links = []
-        which = 2 if self.mode == 2 else 1
+        which = self.mode if self.mode in (2, 3, 4) else 1
         rows: list[str] = []
         if which == 1:
             stories = self.stories()
@@ -1938,7 +2054,26 @@ class App:
                     tail = f" │ {story.get('report_count', 1):>3}"
                 head = f"{n:>2} {PRIORITY_MARK.get(story.get('priority'), '○')} "
                 rows.append(head + pad(self.title(story)[0], inner_w - text_width(head) - text_width(tail)) + tail)
-            title = f"{self.t('reports')} ({len(stories)})"
+            title = f"{self.t('reports')} ({len(stories)})" + (f"  /{self.query}{'_' if self.typing else ''}" if self.query or self.typing else "")
+        elif which == 3:
+            for n, country in enumerate(self.signs(), 1):
+                levels = country.get("levels") or {}
+                # One column per government (US GB DE CA): its level 0-3, "*" when it holds for parts only, "!" for a step about its staff.
+                marks = " ".join((f"{levels[gov].get('level', 0)}" + ("!" if levels[gov].get("flags") else "*" if levels[gov].get("partial") else " ")) if gov in levels else "· "
+                                 for gov in GOVERNMENTS)
+                name = (country.get("names") or {}).get(self.lang) or (country.get("names") or {}).get("en", "")
+                tail = f" │ {marks}│ {country.get('score', 0):>3}" if inner_w >= 44 else f" │ {country.get('score', 0):>3}"
+                head = f"{n:>2} "
+                rows.append(head + pad(name, inner_w - text_width(head) - text_width(tail)) + tail)
+            title = f"{self.t('signs')} ({len(rows)})  US GB DE CA" if inner_w >= 44 else f"{self.t('signs')} ({len(rows)})"
+        elif which == 4:
+            for group, item in self.market_rows():
+                change = item.get("change")
+                moved = "" if change is None else f"{change:+.2f}%"
+                number = f"{item.get('value', 0):,.{int(item.get('digits', 2))}f}"
+                tail = f" │ {number:>12} │ {moved:>8} │ {str(item.get('date', ''))[5:]}" if inner_w >= 50 else f" {number:>10} {moved:>8}"
+                rows.append(pad(" " + item.get("name", ""), inner_w - text_width(tail)) + tail)
+            title = f"{self.t('markets')} ({len(rows)})"
         else:
             conflicts = self.conflicts()
             most = max([1] + [c.get("report_count") or c.get("story_count") or 0 for c in conflicts])
@@ -2040,7 +2175,7 @@ class App:
         help_row = 1 if height >= 16 else 0
         body = height - help_row
         if help_row:
-            screen.put(1, height - 1, clip(self.t("help").replace("  q ", "  p ▶  q "), width - 2), DIM)
+            screen.put(1, height - 1, clip((self.t("help") + "  / " + self.t("search")).replace("  q ", "  p ▶  q "), width - 2), DIM)
         if self.only == "globe":
             self.brand(screen, 0, 0, width, body)
             self.draw_globe(screen, 1, 1, width - 2, body - 2, now, labels=True)
@@ -2092,10 +2227,26 @@ class App:
         globe = self.globe
         step = 14 / globe.zoom
         now = time.time()
-        if name in ("q", "\x03"):
+        if name == "\x03":
             return False
-        if name == "esc":
+        if self.typing:                       # the search of the reports list takes the keys
+            if name in ("enter", "esc"):
+                self.typing = False
+                if name == "esc":
+                    self.query = ""
+            elif name in ("backspace", "\x7f", "\x08"):
+                self.query = self.query[:-1]
+            elif len(name) == 1 and name.isprintable() and len(self.query) < 40:
+                self.query += name
+            self.pick[1] = self.list_top[1] = self.detail_scroll = 0
+            return True
+        if name == "q":
+            return False
+        if name == "/":
+            self.mode, self.typing, self.only = 1, True, ""
+        elif name == "esc":
             self.only = ""
+            self.query = ""
         elif name in ("left", "right"):
             globe.lon = (globe.lon + (step if name == "right" else -step) + 540) % 360 - 180
             self.target, self.hold_until = None, now + 40
@@ -2124,10 +2275,10 @@ class App:
             globe.zoom = max(0.6, globe.zoom / 1.35)
         elif name == "0":
             globe.zoom, self.target = 1.0, (globe.lon, 22.0)
-        elif name in ("1", "2", "3"):
+        elif name in ("1", "2", "3", "4", "5"):
             self.mode, self.detail_scroll = int(name) - 1, 0
         elif name == "tab":
-            self.mode, self.detail_scroll = (self.mode + 1) % 3, 0
+            self.mode, self.detail_scroll = (self.mode + 1) % 5, 0
         elif name == "enter":
             self.go()
             if self.single and self.mode != 0:   # a small terminal shows one thing at a time
@@ -2138,6 +2289,8 @@ class App:
             self.only = "" if self.only == "detail" else "detail"
         elif name == "o":
             link = self.links[self.pick[1]] if self.mode == 1 and self.pick[1] < len(self.links) else ""
+            if self.mode == 3:
+                link = self.sign_link()
             if link.startswith(("http://", "https://")):
                 opener = shutil.which("xdg-open") or shutil.which("open")
                 if opener:
@@ -2218,9 +2371,14 @@ def read_keys(fd: int) -> list[str]:
                 while data and not (64 <= data[0] <= 126 and data[:1] != b"["):
                     data = data[1:]
                 data = data[1:]
-            else:
-                keys.append(data[:1].decode("ascii").lower() if data[0] < 128 else "")
+            elif data[0] < 128:
+                keys.append(data[:1].decode("ascii").lower())
                 data = data[1:]
+            else:
+                # One character of several bytes (a search typed in Korean, Russian, Arabic ...).
+                size = 4 if data[0] >= 0xF0 else 3 if data[0] >= 0xE0 else 2 if data[0] >= 0xC0 else 1
+                keys.append(data[:size].decode("utf-8", "ignore"))
+                data = data[size:]
     return keys
 
 
