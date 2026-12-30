@@ -83,7 +83,8 @@ function StoryCard({ story, lang, countryName, onCountry, sound }: { story: Stor
   return (
     <article className={`story story-${story.priority}`} id={`story-${story.id}`}>
       <header className="story-meta">
-        {story.priority === "high" && <span className="tag">{t(lang, "breaking")}</span>}
+        {story.priority === "high" && !story.unverified && <span className="tag">{t(lang, "breaking")}</span>}
+        {story.unverified && <span className="tag tag-unverified">{t(lang, "unverified")}</span>}
         <time dateTime={story.updated} title={when(story.updated, lang)}>{ago(story.updated, lang)}</time>
         {sound && (
           <button type="button" className="listen listen-small" onClick={listen} aria-pressed={playing} aria-label={playing ? t(lang, "stop") : t(lang, "play")} title={playing ? t(lang, "stop") : t(lang, "play")}>
@@ -99,6 +100,7 @@ function StoryCard({ story, lang, countryName, onCountry, sound }: { story: Stor
       <h3 dir="auto" lang={shown.translated ? LANG_INFO[lang].bcp47 : "en"}>{shown.text}</h3>
       {/* The publisher's own words always stay visible next to a machine translation. */}
       {shown.translated && <p className="original" dir="auto" lang="en">{story.title}</p>}
+      {story.unverified && <p className="unverified-note">{t(lang, "unverifiedInfo")}</p>}
       <Support value={story.credibility} lang={lang} />
       <p className="sources">
         {story.sources.map((s) => (

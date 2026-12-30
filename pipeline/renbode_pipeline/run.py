@@ -32,6 +32,7 @@ from pathlib import Path
 from . import ai_classify
 from . import aircraft as aircraft_mod
 from . import briefing as briefing_mod
+from . import social as social_mod
 from . import titles as titles_mod
 from . import speech as speech_mod
 from . import tts
@@ -122,7 +123,7 @@ class State:
 TYPE_ORDER = {"wire": 0, "official": 0, "independent": 1, "public_or_state_funded": 2, "state_media": 3}
 # Whose headline names a story: a newsroom's report before an official body's statement, because
 # a statement is one party's words about the event. The kind of outlet counts before its tier.
-LEAD_ORDER = {"wire": 0, "independent": 1, "public_or_state_funded": 2, "official": 3, "state_media": 4}
+LEAD_ORDER = {"wire": 0, "independent": 1, "public_or_state_funded": 2, "official": 3, "state_media": 4, "observer": 5}
 
 
 # Markers of live pages, replays, picture galleries and wire revisions. Such a headline may be
@@ -178,7 +179,8 @@ def _story(members: list[dict], sources: dict[str, dict], story_id: str, countri
         if src["id"] in seen:
             continue
         seen.add(src["id"])
-        source_list.append({"id": src["id"], "name": src["name"], "type": src.get("type", "independent"), "url": member["url"]})
+        source_list.append({"id": src["id"], "name": src["name"], "type": src.get("type", "independent"), "url": member["url"],
+                            **({"social": src["social"]} if src.get("social") else {})})
     return {
         "id": story_id,
         "title": lead["title"],
@@ -196,12 +198,16 @@ def _story(members: list[dict], sources: dict[str, dict], story_id: str, countri
         "credibility": cred,
         "priority": prio,
         "classified_by": by,  # "ai" or "rule": how this story was selected and grouped
+        # Only observers say it so far: no newsroom and no official body.
+        **({"unverified": True} if cred["factors"].get("unverified") else {}),
     }
 
 
 def build_stories(items: list[dict], feeds: list[dict], gazetteer: Gazetteer, settings: Settings, now: datetime,
-                  decisions: dict[str, dict] | None = None) -> list[dict]:
-    """Items with an AI decision follow it. Items without one fall back to the keyword rules."""
+                  decisions: dict[str, dict] | None = None, held: list[str] | None = None) -> list[dict]:
+    """Items with an AI decision follow it. Items without one fall back to the keyword rules;
+    a social-media post is never judged by keyword rules. A story that only observers carry is
+    left out while its score is below settings.unverified_min_score (its id goes into `held`)."""
     sources = {f["id"]: f for f in feeds}
     decisions = decisions or {}
     groups: dict[str, list[dict]] = {}
@@ -216,13 +222,19 @@ def build_stories(items: list[dict], feeds: list[dict], gazetteer: Gazetteer, se
             fresh = now - datetime.fromisoformat(item["published"]) < timedelta(minutes=settings.ai_grace_minutes)
             if settings.llm_enabled and fresh:
                 continue  # the AI gets another chance on the next runs
+            if sources[item["source_id"]].get("social"):
+                continue  # a post needs the AI's reading: without it, it is not shown
             if is_conflict(item):
                 undecided.append(item)
         elif decision.get("conflict"):
             groups.setdefault(decision["group"], []).append(item)
     stories = []
     for group_id, members in groups.items():
-        cred = score(members, sources)
+        cred = score(members, sources, doubtful=any(decisions[m["id"]].get("doubt") for m in members))
+        if cred["factors"].get("unverified") and cred["score"] < settings.unverified_min_score:
+            if held is not None:
+                held.append(group_id)
+            continue  # too little support yet: it appears when another observer or a newsroom reports it
         # The countries the story is about: those named most often. In a large story a country
         # that only a few reports mention (a reaction from abroad) is left out.
         mentions: dict[str, int] = {}
@@ -422,6 +434,23 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
         cache = state.load("feeds.json", {})
         items, failures = fetch_all(feeds, settings.http_timeout, cache, unchanged=unchanged)
         state.save("feeds.json", cache)
+    # Posts of the listed Bluesky accounts. Only posts with a word of the conflict vocabulary go
+    # on: a newsroom's account also posts sport and business, and each post costs the AI a look.
+    accounts = social_mod.load_accounts(settings.social_file)
+    posts: list[dict] = []
+    social_failures: list[dict] = []
+    if accounts and fixtures:
+        for account in accounts:
+            file = fixtures / "social" / f"{account['handle']}.json"
+            if file.exists():
+                posts.extend(social_mod.parse_posts(json.loads(file.read_text(encoding="utf-8")), account))
+    elif accounts:
+        memory = state.load("social.json", {})
+        posts, social_failures = social_mod.fetch_posts(accounts, memory, budget=settings.social_time_budget_seconds)
+        state.save("social.json", memory)
+    relevant = [post for post in posts if is_conflict(post)]
+    items = items + relevant
+    everyone = feeds + accounts  # every source a story can name
     # A feed item without a date gets the time we first saw it, remembered across runs,
     # so it ages out like everything else instead of looking new forever.
     first_seen = state.load("first_seen.json", {})
@@ -438,8 +467,9 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
     previous = read_json(settings.out_dir / "alerts.json", {"alerts": []})
     known_alerts = {a.get("story_id") for a in previous.get("alerts", [])} if isinstance(previous, dict) else set()
     gazetteer = Gazetteer(settings.countries_file)
-    decisions, ai_report = ai_decisions(settings, items, feeds, set(gazetteer.countries), now, state, chat)
-    stories = build_stories(items, feeds, gazetteer, settings, now, decisions)
+    decisions, ai_report = ai_decisions(settings, items, everyone, set(gazetteer.countries), now, state, chat)
+    held: list[str] = []
+    stories = build_stories(items, everyone, gazetteer, settings, now, decisions, held)
     # Headlines in the other languages, for reading and for the spoken alerts.
     title_memory = state.load("titles.json", {})
     title_budget = state.load("title_budget.json", {})
@@ -450,7 +480,9 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
     cutoff = (now - timedelta(hours=settings.alert_window_hours)).isoformat()
     alerts = [
         {"story_id": s["id"], "title": s["title"], "titles": s.get("titles", {}), "time": s["updated"],
-         "credibility": s["credibility"]["score"], "countries": s["countries"], "outlets": len(s["sources"])}
+         "credibility": s["credibility"]["score"], "countries": s["countries"],
+         # "Reported by N outlets" is said of newsrooms only.
+         "outlets": 0 if s.get("unverified") else len(s["sources"]), **({"unverified": True} if s.get("unverified") else {})}
         for s in stories
         if s["priority"] == "high" and s["updated"] >= cutoff
     ]
@@ -460,7 +492,8 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
         if any(c["code"] in s["countries"] for s in stories) or any(c["code"] in r.get("countries", []) for r in registry)
     }
     auto_memory = state.load("auto_conflicts.json", {})
-    conflicts = build_conflicts(registry, stories, gazetteer.countries, settings, auto_memory, now)
+    # The conflict list is made from what newsrooms report, not from unverified posts.
+    conflicts = build_conflicts(registry, [s for s in stories if not s.get("unverified")], gazetteer.countries, settings, auto_memory, now)
     state.save("auto_conflicts.json", auto_memory)
     for entry in conflicts:  # the map needs the position of every country in the list
         for code in entry.get("countries", []):
@@ -503,7 +536,9 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
             "failed_feeds": failures, "feeds": len(feeds), "outage": bool(feeds) and reached == 0, "titles": title_report, "unchanged_feeds": unchanged, "feed_items": per_feed, "ai": ai_report,
             "by_ai": sum(1 for s in stories if s["classified_by"] == "ai"),
             "by_rule": sum(1 for s in stories if s["classified_by"] == "rule"),
-            "speech": {"voices": [v.id for v in voices], "files_missing": len(unspoken), "readings_missing": len(unread)}}
+            "speech": {"voices": [v.id for v in voices], "files_missing": len(unspoken), "readings_missing": len(unread)},
+            "social": {"accounts": len(accounts), "posts": len(posts), "with_conflict_words": len(relevant), "failed": social_failures,
+                       "unverified_shown": sum(1 for s in stories if s.get("unverified")), "unverified_held": len(held)}}
 
 
 # What "the outside world did not answer" looks like: no network, a timeout, a server error,
@@ -541,6 +576,7 @@ def stage_aircraft(settings: Settings, fixtures: Path | None, now: datetime, sta
 
 def stage_briefing(settings: Settings, fixtures: Path | None, now: datetime, state: State) -> dict:
     stories = read_json(settings.out_dir / "stories.json", {"stories": []})["stories"]  # type: ignore[index]
+    stories = [story for story in stories if not story.get("unverified")]  # a briefing rests on what newsrooms report
     notes = state.load("summaries.json", {})
     for story in stories:
         story["summary"] = str(notes.get(story["id"], ""))

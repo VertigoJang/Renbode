@@ -65,7 +65,7 @@ SGR = {NORMAL: "\x1b[0m", BOLD: "\x1b[0;1m", DIM: "\x1b[0;2m", REVERSE: "\x1b[0;
 
 TEXT = {
     "en": {
-        "briefing": "Briefing", "reports": "Reports", "conflicts": "Conflicts", "breaking": "Breaking", "events": "Events",
+        "briefing": "Briefing", "unverified": "Unverified", "reports": "Reports", "conflicts": "Conflicts", "breaking": "Breaking", "events": "Events",
         "aircraft": "Aircraft", "live": "live", "connecting": "connecting…", "offline": "no connection", "stale": "out of date",
         "status": "Status", "sources": "Sources", "server": "Server", "centre": "Centre", "detail": "Detail", "voice": "Voice",
         "language": "Language", "on": "on", "off": "off", "no_engine": "no speech program", "lost": "signal lost",
@@ -84,7 +84,7 @@ TEXT = {
         "help": "Tab 1 2 3 view  ↑↓ move  PgUp PgDn scroll  Enter go  ←→ turn  +/- zoom  g globe  l language  v voice  s speaker  a aircraft  r rotate  o open  q quit",
     },
     "ko": {
-        "briefing": "브리핑", "reports": "보도", "conflicts": "분쟁", "breaking": "속보", "events": "사건",
+        "briefing": "브리핑", "unverified": "미확인", "reports": "보도", "conflicts": "분쟁", "breaking": "속보", "events": "사건",
         "aircraft": "군용기", "live": "실시간", "connecting": "연결 중…", "offline": "연결 끊김", "stale": "갱신 지연",
         "status": "상태", "sources": "출처", "server": "서버", "centre": "중심", "detail": "상세", "voice": "음성",
         "language": "언어", "on": "켜짐", "off": "꺼짐", "no_engine": "음성 프로그램 없음", "lost": "신호 끊김",
@@ -103,7 +103,7 @@ TEXT = {
         "help": "Tab 1 2 3 화면  ↑↓ 이동  PgUp PgDn 넘기기  Enter 이동  ←→ 돌리기  +/- 확대  g 지구본  l 언어  v 음성  s 목소리  a 군용기  r 회전  o 열기  q 종료",
     },
     "de": {
-        "briefing": "Briefing", "reports": "Meldungen", "conflicts": "Konflikte", "breaking": "Eilmeldung", "events": "Ereignisse",
+        "briefing": "Briefing", "unverified": "Unbestätigt", "reports": "Meldungen", "conflicts": "Konflikte", "breaking": "Eilmeldung", "events": "Ereignisse",
         "aircraft": "Flugzeuge", "live": "live", "connecting": "Verbindung…", "offline": "keine Verbindung", "stale": "veraltet",
         "status": "Status", "sources": "Quellen", "server": "Server", "centre": "Mitte", "detail": "Details", "voice": "Stimme",
         "language": "Sprache", "on": "an", "off": "aus", "no_engine": "kein Sprachprogramm", "lost": "Signal verloren",
@@ -122,7 +122,7 @@ TEXT = {
         "help": "Tab 1 2 3 Ansicht  ↑↓ bewegen  Bild↑↓ blättern  Enter hin  ←→ drehen  +/- Zoom  g Globus  l Sprache  v Stimme  s Sprecher  a Flugzeuge  r Drehung  o öffnen  q Ende",
     },
     "ja": {
-        "briefing": "ブリーフィング", "reports": "報道", "conflicts": "紛争", "breaking": "速報", "events": "事案",
+        "briefing": "ブリーフィング", "unverified": "未確認", "reports": "報道", "conflicts": "紛争", "breaking": "速報", "events": "事案",
         "aircraft": "軍用機", "live": "ライブ", "connecting": "接続中…", "offline": "接続なし", "stale": "更新遅延",
         "status": "状態", "sources": "出典", "server": "サーバー", "centre": "中心", "detail": "詳細", "voice": "音声",
         "language": "言語", "on": "オン", "off": "オフ", "no_engine": "音声プログラムなし", "lost": "信号途絶",
@@ -141,7 +141,7 @@ TEXT = {
         "help": "Tab 1 2 3 画面  ↑↓ 移動  PgUp PgDn 送り  Enter 移動  ←→ 回す  +/- 拡大  g 地球儀  l 言語  v 音声  s 話者  a 軍用機  r 回転  o 開く  q 終了",
     },
     "fr": {
-        "briefing": "Briefing", "reports": "Dépêches", "conflicts": "Conflits", "breaking": "Dernière minute", "events": "Événements",
+        "briefing": "Briefing", "unverified": "Non confirmé", "reports": "Dépêches", "conflicts": "Conflits", "breaking": "Dernière minute", "events": "Événements",
         "aircraft": "Aéronefs", "live": "en direct", "connecting": "connexion…", "offline": "pas de connexion", "stale": "données anciennes",
         "status": "État", "sources": "Sources", "server": "Serveur", "centre": "Centre", "detail": "Détail", "voice": "Voix",
         "language": "Langue", "on": "activée", "off": "coupée", "no_engine": "aucun programme vocal", "lost": "signal perdu",
@@ -160,7 +160,7 @@ TEXT = {
         "help": "Tab 1 2 3 vue  ↑↓ bouger  PgUp PgDn défiler  Entrée aller  ←→ tourner  +/- zoom  g globe  l langue  v voix  s locuteur  a aéronefs  r rotation  o ouvrir  q quitter",
     },
     "zh": {
-        "briefing": "简报", "reports": "报道", "conflicts": "冲突", "breaking": "突发", "events": "事件",
+        "briefing": "简报", "unverified": "未证实", "reports": "报道", "conflicts": "冲突", "breaking": "突发", "events": "事件",
         "aircraft": "军机", "live": "实时", "connecting": "连接中…", "offline": "无连接", "stale": "数据过期",
         "status": "状态", "sources": "来源", "server": "服务器", "centre": "中心", "detail": "详情", "voice": "语音",
         "language": "语言", "on": "开", "off": "关", "no_engine": "没有语音程序", "lost": "信号中断",
@@ -179,7 +179,7 @@ TEXT = {
         "help": "Tab 1 2 3 画面  ↑↓ 移动  PgUp PgDn 翻页  Enter 前往  ←→ 转动  +/- 缩放  g 地球  l 语言  v 语音  s 发音人  a 军机  r 旋转  o 打开  q 退出",
     },
     "ru": {
-        "briefing": "Сводка", "reports": "Сообщения", "conflicts": "Конфликты", "breaking": "Срочно", "events": "События",
+        "briefing": "Сводка", "unverified": "Не подтверждено", "reports": "Сообщения", "conflicts": "Конфликты", "breaking": "Срочно", "events": "События",
         "aircraft": "Авиация", "live": "эфир", "connecting": "соединение…", "offline": "нет связи", "stale": "данные устарели",
         "status": "Состояние", "sources": "Источники", "server": "Сервер", "centre": "Центр", "detail": "Подробности", "voice": "Голос",
         "language": "Язык", "on": "вкл.", "off": "выкл.", "no_engine": "нет программы речи", "lost": "сигнал потерян",
@@ -198,7 +198,7 @@ TEXT = {
         "help": "Tab 1 2 3 вид  ↑↓ движение  PgUp PgDn листать  Enter перейти  ←→ повернуть  +/- масштаб  g шар  l язык  v голос  s диктор  a авиация  r вращение  o открыть  q выход",
     },
     "es": {
-        "briefing": "Resumen", "reports": "Informes", "conflicts": "Conflictos", "breaking": "Última hora", "events": "Sucesos",
+        "briefing": "Resumen", "unverified": "Sin confirmar", "reports": "Informes", "conflicts": "Conflictos", "breaking": "Última hora", "events": "Sucesos",
         "aircraft": "Aeronaves", "live": "en vivo", "connecting": "conectando…", "offline": "sin conexión", "stale": "datos antiguos",
         "status": "Estado", "sources": "Fuentes", "server": "Servidor", "centre": "Centro", "detail": "Detalle", "voice": "Voz",
         "language": "Idioma", "on": "activada", "off": "apagada", "no_engine": "sin programa de voz", "lost": "señal perdida",
@@ -217,7 +217,7 @@ TEXT = {
         "help": "Tab 1 2 3 vista  ↑↓ mover  PgUp PgDn pasar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  s locutor  a aeronaves  r rotación  o abrir  q salir",
     },
     "pt": {
-        "briefing": "Resumo", "reports": "Relatos", "conflicts": "Conflitos", "breaking": "Urgente", "events": "Eventos",
+        "briefing": "Resumo", "unverified": "Não confirmado", "reports": "Relatos", "conflicts": "Conflitos", "breaking": "Urgente", "events": "Eventos",
         "aircraft": "Aeronaves", "live": "ao vivo", "connecting": "conectando…", "offline": "sem conexão", "stale": "dados antigos",
         "status": "Estado", "sources": "Fontes", "server": "Servidor", "centre": "Centro", "detail": "Detalhe", "voice": "Voz",
         "language": "Idioma", "on": "ligada", "off": "desligada", "no_engine": "sem programa de voz", "lost": "sinal perdido",
@@ -236,7 +236,7 @@ TEXT = {
         "help": "Tab 1 2 3 tela  ↑↓ mover  PgUp PgDn rolar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  s locutor  a aeronaves  r rotação  o abrir  q sair",
     },
     "ar": {
-        "briefing": "الموجز", "reports": "التقارير", "conflicts": "النزاعات", "breaking": "عاجل", "events": "الأحداث",
+        "briefing": "الموجز", "unverified": "غير مؤكد", "reports": "التقارير", "conflicts": "النزاعات", "breaking": "عاجل", "events": "الأحداث",
         "aircraft": "الطائرات", "live": "مباشر", "connecting": "جارٍ الاتصال…", "offline": "لا اتصال", "stale": "بيانات قديمة",
         "status": "الحالة", "sources": "المصادر", "server": "الخادم", "centre": "المركز", "detail": "التفاصيل", "voice": "الصوت",
         "language": "اللغة", "on": "يعمل", "off": "متوقف", "no_engine": "لا يوجد برنامج نطق", "lost": "انقطعت الإشارة",
@@ -1488,7 +1488,10 @@ class App:
 
     def title(self, item: dict) -> tuple[str, bool]:
         text = None if self.lang == "en" else (item.get("titles") or {}).get(self.lang)
-        return (text, True) if text else (item.get("title", ""), False)
+        shown, translated = (text, True) if text else (item.get("title", ""), False)
+        if item.get("unverified"):  # only reporters' or analysts' accounts say it: marked wherever it is shown
+            shown = f"[{self.t('unverified')}] {shown}"
+        return shown, translated
 
     def country(self, code: str) -> str:
         names = ((self.data or {}).get("stories", {}).get("countries", {}).get(code) or {}).get("names", {})
@@ -1890,7 +1893,8 @@ class App:
             score = int(cred.get("score", 0))
             field(self.t("place"), ", ".join(self.country(c) for c in story.get("countries", [])) or "–")
             field(self.t("updated"), self.ago(story.get("updated", "")))
-            field(self.t("support"), f"{score:3d} [{'#' * round(score / 10)}{'-' * (10 - round(score / 10))}]")
+            field(self.t("support"), f"{score:3d} [{'#' * round(score / 10)}{'-' * (10 - round(score / 10))}]"
+                  + (f"  {self.t('unverified')}" if story.get("unverified") else ""))
             field(self.t("sources"), ", ".join(s["name"] for s in story.get("sources", [])) or "–")
             field(self.t("reports"), str(story.get("report_count", 1)))
             reports = story.get("reports") or []

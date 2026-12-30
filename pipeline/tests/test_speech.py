@@ -1,4 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
+import os as _os
+
+_os.environ["RENBODE_SOCIAL_FILE"] = _os.devnull  # the tests read no Bluesky account unless they name a list
+
 import base64
 import io
 import json

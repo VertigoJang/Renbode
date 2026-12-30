@@ -14,7 +14,9 @@ export interface Story {
   published: string;
   updated: string;
   countries: string[];
-  sources: { id: string; name: string; type: string; url: string }[];
+  sources: { id: string; name: string; type: string; url: string; social?: string }[];
+  /** Only reporters' or analysts' accounts say it so far: no newsroom, no official body. */
+  unverified?: boolean;
   report_count?: number;
   reports?: { source: string; title: string; url: string; published: string }[];
   credibility: Credibility;
@@ -87,6 +89,7 @@ export interface Alert {
   credibility: number;
   countries?: string[];
   outlets?: number;
+  unverified?: boolean;
   /** Sound files made on the server: voice id -> language -> path below data/. */
   audio?: Record<string, Record<string, string>>;
 }

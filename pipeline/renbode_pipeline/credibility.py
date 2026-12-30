@@ -15,12 +15,37 @@ WEIGHT_CORROBORATION = 0.4
 WEIGHT_OFFICIAL = 0.1
 CORROBORATION_CAP = 4  # independent newsrooms beyond this add nothing
 STATE_ONLY_CAP = 55    # a story carried only by state-run media cannot score above this
+# What only observers say (reporters, analysts and monitoring groups on a social network, no
+# newsroom and no official body yet) is unverified. Its score counts how many independent
+# observers say it and how well known the best of them is, and stays below a newsroom's.
+OBSERVER_BASE = 20
+OBSERVER_EACH = 12        # per independent observer, up to three
+OBSERVER_RANK = {1: 10, 2: 5}
+OBSERVER_DOUBT = 12       # taken off when a post itself says it is hearsay
+UNVERIFIED_CAP = 50
 
 
-def score(members: list[dict], sources: dict[str, dict]) -> dict:
-    used = [sources[m["source_id"]] for m in members if m["source_id"] in sources]
-    if not used:
+def observer_score(observers: list[dict], doubtful: bool = False) -> dict:
+    owners = {s.get("owner") or s["id"] for s in observers}
+    best_tier = min(int(s.get("tier", 4)) for s in observers)
+    value = OBSERVER_BASE + OBSERVER_EACH * min(len(owners), 3) + OBSERVER_RANK.get(best_tier, 0) - (OBSERVER_DOUBT if doubtful else 0)
+    return {
+        "score": max(0, min(value, UNVERIFIED_CAP)),
+        "level": "low",
+        "factors": {"independent_sources": len(owners), "best_tier": best_tier, "official_source": False,
+                    "state_media_only": False, "unverified": True, "observers": len(owners)},
+    }
+
+
+def score(members: list[dict], sources: dict[str, dict], doubtful: bool = False) -> dict:
+    everyone = [sources[m["source_id"]] for m in members if m["source_id"] in sources]
+    if not everyone:
         return {"score": 0, "level": "low", "factors": {}}
+    # Newsrooms and official bodies decide the score. Observers count only while nobody else reports it.
+    used = [s for s in everyone if s.get("type") != "observer"]
+    if not used:
+        return observer_score(everyone, doubtful)
+    observers = len({s.get("owner") or s["id"] for s in everyone if s.get("type") == "observer"})
     # Outlets with the same owner are one voice, not several.
     owners = {s.get("owner") or s["id"] for s in used}
     best_tier = min(int(s.get("tier", 4)) for s in used)
@@ -45,6 +70,7 @@ def score(members: list[dict], sources: dict[str, dict]) -> dict:
             "best_tier": best_tier,
             "official_source": official,
             "state_media_only": state_only,
+            **({"observers": observers} if observers else {}),
         },
     }
 

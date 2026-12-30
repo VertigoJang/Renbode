@@ -34,6 +34,15 @@ def _tts_file() -> Path:
     return local if local.is_file() else DATA_DIR / "tts.json"
 
 
+def _social_file() -> Path:
+    """A server may keep its own list of accounts in /etc/renbode/social.json."""
+    named = os.environ.get("RENBODE_SOCIAL_FILE")
+    if named:
+        return Path(named)
+    local = Path("/etc/renbode/social.json")
+    return local if local.is_file() else DATA_DIR / "social.json"
+
+
 @dataclass
 class Settings:
     out_dir: Path
@@ -43,6 +52,12 @@ class Settings:
     # Speech engines. A server keeps its own list in /etc/renbode/tts.json; the file in the
     # repository names none.
     tts_file: Path = field(default_factory=lambda: _tts_file())
+    # Bluesky accounts read beside the feeds (see social.py). An empty list reads none.
+    social_file: Path = field(default_factory=lambda: _social_file())
+    social_time_budget_seconds: float = 40
+    # What only observers (reporters, analysts) say is shown as unverified, and only from this
+    # support score on: one observer of the first rank, or two independent ones (credibility.py).
+    unverified_min_score: int = 40
     # Any OpenAI-compatible chat endpoint (Gemini, OpenRouter, Groq, Ollama ...).
     llm_base_url: str = field(default_factory=lambda: os.environ.get("RENBODE_LLM_BASE_URL", ""))
     llm_api_key: str = field(default_factory=lambda: os.environ.get("RENBODE_LLM_API_KEY", ""))

@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Offline tests: no network, only the placeholder files in tests/fixtures."""
+import os as _os
+
+_os.environ["RENBODE_SOCIAL_FILE"] = _os.devnull  # the tests read no Bluesky account unless they name a list
+
 import json
 import tempfile
 import unittest

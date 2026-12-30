@@ -1,1 +1,177 @@
-{"_note": "Bluesky accounts read as a faster layer under the news feeds. See renbode_pipeline/social.py.", "accounts": []}
+{
+ "_note": "Bluesky accounts read beside the news feeds (renbode_pipeline/social.py). kind publisher: a news organisation or an official body speaking for itself, weighed like its feed (same owner = one voice). kind observer: a reporter, an analyst or a monitoring group; what only observers say is shown as unverified. Every account here was looked up on 2026-12-30 with the social-check workflow: it exists, it posted in the week before, and it either carries Bluesky's verification mark or uses its organisation's own domain as its name (unocha.org, geoconfirmed.org). Add 'off': true to an entry to stop reading it. A server may keep its own list in /etc/renbode/social.json.",
+ "accounts": [
+  {
+   "handle": "reuters.com",
+   "name": "Reuters",
+   "kind": "publisher",
+   "tier": 1,
+   "type": "wire",
+   "owner": "Thomson Reuters"
+  },
+  {
+   "handle": "apnews.com",
+   "name": "AP",
+   "kind": "publisher",
+   "tier": 1,
+   "type": "wire",
+   "owner": "The Associated Press"
+  },
+  {
+   "handle": "en.afp.com",
+   "name": "AFP",
+   "kind": "publisher",
+   "tier": 1,
+   "type": "wire",
+   "owner": "Agence France-Presse"
+  },
+  {
+   "handle": "unhcr.org",
+   "name": "UNHCR",
+   "kind": "publisher",
+   "tier": 1,
+   "type": "official",
+   "owner": "United Nations"
+  },
+  {
+   "handle": "unocha.org",
+   "name": "UN OCHA",
+   "kind": "publisher",
+   "tier": 1,
+   "type": "official",
+   "owner": "United Nations"
+  },
+  {
+   "handle": "icrc.org",
+   "name": "ICRC",
+   "kind": "publisher",
+   "tier": 1,
+   "type": "official",
+   "owner": "International Committee of the Red Cross"
+  },
+  {
+   "handle": "aljazeera.com",
+   "name": "Al Jazeera",
+   "kind": "publisher",
+   "tier": 2,
+   "type": "public_or_state_funded",
+   "owner": "Al Jazeera Media Network"
+  },
+  {
+   "handle": "theguardian.com",
+   "name": "The Guardian",
+   "kind": "publisher",
+   "tier": 2,
+   "type": "independent",
+   "owner": "Guardian Media Group"
+  },
+  {
+   "handle": "nytimes.com",
+   "name": "The New York Times",
+   "kind": "publisher",
+   "tier": 2,
+   "type": "independent",
+   "owner": "The New York Times Company"
+  },
+  {
+   "handle": "washingtonpost.com",
+   "name": "The Washington Post",
+   "kind": "publisher",
+   "tier": 2,
+   "type": "independent",
+   "owner": "Nash Holdings"
+  },
+  {
+   "handle": "france24.com",
+   "name": "France 24",
+   "kind": "publisher",
+   "tier": 2,
+   "type": "public_or_state_funded",
+   "owner": "France Médias Monde"
+  },
+  {
+   "handle": "euronews.com",
+   "name": "Euronews",
+   "kind": "publisher",
+   "tier": 3,
+   "type": "independent",
+   "owner": "Euronews"
+  },
+  {
+   "handle": "kyivindependent.com",
+   "name": "The Kyiv Independent",
+   "kind": "publisher",
+   "tier": 3,
+   "type": "independent",
+   "owner": "The Kyiv Independent"
+  },
+  {
+   "handle": "kyivpost.com",
+   "name": "Kyiv Post",
+   "kind": "publisher",
+   "tier": 3,
+   "type": "independent",
+   "owner": "Kyiv Post"
+  },
+  {
+   "handle": "themoscowtimes.com",
+   "name": "The Moscow Times",
+   "kind": "publisher",
+   "tier": 3,
+   "type": "independent",
+   "owner": "The Moscow Times"
+  },
+  {
+   "handle": "timesofisrael.com",
+   "name": "The Times of Israel",
+   "kind": "publisher",
+   "tier": 3,
+   "type": "independent",
+   "owner": "The Times of Israel"
+  },
+  {
+   "handle": "bellingcat.com",
+   "name": "Bellingcat",
+   "kind": "publisher",
+   "tier": 3,
+   "type": "independent",
+   "owner": "Bellingcat"
+  },
+  {
+   "handle": "thestudyofwar.bsky.social",
+   "name": "Institute for the Study of War",
+   "kind": "observer",
+   "tier": 1
+  },
+  {
+   "handle": "trbrtc.bsky.social",
+   "name": "Christiaan Triebert",
+   "kind": "observer",
+   "tier": 1
+  },
+  {
+   "handle": "aric.bsky.social",
+   "name": "Aric Toler",
+   "kind": "observer",
+   "tier": 1
+  },
+  {
+   "handle": "crisisgroup.org",
+   "name": "Crisis Group",
+   "kind": "observer",
+   "tier": 2
+  },
+  {
+   "handle": "eliothiggins.bsky.social",
+   "name": "Eliot Higgins",
+   "kind": "observer",
+   "tier": 2
+  },
+  {
+   "handle": "geoconfirmed.org",
+   "name": "GeoConfirmed",
+   "kind": "observer",
+   "tier": 2
+  }
+ ]
+}

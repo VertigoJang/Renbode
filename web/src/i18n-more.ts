@@ -2,6 +2,8 @@
 // Interface text added with the map-first layout and the spoken alerts. Merged into i18n.ts.
 
 export const moreEn = {
+  unverified: "Unverified",
+  unverifiedInfo: "Only reporters' or analysts' accounts say this so far. No newsroom has reported it yet.",
   voice: "Voice alerts",
   voiceIntro: "Breaking news is read aloud the moment the AI flags it. Nothing to tap while Renbode is open.",
   voiceBrief: "Announce each new briefing",
@@ -57,6 +59,8 @@ type Table = Record<MoreKey, string>;
 export const more: Record<string, Table> = {
   en: moreEn,
   ko: {
+    unverified: "미확인",
+    unverifiedInfo: "기자·분석가 계정만 전한 소식입니다. 아직 언론사 보도는 없습니다.",
     voice: "음성 알림",
     voiceIntro: "AI가 속보로 판정하는 즉시 소리 내어 읽어 줍니다. Renbode를 열어 둔 동안에는 누를 것이 없습니다.",
     voiceBrief: "새 브리핑이 나오면 알리기",
@@ -106,6 +110,8 @@ export const more: Record<string, Table> = {
     reports48: "48시간 보도 수",
   },
   de: {
+    unverified: "Unbestätigt",
+    unverifiedInfo: "Bisher melden das nur Konten von Reportern oder Analysten. Noch keine Redaktion hat darüber berichtet.",
     voice: "Sprachmeldungen",
     voiceIntro: "Eilmeldungen werden vorgelesen, sobald die KI sie erkennt. Solange Renbode geöffnet ist, muss nichts angetippt werden.",
     voiceBrief: "Jedes neue Briefing ansagen",
@@ -155,6 +161,8 @@ export const more: Record<string, Table> = {
     reports48: "Meldungen in 48 Stunden",
   },
   ja: {
+    unverified: "未確認",
+    unverifiedInfo: "記者やアナリストのアカウントだけが伝えている情報です。報道機関による報道はまだありません。",
     voice: "音声アラート",
     voiceIntro: "AIが速報と判定した時点で読み上げます。Renbodeを開いている間、操作は不要です。",
     voiceBrief: "新しいブリーフィングを知らせる",
@@ -204,6 +212,8 @@ export const more: Record<string, Table> = {
     reports48: "48時間の報道数",
   },
   fr: {
+    unverified: "Non confirmé",
+    unverifiedInfo: "Seuls des comptes de reporters ou d'analystes le disent pour l'instant. Aucune rédaction ne l'a encore rapporté.",
     voice: "Alertes vocales",
     voiceIntro: "Les dernières minutes sont lues à voix haute dès que l'IA les signale. Rien à toucher tant que Renbode est ouvert.",
     voiceBrief: "Annoncer chaque nouveau briefing",
@@ -253,6 +263,8 @@ export const more: Record<string, Table> = {
     reports48: "articles en 48 heures",
   },
   zh: {
+    unverified: "未证实",
+    unverifiedInfo: "目前只有记者或分析人士的账号这样说，尚无媒体报道。",
     voice: "语音提醒",
     voiceIntro: "AI一旦判定为突发新闻就会朗读。只要Renbode开着，无需任何点击。",
     voiceBrief: "播报每份新简报",
@@ -302,6 +314,8 @@ export const more: Record<string, Table> = {
     reports48: "48小时报道数",
   },
   ru: {
+    unverified: "Не подтверждено",
+    unverifiedInfo: "Пока об этом сообщают только аккаунты репортёров и аналитиков. Редакции об этом ещё не сообщали.",
     voice: "Голосовые оповещения",
     voiceIntro: "Срочные новости зачитываются сразу, как только ИИ их отметит. Пока Renbode открыт, ничего нажимать не нужно.",
     voiceBrief: "Сообщать о каждой новой сводке",
@@ -351,6 +365,8 @@ export const more: Record<string, Table> = {
     reports48: "сообщений за 48 часов",
   },
   es: {
+    unverified: "Sin confirmar",
+    unverifiedInfo: "Por ahora solo lo dicen cuentas de reporteros o analistas. Ningún medio lo ha informado todavía.",
     voice: "Alertas de voz",
     voiceIntro: "Las noticias de última hora se leen en voz alta en cuanto la IA las señala. No hay que tocar nada mientras Renbode esté abierto.",
     voiceBrief: "Anunciar cada nuevo resumen",
@@ -400,6 +416,8 @@ export const more: Record<string, Table> = {
     reports48: "informes en 48 horas",
   },
   pt: {
+    unverified: "Não confirmado",
+    unverifiedInfo: "Por enquanto só contas de repórteres ou analistas dizem isso. Nenhum veículo noticiou ainda.",
     voice: "Alertas por voz",
     voiceIntro: "As notícias urgentes são lidas em voz alta assim que a IA as sinaliza. Não é preciso tocar em nada enquanto o Renbode estiver aberto.",
     voiceBrief: "Anunciar cada novo resumo",
@@ -449,6 +467,8 @@ export const more: Record<string, Table> = {
     reports48: "relatos em 48 horas",
   },
   ar: {
+    unverified: "غير مؤكد",
+    unverifiedInfo: "حتى الآن لا تذكر ذلك إلا حسابات مراسلين أو محللين. لم تنشره أي وسيلة إعلام بعد.",
     voice: "تنبيهات صوتية",
     voiceIntro: "تُقرأ الأخبار العاجلة بصوت مسموع فور أن يصنّفها الذكاء الاصطناعي. لا حاجة إلى أي نقر ما دام Renbode مفتوحًا.",
     voiceBrief: "الإعلان عن كل إحاطة جديدة",

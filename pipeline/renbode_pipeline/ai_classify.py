@@ -40,6 +40,11 @@ SYSTEM = (
     "pieces or editorials whose title names no event.\n"
     "- countries: ISO 3166-1 alpha-2 codes of where it happens and of the parties, most relevant "
     "first, at most 4, [] if unclear. Judge by meaning: 'Georgia' may be the US state, 'Jordan' a person.\n"
+    "Items marked [post] are short social-media posts by a reporter, an analyst or an organisation. For a "
+    "post, conflict is true only when the post itself says what happened and where; false for opinion, "
+    "commentary, questions, jokes, appeals, and announcements of an article, a programme or an event that "
+    "do not say what happened. Add doubt: true when the post says its own content is hearsay or not "
+    "confirmed, or cannot be told apart from speculation; otherwise leave doubt out.\n"
     "- urgent: true only for a new attack, a major escalation, a coup, or a ceasefire starting or "
     "collapsing, reported as happening now.\n"
     "- same_as: the key (S… of an existing story, or N… of an EARLIER new item) that covers the same "
@@ -65,7 +70,10 @@ def _prompt(batch: list[dict], known: list[tuple[str, str]], sources: dict[str, 
     lines.append("NEW ITEMS:")
     for n, item in enumerate(batch, 1):
         name = sources.get(item["source_id"], {}).get("name", item["source_id"])
-        lines.append(f"N{n}: [{name}] {item['title']} — {item.get('summary', '')[:200]}")
+        if sources.get(item["source_id"], {}).get("social"):
+            lines.append(f"N{n}: [post] [{name}] {item['title']}")
+        else:
+            lines.append(f"N{n}: [{name}] {item['title']} — {item.get('summary', '')[:200]}")
     return "\n".join(lines)
 
 
@@ -159,6 +167,7 @@ def _check(reply: object, batch: list[dict], known: list[tuple[str, str]], valid
             "urgent": row.get("urgent") is True,
             "group": group,
             "title": item["title"],
+            **({"doubt": True} if row.get("doubt") is True else {}),
         }
     return decisions
 

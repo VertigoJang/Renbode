@@ -85,6 +85,12 @@ PHRASES: dict[str, tuple[str, str]] = {
     "pt": ("Urgente.", "Noticiado por {n} veículos."),
     "ar": ("عاجل.", "أوردته {n} وسائل إعلام."),
 }
+# Said instead of "Breaking." when only observers report it and no newsroom yet.
+UNVERIFIED: dict[str, str] = {
+    "en": "Unverified report.", "ko": "미확인 소식.", "de": "Unbestätigte Meldung.", "ja": "未確認情報。",
+    "fr": "Information non confirmée.", "zh": "未经证实的消息。", "ru": "Неподтверждённое сообщение.",
+    "es": "Información sin confirmar.", "pt": "Informação não confirmada.", "ar": "خبر غير مؤكد.",
+}
 
 
 @dataclass
@@ -205,11 +211,14 @@ def _headline(item: dict, lang: str, outlets: int) -> str | None:
 def alert_text(alert: dict, lang: str) -> str | None:
     """What is said for this alert in this language, or None while its headline is not translated."""
     said = _headline(alert, lang, alert.get("outlets") or 0)
-    return f"{PHRASES[lang][0]} {said}" if said else None
+    return f"{UNVERIFIED[lang] if alert.get('unverified') else PHRASES[lang][0]} {said}" if said else None
 
 
 def story_text(story: dict, lang: str) -> str | None:
     """What is read when a listener asks to hear a report: its headline and how many outlets carry it."""
+    if story.get("unverified"):  # say so first; "N outlets report it" would be untrue
+        said = _headline(story, lang, 0)
+        return f"{UNVERIFIED[lang]} {said}" if said else None
     return _headline(story, lang, len(story.get("sources") or []))
 
 

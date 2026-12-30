@@ -59,9 +59,10 @@ function alertLines(alert: Alert, lang: Lang): Line[] {
   const shown = headline(alert, lang);
   const tail = (alert.outlets ?? 0) >= 2 ? ` ${t(lang, "reportedBy").replace("{n}", String(alert.outlets))}` : "";
   const here = LANG_INFO[lang].bcp47;
-  if (shown.translated || lang === "en") return [{ text: `${t(lang, "breaking")}. ${shown.text}.${tail}`, bcp47: here }];
-  // No translation yet: say "breaking" in the app language, then the headline in its own.
-  return [{ text: `${t(lang, "breaking")}.`, bcp47: here }, { text: alert.title, bcp47: "en-US" }];
+  const label = t(lang, alert.unverified ? "unverified" : "breaking");  // never "breaking" for what no newsroom reports yet
+  if (shown.translated || lang === "en") return [{ text: `${label}. ${shown.text}.${tail}`, bcp47: here }];
+  // No translation yet: say the label in the app language, then the headline in its own.
+  return [{ text: `${label}.`, bcp47: here }, { text: alert.title, bcp47: "en-US" }];
 }
 
 /** How long a new alert may wait for the server's sound file before the device's voice reads it. */
@@ -448,7 +449,7 @@ export default function App() {
         {cut && <p className="notice notice-bad glass">{t(lang, "newsInterrupted")}</p>}
         {top && topShown && (
           <button type="button" className="ticker glass" onClick={() => { openStory(top.story_id); const code = top.countries?.[0]; if (code) setFocus({ code, at: Date.now() }); }}>
-            <b>{t(lang, "breaking")}</b>
+            <b className={top.unverified ? "ticker-unverified" : undefined}>{t(lang, top.unverified ? "unverified" : "breaking")}</b>
             <span key={top.story_id} className="ticker-text" dir="auto" lang={topShown.translated ? LANG_INFO[lang].bcp47 : "en"}>{topShown.text}</span>
             <time dateTime={top.time}>{ago(top.time, lang)}</time>
             {alerts.length > 1 && <span className="ticker-count">{(tick % alerts.length) + 1}/{alerts.length}</span>}
