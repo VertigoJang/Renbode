@@ -201,6 +201,7 @@ class MakeTests(Case):
         jobs = speech.attach(self.out, [alert("a", 2)], self.voices())
         ticks = iter([0.0, 10_000.0, 10_000.0, 10_000.0])
         report = speech.make(self.settings(), jobs, {}, NOW, clock=lambda: next(ticks, 10_000.0))
+        self.assertEqual(speech.make(self.settings(), jobs, {}, NOW, budget=3)["made"], 0)  # too little time to start an engine
         self.assertEqual((report["made"], report["left"]), (0, 4))
         self.assertEqual(self.engine_calls(), [])
 
@@ -224,7 +225,7 @@ class MakeTests(Case):
             return spoken_reply()
 
         memory = {}
-        report = speech.make(self.settings(), self.gemini_jobs(1), memory, NOW, fetch=fetch, pause=lambda s: None)
+        report = speech.make(self.settings(), self.gemini_jobs(1), memory, NOW, fetch=fetch)
         self.assertEqual((report["made"], report["errors"]), (1, []))
         url, headers, body = seen[0]
         self.assertEqual(url, "https://generativelanguage.googleapis.com/v1beta/models/speech-model:generateContent")
@@ -238,13 +239,13 @@ class MakeTests(Case):
             self.assertEqual(handle.getframerate(), 24000)
 
     def test_bare_samples_become_a_wav_file(self):
-        report = speech.make(self.settings(), self.gemini_jobs(1), {}, NOW, fetch=lambda r, timeout=0: spoken_reply(b"\x00\x01" * 3000), pause=lambda s: None)
+        report = speech.make(self.settings(), self.gemini_jobs(1), {}, NOW, fetch=lambda r, timeout=0: spoken_reply(b"\x00\x01" * 3000))
         self.assertEqual(report["made"], 1)
         with wave.open(str(next((self.out / "audio" / "alerts").iterdir()))) as handle:
             self.assertEqual((handle.getnchannels(), handle.getsampwidth(), handle.getnframes()), (1, 2, 3000))
 
     def test_daily_allowance_and_pace(self):
-        pauses, asked = [], []
+        asked = []
 
         def fetch(request, timeout=0):
             asked.append(1)
@@ -252,13 +253,16 @@ class MakeTests(Case):
 
         memory = {}
         jobs = self.gemini_jobs(5)
-        first = speech.make(self.settings(), jobs, memory, NOW, fetch=fetch, pause=pauses.append)
-        self.assertEqual((first["made"], first["left"], len(asked), pauses), (2, 3, 2, [21]))  # two a run, 21 s apart
-        second = speech.make(self.settings(), jobs[2:], memory, NOW, fetch=fetch, pause=pauses.append)
+        first = speech.make(self.settings(), jobs, memory, NOW, fetch=fetch)
+        self.assertEqual((first["made"], first["left"], len(asked)), (2, 3, 2))  # two within a minute, the rest waits
+        at_once = speech.make(self.settings(), jobs[2:], memory, NOW + timedelta(seconds=20), fetch=fetch)
+        self.assertEqual((at_once["made"], at_once["left"], len(asked)), (0, 3, 2))  # a run right after asks nothing
+        second = speech.make(self.settings(), jobs[2:], memory, NOW + timedelta(minutes=3), fetch=fetch)
         self.assertEqual((second["made"], second["left"], len(asked)), (1, 0, 3))  # the day's three are spent; nothing is left to wait for
-        third = speech.make(self.settings(), jobs[3:], memory, NOW, fetch=fetch, pause=pauses.append)
+        self.assertEqual(speech.waiting(jobs[3:], memory, NOW + timedelta(minutes=3)), 0)
+        third = speech.make(self.settings(), jobs[3:], memory, NOW + timedelta(minutes=6), fetch=fetch)
         self.assertEqual((third["made"], third["left"], len(asked)), (0, 0, 3))
-        tomorrow = speech.make(self.settings(), jobs[3:], memory, NOW + timedelta(days=1), fetch=fetch, pause=pauses.append)
+        tomorrow = speech.make(self.settings(), jobs[3:], memory, NOW + timedelta(days=1), fetch=fetch)
         self.assertEqual(tomorrow["made"], 2)
 
     def test_refused_for_today_stops_asking(self):
@@ -268,18 +272,18 @@ class MakeTests(Case):
         memory = {}
         asked = []
         jobs = self.gemini_jobs(2)
-        report = speech.make(self.settings(), jobs, memory, NOW, fetch=refuse, pause=lambda s: None)
+        report = speech.make(self.settings(), jobs, memory, NOW, fetch=refuse)
         self.assertEqual((report["made"], report["left"], report["errors"]), (0, 0, ["gemini: HTTP 429"]))
-        again = speech.make(self.settings(), jobs, memory, NOW + timedelta(hours=1), fetch=lambda r, timeout=0: asked.append(1), pause=lambda s: None)
+        again = speech.make(self.settings(), jobs, memory, NOW + timedelta(hours=1), fetch=lambda r, timeout=0: asked.append(1))
         self.assertEqual((again["made"], asked), (0, []))
-        later = speech.make(self.settings(), jobs[:1], memory, NOW + timedelta(hours=4), fetch=lambda r, timeout=0: spoken_reply(), pause=lambda s: None)
+        later = speech.make(self.settings(), jobs[:1], memory, NOW + timedelta(hours=4), fetch=lambda r, timeout=0: spoken_reply())
         self.assertEqual(later["made"], 1)
 
     def test_no_answer_from_the_network_is_only_noted(self):
         def down(request, timeout=0):
             raise urllib.error.URLError("temporary failure in name resolution")
 
-        report = speech.make(self.settings(), self.gemini_jobs(1), {}, NOW, fetch=down, pause=lambda s: None)
+        report = speech.make(self.settings(), self.gemini_jobs(1), {}, NOW, fetch=down)
         self.assertEqual(report["made"], 0)
         self.assertIn("URLError", report["errors"][0])
 
@@ -297,8 +301,10 @@ class StageTests(Case):
         old.parent.mkdir(parents=True)
         old.write_bytes(b"x" * 2000)
         os.utime(old, (time.time() - 3600, time.time() - 3600))
-        report = stage_speech(self.settings(), None, NOW, State(state_dir), fetch=lambda r, timeout=0: spoken_reply(), pause=lambda s: None)
+        report = stage_speech(self.settings(), None, NOW, State(state_dir), fetch=lambda r, timeout=0: spoken_reply())
         self.assertEqual(report["made"], 7)  # a: ko x3, en x2; b: en x2 (b has no Korean headline yet)
+        self.assertEqual([call["jobs"] for call in self.engine_calls()],
+                         [[["F1", "ko"], ["M1", "ko"]], [["F1", "en"], ["M1", "en"], ["F1", "en"], ["M1", "en"]]])  # Korean first, then the rest
         self.assertEqual(report["voices"], ["f1", "m1", "gemini"])
         self.assertEqual(report["removed"], 1)
         self.assertFalse(old.exists())
@@ -313,8 +319,8 @@ class StageTests(Case):
             for path in by_lang.values():
                 self.assertTrue((self.out / path).is_file(), path)
         self.assertEqual(sorted(doc["alerts"][1]["audio"]["f1"]), ["en"])
-        again = stage_speech(self.settings(), None, NOW, State(state_dir), fetch=lambda r, timeout=0: spoken_reply(), pause=lambda s: None)
-        self.assertEqual((again["made"], len(self.engine_calls())), (0, 1))
+        again = stage_speech(self.settings(), None, NOW, State(state_dir), fetch=lambda r, timeout=0: spoken_reply())
+        self.assertEqual((again["made"], len(self.engine_calls())), (0, 2))
 
     def test_stage_without_voices_does_nothing(self):
         self.config.write_text(json.dumps({"voices": []}))

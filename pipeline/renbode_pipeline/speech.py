@@ -277,32 +277,45 @@ def quota_day(now: datetime) -> str:
     return (now - timedelta(hours=8)).strftime("%Y-%m-%d")
 
 
-def make(settings: Settings, jobs: list[Job], memory: dict, now: datetime, clock=time.monotonic, run=subprocess.run,
-         fetch=urllib.request.urlopen, pause=time.sleep) -> dict:
-    """Makes as many of the missing files as the time for one run allows. `memory` keeps the
-    speech model's count for the day and is changed in place."""
-    started = clock()
-    budget = settings.speech_time_budget_seconds
-    report: dict = {"made": 0, "left": 0, "errors": []}
+def _day_memory(memory: dict, now: datetime) -> dict:
     day = quota_day(now)
     if memory.get("day") != day:
         memory.clear()
         memory.update({"day": day, "calls": {}})
-    calls: dict = memory.setdefault("calls", {})
+    return memory.setdefault("calls", {})
+
+
+def can_ask(memory: dict, voice: Voice, now: datetime) -> bool:
+    """False when the speech model's allowance for today is spent or it has just refused."""
+    calls = _day_memory(memory, now)
     blocked_until = memory.get("blocked_until", "")
-    blocked = bool(blocked_until) and blocked_until > now.isoformat()
-    asked = 0
+    return not (blocked_until and blocked_until > now.isoformat()) and int(calls.get(voice.id, 0)) < voice.max_per_day
+
+
+def waiting(jobs: list[Job], memory: dict, now: datetime) -> int:
+    """How many of these files could still be made today."""
+    return sum(1 for job in jobs if not job.voice.api or can_ask(memory, job.voice, now))
+
+
+def make(settings: Settings, jobs: list[Job], memory: dict, now: datetime, clock=time.monotonic, run=subprocess.run,
+         fetch=urllib.request.urlopen, budget: float | None = None) -> dict:
+    """Makes as many of the missing files as the time for one run allows. `memory` keeps the
+    speech model's count for the day and is changed in place."""
+    started = clock()
+    budget = settings.speech_time_budget_seconds if budget is None else budget
+    report: dict = {"made": 0, "left": 0, "errors": []}
+    calls = _day_memory(memory, now)
+    asked_at: list[float] = [float(t) for t in memory.get("asked_at", [])]
     for job in [job for job in jobs if job.voice.api == "gemini"]:
-        used = int(calls.get(job.voice.id, 0))
-        if blocked or used >= job.voice.max_per_day:
+        if not can_ask(memory, job.voice, now):
             continue  # today's allowance is spent: the other voices speak this alert
-        if asked >= 2 or clock() - started > budget:
-            report["left"] += 1
+        moment = now.timestamp() + (clock() - started)
+        asked_at = [t for t in asked_at if moment - t < 65]
+        if len(asked_at) >= 2 or clock() - started > budget:
+            report["left"] += 1  # the free allowance is three requests a minute: this one waits for a later run
             continue
-        if asked:
-            pause(21)  # the free allowance is three requests a minute
-        asked += 1
-        calls[job.voice.id] = used + 1
+        asked_at.append(moment)
+        calls[job.voice.id] = int(calls.get(job.voice.id, 0)) + 1
         try:
             write_whole(job.path, ask_gemini(settings, job.voice, job.text, fetch))
             report["made"] += 1
@@ -310,9 +323,9 @@ def make(settings: Settings, jobs: list[Job], memory: dict, now: datetime, clock
             report["errors"].append(f"{job.voice.id}: HTTP {exc.code}")
             if exc.code == 429:  # the allowance is spent earlier than counted: stop asking for a while
                 memory["blocked_until"] = (now + timedelta(hours=3)).isoformat()
-                blocked = True
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, ValueError, KeyError, IndexError) as exc:
             report["errors"].append(f"{job.voice.id}: {type(exc).__name__}: {exc}"[:160])
+    memory["asked_at"] = asked_at
     groups: dict[tuple[str, ...], list[Job]] = {}
     for job in jobs:
         if not job.voice.api:

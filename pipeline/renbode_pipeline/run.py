@@ -22,6 +22,7 @@ import os
 import socket
 import sys
 import tempfile
+import time
 import urllib.error
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -533,35 +534,66 @@ def stage_briefing(settings: Settings, fixtures: Path | None, now: datetime, sta
             "errors": errors, "used_today": used}
 
 
-def stage_speech(settings: Settings, fixtures: Path | None, now: datetime, state: State, **hooks) -> dict:
-    """Makes the sound files of the current alerts that are still missing, then writes their
-    names into alerts.json. Started by the news stage through state/speech.request."""
+def stage_speech(settings: Settings, fixtures: Path | None, now: datetime, state: State, clock=time.monotonic, **hooks) -> dict:
+    """Makes the sound files of the current alerts that are still missing and writes their names
+    into alerts.json. Started by the news stage through state/speech.request.
+
+    Two rounds: first every voice's first language (so the main language is there as early as
+    possible), then all the rest. The list is published after each round."""
     request = state.folder / "speech.request" if state.folder else None
     voices = speech_mod.usable(speech_mod.load_voices(settings.tts_file), settings)
     path = settings.out_dir / "alerts.json"
-    doc = read_json(path, {})
-    alerts = doc.get("alerts", []) if isinstance(doc, dict) else []
-    if not voices or not alerts:
+    report: dict = {"voices": [v.id for v in voices], "made": 0, "left": 0, "errors": []}
+
+    def current() -> tuple[dict, list]:
+        doc = read_json(path, {})
+        if not isinstance(doc, dict) or not isinstance(doc.get("alerts"), list):
+            return {}, []
+        return doc, speech_mod.attach(settings.out_dir, doc["alerts"], voices)
+
+    def publish() -> list:
+        # The news stage may have written a newer list meanwhile: name the files in what is there now.
+        doc = read_json(path, {})
+        if not isinstance(doc, dict) or not isinstance(doc.get("alerts"), list):
+            return []
+        before = json.dumps(doc, sort_keys=True)
+        missing = speech_mod.attach(settings.out_dir, doc["alerts"], voices)
+        doc["voices"] = speech_mod.listing(voices)
+        if json.dumps(doc, sort_keys=True) != before:
+            write_json(path, doc)
+        return missing
+
+    if not voices:
         if request:
             request.unlink(missing_ok=True)
-        return {"voices": [v.id for v in voices], "made": 0, "left": 0, "errors": []}
-    jobs = speech_mod.attach(settings.out_dir, alerts, voices)
+        return report
     memory = state.load("speech.json", {})
-    report = speech_mod.make(settings, jobs, memory, now, **hooks) if jobs else {"made": 0, "left": 0, "errors": []}
-    state.save("speech.json", memory)
-    # The news stage may have written a newer list meanwhile: name the files in what is there now.
-    latest = read_json(path, {})
-    if isinstance(latest, dict) and isinstance(latest.get("alerts"), list):
-        before = json.dumps(latest, sort_keys=True)
-        speech_mod.attach(settings.out_dir, latest["alerts"], voices)
-        latest["voices"] = speech_mod.listing(voices)
-        if json.dumps(latest, sort_keys=True) != before:
-            write_json(path, latest)
-        report["removed"] = speech_mod.prune(settings.out_dir, latest["alerts"])
+    started = clock()
+    for round_number in (1, 2):
+        doc, jobs = current()
+        if not jobs:
+            break
+        batch = [job for job in jobs if job.lang == job.voice.languages[0]] if round_number == 1 else jobs
+        if not batch:
+            continue
+        remaining = settings.speech_time_budget_seconds - (clock() - started)
+        result = speech_mod.make(settings, batch, memory, now, clock=clock, budget=remaining, **hooks)
+        report["made"] += result["made"]
+        report["errors"] += result["errors"]
+        state.save("speech.json", memory)
+        publish()
+        if result["errors"] and not result["made"]:
+            break  # an engine that does not work: do not try the long list with it
+    missing = publish()
+    doc = read_json(path, {})
+    if isinstance(doc, dict) and isinstance(doc.get("alerts"), list):
+        report["removed"] = speech_mod.prune(settings.out_dir, doc["alerts"])
+    report["left"] = speech_mod.waiting(missing, memory, now)
+    report["seconds"] = round(clock() - started, 1)
+    report["speech_model_calls_today"] = dict(memory.get("calls", {}))
     # Ask for another run only when this one got somewhere; otherwise the next news run asks again.
     if request and not (report["made"] and report["left"]):
         request.unlink(missing_ok=True)
-    report["voices"] = [v.id for v in voices]
     return report
 
 
