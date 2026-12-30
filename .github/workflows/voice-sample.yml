@@ -1,0 +1,84 @@
+# Makes sample alert announcements with the candidate speech engines, so they can be listened to
+# and their cost (time, memory) is known before anything is installed on a server.
+name: voice-sample
+on:
+  workflow_dispatch:
+    inputs:
+      gemini:
+        description: "Also ask the Gemini speech model for one Korean sample (uses 1 request)"
+        type: boolean
+        default: false
+      gemini_model:
+        description: "Gemini speech model"
+        type: string
+        default: gemini-3.8-flash-tts
+permissions:
+  contents: read
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          python -m venv "$RUNNER_TEMP/tts" && "$RUNNER_TEMP/tts/bin/pip" install -q supertonic
+          "$RUNNER_TEMP/tts/bin/pip" list 2>/dev/null | grep -i -E "supertonic|onnxruntime|numpy|soundfile|huggingface"
+          du -sh "$RUNNER_TEMP/tts"
+          nproc; grep -m1 "model name" /proc/cpuinfo; free -m | head -2
+      - name: supertonic, first run (downloads the model)
+        run: |
+          mkdir -p "$RUNNER_TEMP/out/f1" && cd "$RUNNER_TEMP/out/f1"
+          RENBODE_TTS_VOICE=F1 /usr/bin/time -v "$RUNNER_TEMP/tts/bin/python" "$GITHUB_WORKSPACE/pipeline/tools/tts_supertonic.py" \
+            < "$GITHUB_WORKSPACE/pipeline/tools/samples/alert_samples.json" 2> "$RUNNER_TEMP/first.log" || true
+          grep -v "^\s" "$RUNNER_TEMP/first.log" | tail -30
+          grep -E "Maximum resident|Elapsed" "$RUNNER_TEMP/first.log"
+          ls -la; du -sh ~/.cache/supertonic* ~/.cache/huggingface 2>/dev/null || true
+      - name: supertonic, second run on one processor core (the model is already there)
+        run: |
+          mkdir -p "$RUNNER_TEMP/out/m1" && cd "$RUNNER_TEMP/out/m1"
+          RENBODE_TTS_VOICE=M1 HF_HUB_OFFLINE=1 taskset -c 0 /usr/bin/time -v "$RUNNER_TEMP/tts/bin/python" "$GITHUB_WORKSPACE/pipeline/tools/tts_supertonic.py" \
+            < "$GITHUB_WORKSPACE/pipeline/tools/samples/alert_samples.json" 2> "$RUNNER_TEMP/second.log" || true
+          grep -v "^\s" "$RUNNER_TEMP/second.log" | tail -30
+          grep -E "Maximum resident|Elapsed" "$RUNNER_TEMP/second.log"
+      - name: gemini speech model, one Korean sample
+        if: ${{ inputs.gemini }}
+        env:
+          KEY: ${{ secrets.RENBODE_LLM_API_KEY }}
+          MODEL: ${{ inputs.gemini_model }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/out/gemini" && cd "$RUNNER_TEMP/out/gemini"
+          python - <<'PY'
+          import base64, json, os, urllib.request, urllib.error
+          text = "속보. 러시아 미사일 공격, 새해 휴전 몇 시간 앞두고 우크라이나 강타. 4개 언론사 보도."
+          body = {"contents": [{"parts": [{"text": "뉴스 속보를 전하는 차분하고 또렷한 목소리로 읽어 주세요: " + text}]}],
+                  "generationConfig": {"responseModalities": ["AUDIO"],
+                                       "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Kore"}}}}}
+          url = f"https://generativelanguage.googleapis.com/v1beta/models/{os.environ['MODEL']}:generateContent"
+          request = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "x-goog-api-key": os.environ["KEY"]})
+          try:
+              with urllib.request.urlopen(request, timeout=120) as reply:
+                  answer = json.load(reply)
+              part = answer["candidates"][0]["content"]["parts"][0]["inlineData"]
+              open("ko.pcm", "wb").write(base64.b64decode(part["data"]))
+              print("ok:", part.get("mimeType"), os.path.getsize("ko.pcm"), "bytes", "usage:", answer.get("usageMetadata"))
+          except urllib.error.HTTPError as exc:
+              print("HTTP", exc.code, exc.read().decode("utf-8", "replace")[:600])
+          except Exception as exc:
+              print("failed:", type(exc).__name__, str(exc)[:300])
+          PY
+          [ -f ko.pcm ] && ffmpeg -loglevel error -f s16le -ar 24000 -ac 1 -i ko.pcm ko.wav && rm ko.pcm || true
+      - name: to mp3
+        run: |
+          cd "$RUNNER_TEMP/out"
+          for f in */*.wav; do ffmpeg -loglevel error -y -i "$f" -ac 1 -b:a 64k "${f%.wav}.mp3" && rm "$f"; done
+          ls -la */ ; for f in */*.mp3; do printf '%s %s s\n' "$f" "$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f")"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-samples
+          path: ${{ runner.temp }}/out
+          retention-days: 7

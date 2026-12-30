@@ -1,0 +1,12 @@
+{"jobs": [
+ {"lang": "ko", "text": "속보. 러시아 미사일 공격, 새해 휴전 몇 시간 앞두고 우크라이나 강타. 4개 언론사 보도.", "out": "ko.wav"},
+ {"lang": "ko", "text": "속보. 예멘 홍해 항구 도시 사우디 공습으로 수십 명 사망, 후티 반군 밝혀. 2개 언론사 보도.", "out": "ko-2.wav"},
+ {"lang": "en", "text": "Breaking. Russian missile attack pummels Ukraine hours before New Year ceasefire. Reported by 4 outlets.", "out": "en.wav"},
+ {"lang": "de", "text": "Eilmeldung. Russischer Raketenangriff erschüttert die Ukraine Stunden vor der Neujahrs-Waffenruhe. 4 Redaktionen berichten.", "out": "de.wav"},
+ {"lang": "ja", "text": "速報。ロシアのミサイル攻撃、新年の停戦を数時間後に控えたウクライナを直撃。4社が報道。", "out": "ja.wav"},
+ {"lang": "fr", "text": "Dernière minute. Une attaque de missiles russes frappe l'Ukraine quelques heures avant le cessez-le-feu du Nouvel An. Rapporté par 4 rédactions.", "out": "fr.wav"},
+ {"lang": "ru", "text": "Срочно. Российский ракетный удар обрушился на Украину за несколько часов до новогоднего перемирия. Сообщают редакции: 4.", "out": "ru.wav"},
+ {"lang": "es", "text": "Última hora. Un ataque con misiles rusos golpea Ucrania horas antes del alto el fuego de Año Nuevo. Lo informan 4 medios.", "out": "es.wav"},
+ {"lang": "pt", "text": "Urgente. Ataque de mísseis russos atinge a Ucrânia horas antes do cessar-fogo de Ano Novo. Noticiado por 4 veículos.", "out": "pt.wav"},
+ {"lang": "ar", "text": "عاجل. هجوم صاروخي روسي يضرب أوكرانيا قبل ساعات من هدنة رأس السنة. أوردته 4 وسائل إعلام.", "out": "ar.wav"}
+]}
