@@ -347,6 +347,7 @@ p { margin: 0; }
 /* Phones: the notes and the voice menu open as a card across the screen; the map tools shrink to a row. */
 @media (max-width: 899px) {
   .voice-pop { position: fixed; inset-inline: 12px; top: calc(max(8px, env(safe-area-inset-top)) + 48px); width: auto; }
+  .hud-tools .info-pop { position: fixed; inset-inline: 12px; top: auto; bottom: calc(var(--pad-bottom, 0px) + 62px); width: auto; }
   .hud-tools { display: flex; }
   .stat { display: flex; align-items: baseline; gap: 5px; min-width: 0; padding: 5px 10px; }
   .stat b { font-size: 15px; }

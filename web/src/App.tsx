@@ -286,7 +286,7 @@ export default function App() {
   const cut = data ? data.stories.sources_reached === 0 && (data.stories.sources_total ?? 0) > 0 : false;
   const brief = data?.briefing;
   const briefTranslated = Boolean(brief?.texts[lang]);
-  const voiceLabel = voiceOn ? t(lang, "voice") : t(lang, "voice");
+  const voiceLabel = t(lang, "voice");
 
   const credits = data && (
     <ul className="credits">
@@ -418,7 +418,10 @@ export default function App() {
       <div className="panel" ref={panelRef}>
         <button
           type="button" className="grip" aria-label={t(lang, "resize")}
-          onPointerDown={(e) => { drag.current = { y: e.clientY, moved: false }; }}
+          onPointerDown={(e) => {
+            drag.current = { y: e.clientY, moved: false };
+            e.currentTarget.setPointerCapture(e.pointerId); // the finger may leave the handle while dragging
+          }}
           onPointerUp={(e) => {
             const from = drag.current;
             drag.current = null;
