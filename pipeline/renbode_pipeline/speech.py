@@ -1,0 +1,342 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Spoken alerts made on the server, so that a listener's device needs no voice of its own.
+
+For every alert the server writes one short sound file per voice and language:
+
+    <out>/audio/alerts/<hash>.<voice>.<language>.<mp3|wav>
+
+and names them in alerts.json (`audio`: voice -> language -> path, and `voices` at the top).
+The app plays the file of the voice the listener chose and falls back to another server voice,
+then to the device's own voice, then to a chime.
+
+Voices come from tts.json (`voices`). Two kinds:
+
+  command   a local engine. It gets one JSON document on standard input,
+                {"jobs": [{"lang": "ko", "text": "...", "out": "/path/x.mp3", "voice": "F1"}, ...]}
+            and must write each file completely or not at all (write beside it, then rename).
+            Jobs of all voices that share a command go to one process, so a model is loaded once.
+  gemini    Google's speech model, with the key the pipeline already has. The free allowance is
+            a few requests a day, so it is meant for one language and has a daily stop.
+
+The file name is a hash of voice, language and text: a changed headline gets a new file, and a
+file that exists is never made again. Making files is its own stage ("speech") with its own
+memory limit; the news stage only looks which files exist and asks for the stage when some are
+missing.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+import urllib.error
+import urllib.request
+import wave
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from .config import LANGUAGES, USER_AGENT, Settings
+
+FOLDER = "audio/alerts"
+VOICE_ID = re.compile(r"^[a-z0-9]{1,12}$")
+GEMINI_HOST = "generativelanguage.googleapis.com"
+GEMINI_URL = "https://" + GEMINI_HOST + "/v1beta/models/{model}:generateContent"
+# Spoken before and after the headline. {n} is the number of outlets.
+PHRASES: dict[str, tuple[str, str]] = {
+    "en": ("Breaking.", "Reported by {n} outlets."),
+    "ko": ("속보.", "{n}개 언론사 보도."),
+    "de": ("Eilmeldung.", "{n} Redaktionen berichten."),
+    "ja": ("速報。", "{n}社が報道。"),
+    "fr": ("Dernière minute.", "Rapporté par {n} rédactions."),
+    "zh": ("突发。", "{n}家媒体报道。"),
+    "ru": ("Срочно.", "Сообщают редакции: {n}."),
+    "es": ("Última hora.", "Lo informan {n} medios."),
+    "pt": ("Urgente.", "Noticiado por {n} veículos."),
+    "ar": ("عاجل.", "أوردته {n} وسائل إعلام."),
+}
+
+
+@dataclass
+class Voice:
+    id: str
+    languages: list[str]
+    command: list[str] = field(default_factory=list)
+    style: str = ""                      # what a command engine is told to sound like (its own name for it)
+    env: dict[str, str] = field(default_factory=dict)
+    api: str = ""                        # "gemini" or empty
+    model: str = ""
+    speaker: str = ""
+    max_per_day: int = 10
+
+    @property
+    def extension(self) -> str:
+        return "wav" if self.api else "mp3"
+
+
+@dataclass
+class Job:
+    alert: dict
+    voice: Voice
+    lang: str
+    text: str
+    path: Path
+
+
+def load_voices(path: Path) -> list[Voice]:
+    """Reads the `voices` list. An entry that makes no sense is left out rather than guessed at."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    voices: list[Voice] = []
+    for entry in data.get("voices", []) if isinstance(data, dict) else []:
+        if not isinstance(entry, dict) or not VOICE_ID.match(str(entry.get("id", ""))):
+            continue
+        if any(v.id == entry["id"] for v in voices):
+            continue
+        languages = [code for code in entry.get("languages", []) if code in LANGUAGES]
+        command = entry.get("command") or []
+        api = str(entry.get("api", ""))
+        if not languages or (api not in ("", "gemini")):
+            continue
+        if not api and not (isinstance(command, list) and command and all(isinstance(part, str) for part in command)):
+            continue
+        env = entry.get("env") or {}
+        voices.append(Voice(
+            id=entry["id"], languages=languages, command=list(command) if not api else [],
+            style=str(entry.get("style", "")), env={str(k): str(v) for k, v in env.items()} if isinstance(env, dict) else {},
+            api=api, model=str(entry.get("model", "")), speaker=str(entry.get("speaker", "")),
+            max_per_day=_whole(entry.get("max_per_day"), 10),
+        ))
+    return voices
+
+
+def _whole(value: object, default: int) -> int:
+    try:
+        return max(0, int(value))  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+
+
+def usable(voices: list[Voice], settings: Settings) -> list[Voice]:
+    """Voices that can work on this machine now: the engine's program is there, or the key is Google's."""
+    found = []
+    for voice in voices:
+        if voice.api == "gemini":
+            # The key goes to Google only when it is a Google key.
+            if voice.model and settings.llm_api_key and GEMINI_HOST in settings.llm_base_url:
+                found.append(voice)
+        elif shutil.which(voice.command[0]):
+            found.append(voice)
+    return found
+
+
+def listing(voices: list[Voice]) -> list[dict]:
+    return [{"id": voice.id, "languages": voice.languages} for voice in voices]
+
+
+def alert_text(alert: dict, lang: str) -> str | None:
+    """What is said for this alert in this language, or None while its headline is not translated."""
+    headline = alert.get("title", "") if lang == "en" else (alert.get("titles") or {}).get(lang, "")
+    headline = " ".join(str(headline).split())
+    if not headline or lang not in PHRASES:
+        return None
+    before, after = PHRASES[lang]
+    if headline[-1] not in ".!?。！？؟…":
+        headline += "。" if lang in ("ja", "zh") else "."
+    outlets = alert.get("outlets") or 0
+    tail = f" {after.format(n=outlets)}" if outlets >= 2 else ""
+    return f"{before} {headline}{tail}"
+
+
+def file_stem(voice: Voice, lang: str, text: str) -> str:
+    digest = hashlib.sha256(f"{voice.id}\n{voice.style}{voice.model}{voice.speaker}\n{lang}\n{text}".encode("utf-8")).hexdigest()[:16]
+    return f"{digest}.{voice.id}.{lang}"
+
+
+def attach(out_dir: Path, alerts: list[dict], voices: list[Voice]) -> list[Job]:
+    """Writes into each alert which sound files exist, and returns the ones still to be made:
+    the newest alert first, and within an alert the first language of every voice before the second."""
+    folder = out_dir / FOLDER
+    missing: list[tuple[tuple[int, int, int], Job]] = []
+    asked: set[Path] = set()  # two alerts with the same words share one file
+    order = sorted(range(len(alerts)), key=lambda i: str(alerts[i].get("time", "")), reverse=True)
+    rank = {index: place for place, index in enumerate(order)}
+    for index, alert in enumerate(alerts):
+        found: dict[str, dict[str, str]] = {}
+        for voice_place, voice in enumerate(voices):
+            for lang_place, lang in enumerate(voice.languages):
+                text = alert_text(alert, lang)
+                if text is None:
+                    continue
+                name = f"{file_stem(voice, lang, text)}.{voice.extension}"
+                if (folder / name).is_file():
+                    found.setdefault(voice.id, {})[lang] = f"{FOLDER}/{name}"
+                elif folder / name not in asked:
+                    asked.add(folder / name)
+                    missing.append(((rank[index], lang_place, voice_place), Job(alert, voice, lang, text, folder / name)))
+        if found:
+            alert["audio"] = found
+        else:
+            alert.pop("audio", None)
+    return [job for _, job in sorted(missing, key=lambda pair: pair[0])]
+
+
+def prune(out_dir: Path, alerts: list[dict], now: float | None = None) -> int:
+    """Deletes sound files no alert names any more. A file made in the last few minutes stays:
+    the news stage may not have listed its alert yet."""
+    folder = out_dir / FOLDER
+    if not folder.is_dir():
+        return 0
+    wanted = {path.rsplit("/", 1)[-1] for alert in alerts for by_lang in (alert.get("audio") or {}).values() for path in by_lang.values()}
+    removed = 0
+    limit = (now if now is not None else time.time()) - 600
+    for file in folder.iterdir():
+        if file.is_file() and file.name not in wanted and file.stat().st_mtime < limit:
+            file.unlink(missing_ok=True)
+            removed += 1
+    return removed
+
+
+# ---- engines -------------------------------------------------------------------------------------
+def engine_env(extra: dict[str, str]) -> dict[str, str]:
+    """The engine is somebody else's program: it gets no key and one processor thread."""
+    env = {name: value for name, value in os.environ.items() if not name.startswith("RENBODE_LLM")}
+    env.update({"OMP_NUM_THREADS": "1", "HF_HUB_OFFLINE": "1", "PYTHONDONTWRITEBYTECODE": "1"})
+    env.update(extra)
+    return env
+
+
+def run_command(jobs: list[Job], timeout: float, run=subprocess.run) -> str | None:
+    """One process for all jobs of one command. Returns an error text, or None."""
+    voice = jobs[0].voice
+    document = {"jobs": [{"lang": job.lang, "text": job.text, "out": str(job.path), "voice": job.voice.style} for job in jobs]}
+    env: dict[str, str] = {}
+    for job in jobs:
+        env.update(job.voice.env)
+    try:
+        done = run(voice.command, input=json.dumps(document, ensure_ascii=False).encode("utf-8"), env=engine_env(env),
+                   timeout=max(5.0, timeout), capture_output=True, check=False)
+    except subprocess.TimeoutExpired:
+        return "engine stopped: out of time for this run"
+    except OSError as exc:
+        return f"engine did not start: {type(exc).__name__}: {exc}"[:200]
+    if done.returncode != 0:
+        tail = (done.stderr or b"").decode("utf-8", "replace").strip().splitlines()
+        return f"engine ended with {done.returncode}: {tail[-1] if tail else ''}"[:200]
+    return None
+
+
+def as_wav(data: bytes) -> bytes:
+    """The speech model answers with a WAV file or with bare 16-bit samples at 24 kHz."""
+    if data[:4] == b"RIFF":
+        return data
+    import io
+
+    out = io.BytesIO()
+    with wave.open(out, "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(24000)
+        handle.writeframes(data)
+    return out.getvalue()
+
+
+def ask_gemini(settings: Settings, voice: Voice, text: str, fetch=urllib.request.urlopen) -> bytes:
+    config: dict = {"responseModalities": ["AUDIO"]}
+    if voice.speaker:
+        config["speechConfig"] = {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice.speaker}}}
+    body = {"contents": [{"parts": [{"text": text}]}], "generationConfig": config}  # the text alone: anything else is read aloud too
+    request = urllib.request.Request(
+        GEMINI_URL.format(model=voice.model), data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": settings.llm_api_key, "User-Agent": USER_AGENT})
+    with fetch(request, timeout=90) as reply:
+        answer = json.load(reply)
+    part = answer["candidates"][0]["content"]["parts"][0]["inlineData"]
+    data = base64.b64decode(part["data"])
+    if len(data) < 2000:
+        raise ValueError("the speech model returned almost nothing")
+    return as_wav(data)
+
+
+def write_whole(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(path.name + ".part")
+    part.write_bytes(data)
+    os.chmod(part, 0o644)
+    os.replace(part, path)
+
+
+def quota_day(now: datetime) -> str:
+    """The speech model's daily allowance starts again at midnight on the US west coast."""
+    return (now - timedelta(hours=8)).strftime("%Y-%m-%d")
+
+
+def make(settings: Settings, jobs: list[Job], memory: dict, now: datetime, clock=time.monotonic, run=subprocess.run,
+         fetch=urllib.request.urlopen, pause=time.sleep) -> dict:
+    """Makes as many of the missing files as the time for one run allows. `memory` keeps the
+    speech model's count for the day and is changed in place."""
+    started = clock()
+    budget = settings.speech_time_budget_seconds
+    report: dict = {"made": 0, "left": 0, "errors": []}
+    day = quota_day(now)
+    if memory.get("day") != day:
+        memory.clear()
+        memory.update({"day": day, "calls": {}})
+    calls: dict = memory.setdefault("calls", {})
+    blocked_until = memory.get("blocked_until", "")
+    blocked = bool(blocked_until) and blocked_until > now.isoformat()
+    asked = 0
+    for job in [job for job in jobs if job.voice.api == "gemini"]:
+        used = int(calls.get(job.voice.id, 0))
+        if blocked or used >= job.voice.max_per_day:
+            continue  # today's allowance is spent: the other voices speak this alert
+        if asked >= 2 or clock() - started > budget:
+            report["left"] += 1
+            continue
+        if asked:
+            pause(21)  # the free allowance is three requests a minute
+        asked += 1
+        calls[job.voice.id] = used + 1
+        try:
+            write_whole(job.path, ask_gemini(settings, job.voice, job.text, fetch))
+            report["made"] += 1
+        except urllib.error.HTTPError as exc:
+            report["errors"].append(f"{job.voice.id}: HTTP {exc.code}")
+            if exc.code == 429:  # the allowance is spent earlier than counted: stop asking for a while
+                memory["blocked_until"] = (now + timedelta(hours=3)).isoformat()
+                blocked = True
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, ValueError, KeyError, IndexError) as exc:
+            report["errors"].append(f"{job.voice.id}: {type(exc).__name__}: {exc}"[:160])
+    groups: dict[tuple[str, ...], list[Job]] = {}
+    for job in jobs:
+        if not job.voice.api:
+            groups.setdefault(tuple(job.voice.command), []).append(job)
+    for group in groups.values():
+        remaining = budget - (clock() - started)
+        if remaining < 15:
+            report["left"] += len(group)
+            continue
+        group = group[:settings.speech_max_files_per_run]
+        folder = group[0].path.parent
+        folder.mkdir(parents=True, exist_ok=True)
+        error = run_command(group, remaining, run)
+        if error:
+            report["errors"].append(f"{group[0].voice.id}: {error}")
+        for job in group:
+            if job.path.is_file() and job.path.stat().st_size >= 1000:
+                report["made"] += 1
+            else:
+                job.path.unlink(missing_ok=True)
+                report["left"] += 1
+        for stray in folder.glob("*.part*"):
+            stray.unlink(missing_ok=True)
+        report["left"] += max(0, len(groups[tuple(group[0].voice.command)]) - len(group))
+    report["seconds"] = round(clock() - started, 1)
+    report["speech_model_calls_today"] = dict(calls)
+    return report

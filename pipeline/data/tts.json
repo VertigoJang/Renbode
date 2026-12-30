@@ -1,8 +1,14 @@
 {
-  "_note": "One command per language. Text arrives on standard input; the command must write a WAV file to {out}. Remove or leave out a language to let the listener's device voice read it instead. The example below is Piper; the model paths are placeholders you must download and point to. Korean and Japanese are not in the original Piper voice list, so they stay on the device voice until an engine is chosen.",
+  "_note": "Speech made on the server. This file names no engine; a server keeps its own copy in /etc/renbode/tts.json (deploy/install-voice.sh writes one). 'voices' are for spoken alerts: each has an id (lower-case letters and digits), the languages it speaks, and either a 'command' (a local engine, see renbode_pipeline/speech.py for what it is given) with an optional 'style' and 'env', or 'api': 'gemini' with 'model', 'speaker' and 'max_per_day'. 'engines' is the older list for the briefing: one command per language, text on standard input, a WAV file written to {out}.",
+  "voices": [],
   "engines": {},
   "examples": {
-    "en": ["piper", "--model", "/opt/renbode/voices/en_US-lessac-medium.onnx", "--output_file", "{out}"],
-    "de": ["piper", "--model", "/opt/renbode/voices/de_DE-thorsten-medium.onnx", "--output_file", "{out}"]
+    "voices": [
+      {"id": "f1", "command": ["/var/lib/renbode/tts/venv/bin/python", "/opt/renbode/pipeline/tools/tts_supertonic.py"], "style": "F1", "languages": ["ko", "en", "de", "ja", "fr", "ru", "es", "pt", "ar"]},
+      {"id": "gemini", "api": "gemini", "model": "gemini-3.8-flash-tts", "speaker": "Kore", "languages": ["ko"], "max_per_day": 10}
+    ],
+    "engines": {
+      "en": ["piper", "--model", "/opt/renbode/voices/en_US-lessac-medium.onnx", "--output_file", "{out}"]
+    }
   }
 }

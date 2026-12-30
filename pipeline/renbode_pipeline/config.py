@@ -26,13 +26,23 @@ LANGUAGES: dict[str, dict[str, str]] = {
 USER_AGENT = "Renbode/0.1 (+https://github.com/VertigoJang/Renbode)"
 
 
+def _tts_file() -> Path:
+    named = os.environ.get("RENBODE_TTS_FILE")
+    if named:
+        return Path(named)
+    local = Path("/etc/renbode/tts.json")
+    return local if local.is_file() else DATA_DIR / "tts.json"
+
+
 @dataclass
 class Settings:
     out_dir: Path
     feeds_file: Path = DATA_DIR / "feeds.json"
     conflicts_file: Path = DATA_DIR / "conflicts.json"
     countries_file: Path = DATA_DIR / "countries.json"
-    tts_file: Path = DATA_DIR / "tts.json"
+    # Speech engines. A server keeps its own list in /etc/renbode/tts.json; the file in the
+    # repository names none.
+    tts_file: Path = field(default_factory=lambda: _tts_file())
     # Any OpenAI-compatible chat endpoint (Gemini, OpenRouter, Groq, Ollama ...).
     llm_base_url: str = field(default_factory=lambda: os.environ.get("RENBODE_LLM_BASE_URL", ""))
     llm_api_key: str = field(default_factory=lambda: os.environ.get("RENBODE_LLM_API_KEY", ""))
@@ -65,6 +75,10 @@ class Settings:
     # translation model is shared with the briefing (9 calls per briefing), so this has its own cap.
     max_title_calls_per_day: int = field(default_factory=lambda: int(os.environ.get("RENBODE_MAX_TITLE_CALLS_PER_DAY", "150")))
     title_call_timeout: int = 40
+    # Spoken alerts: one run of the speech stage works this long at most and then leaves the rest
+    # to the next run (the unit is stopped after 900 seconds).
+    speech_time_budget_seconds: float = field(default_factory=lambda: float(os.environ.get("RENBODE_SPEECH_TIME_BUDGET", "420")))
+    speech_max_files_per_run: int = 60
     title_time_budget_seconds: float = field(default_factory=lambda: float(os.environ.get("RENBODE_TITLE_TIME_BUDGET", "60")))
     # A new headline the AI has not answered for yet (busy model, time budget) is held back this
     # long before the keyword rules take it, so a story does not appear by rule and then change.
