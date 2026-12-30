@@ -1,31 +1,35 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Renbode in a terminal: the same globe, breaking reports, briefing, reports and conflicts.
+"""Renbode in a terminal: a line-drawn globe, breaking reports, the briefing, reports and conflicts.
 
-It reads the files a Renbode server already publishes, so it needs nothing but Python 3.10+
-and a terminal with 24-bit colour (Ghostty, kitty, WezTerm, foot, Alacritty, Windows Terminal).
+Type `renbode`. It runs on this computer and reaches the Renbode server by itself: when nothing
+answers on this computer it opens an SSH tunnel to the server it was told about once
+(`renbode --server user@address`, kept in ~/.config/renbode/tui.json) and closes it on exit.
 
-    renbode_tui.py                              reads http://127.0.0.1:8787 (an ssh -L tunnel)
-    renbode_tui.py --url https://example.org    another server
-    renbode_tui.py --lang ko --voice            Korean, and read breaking reports aloud
+Black and white only: it uses the terminal's own two colours with bold, dim and reversed text,
+and Braille dots for the globe. The layout follows the size of the terminal.
 
-Keys: arrows turn the globe, + and - zoom, 0 whole globe, 1 2 3 or Tab switch the tab,
-j and k (or PgDn PgUp) move, Enter turns the globe to the selected item, o opens its link,
-l next language, v voice on or off, a aircraft on or off, r slow rotation, q quit.
+Keys: Tab or 1 2 3 switch between briefing, reports and conflicts; arrows up and down (or j k)
+move; PgUp PgDn scroll the detail; Enter turns the globe to the selected item; arrows left and
+right turn the globe; + and - zoom, 0 whole globe; g globe only; l language; v voice; a aircraft;
+r rotation; o open the link; q quit.
 
-Spoken alerts use the first of spd-say, espeak-ng, espeak or say that is installed; without
-one the terminal bell rings instead.
+Spoken alerts use the first of spd-say, espeak-ng, espeak or say that is installed; without one
+the terminal bell rings instead. Needs Python 3.10 or newer and nothing else.
 """
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import math
 import os
 import queue
+import re
 import select
 import shutil
 import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -38,98 +42,473 @@ import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 REFRESH_SECONDS = 30
 ALERT_MAX_AGE = 6 * 3600
 STALE_NEWS = 15 * 60
 STALE_AIRCRAFT = 4 * 60
+SERVER_PORT = 8787
 LANGS = ["en", "ko", "de", "ja", "fr", "zh", "ru", "es", "pt", "ar"]
 LANG_NAMES = {"en": "English", "ko": "한국어", "de": "Deutsch", "ja": "日本語", "fr": "Français", "zh": "中文",
               "ru": "Русский", "es": "Español", "pt": "Português", "ar": "العربية"}
 
-# Colours shared with the web app.
-INK = (238, 241, 246)
-DIM = (140, 150, 168)
-AMBER = (255, 197, 107)
-ALARM = (255, 90, 60)
-WARN = (255, 178, 56)
-CALM = (156, 199, 232)
-RADAR = (143, 233, 255)
-OK = (111, 220, 154)
-PANEL = (11, 15, 24)
-VOID = (3, 5, 10)
-RANK_COLOUR = {"high": ALARM, "medium": WARN, "low": CALM}
+# Text styles. There are no colours: only the terminal's own foreground and background.
+NORMAL, BOLD, DIM, REVERSE, BOLD_REVERSE = range(5)
+SGR = {NORMAL: "\x1b[0m", BOLD: "\x1b[0;1m", DIM: "\x1b[0;2m", REVERSE: "\x1b[0;7m", BOLD_REVERSE: "\x1b[0;1;7m"}
 
 TEXT = {
-    "en": {"outlet_word": "outlets", "briefing": "Briefing", "reports": "Reports", "conflicts": "Conflicts", "breaking": "Breaking", "events": "Events",
-           "aircraft": "Aircraft", "live": "Live", "offline": "No connection", "stale": "Out of date", "voice_on": "Voice on",
-           "voice_off": "Voice off", "no_engine": "no speech program", "lost": "signal lost", "support": "Support",
-           "outlets": "Reported by {n} outlets.", "new_briefing": "New briefing.", "none": "No reports yet.", "loading": "Loading…",
-           "min": "{n} min ago", "hour": "{n} h ago", "day": "{n} d ago", "auto": "auto", "all": "All headlines",
-           "help": "arrows turn  +/- zoom  0 globe  1 2 3 tab  j/k move  Enter go  o open  l language  v voice  a aircraft  r rotate  q quit"},
-    "ko": {"outlet_word": "언론사", "briefing": "브리핑", "reports": "보도", "conflicts": "분쟁", "breaking": "속보", "events": "사건",
-           "aircraft": "군용기", "live": "실시간", "offline": "연결 끊김", "stale": "갱신 지연", "voice_on": "음성 켜짐",
-           "voice_off": "음성 꺼짐", "no_engine": "음성 프로그램 없음", "lost": "신호 끊김", "support": "뒷받침",
-           "outlets": "{n}개 언론사 보도.", "new_briefing": "새 브리핑.", "none": "아직 보도가 없습니다.", "loading": "불러오는 중…",
-           "min": "{n}분 전", "hour": "{n}시간 전", "day": "{n}일 전", "auto": "자동", "all": "전체 보도",
-           "help": "화살표 회전  +/- 확대  0 전체  1 2 3 탭  j/k 이동  Enter 이동  o 열기  l 언어  v 음성  a 군용기  r 회전  q 종료"},
-    "de": {"outlet_word": "Redaktionen", "briefing": "Briefing", "reports": "Meldungen", "conflicts": "Konflikte", "breaking": "Eilmeldung", "events": "Ereignisse",
-           "aircraft": "Flugzeuge", "live": "Live", "offline": "Keine Verbindung", "stale": "Veraltet", "voice_on": "Stimme an",
-           "voice_off": "Stimme aus", "no_engine": "kein Sprachprogramm", "lost": "Signal verloren", "support": "Beleglage",
-           "outlets": "{n} Redaktionen berichten.", "new_briefing": "Neues Briefing.", "none": "Noch keine Meldungen.", "loading": "Wird geladen…",
-           "min": "vor {n} Min.", "hour": "vor {n} Std.", "day": "vor {n} T.", "auto": "auto", "all": "Alle Meldungen",
-           "help": "Pfeile drehen  +/- Zoom  0 Globus  1 2 3 Tab  j/k bewegen  Enter hin  o öffnen  l Sprache  v Stimme  a Flugzeuge  r Drehung  q Ende"},
-    "ja": {"outlet_word": "社", "briefing": "ブリーフィング", "reports": "報道", "conflicts": "紛争", "breaking": "速報", "events": "事案",
-           "aircraft": "軍用機", "live": "ライブ", "offline": "接続なし", "stale": "更新遅延", "voice_on": "音声オン",
-           "voice_off": "音声オフ", "no_engine": "音声プログラムなし", "lost": "信号途絶", "support": "裏付け",
-           "outlets": "{n}社が報道。", "new_briefing": "新しいブリーフィングです。", "none": "まだ報道はありません。", "loading": "読み込み中…",
-           "min": "{n}分前", "hour": "{n}時間前", "day": "{n}日前", "auto": "自動", "all": "すべての報道",
-           "help": "矢印 回転  +/- 拡大  0 全体  1 2 3 タブ  j/k 移動  Enter 移動  o 開く  l 言語  v 音声  a 軍用機  r 回転  q 終了"},
-    "fr": {"outlet_word": "rédactions", "briefing": "Briefing", "reports": "Dépêches", "conflicts": "Conflits", "breaking": "Dernière minute", "events": "Événements",
-           "aircraft": "Aéronefs", "live": "En direct", "offline": "Pas de connexion", "stale": "Données anciennes", "voice_on": "Voix activée",
-           "voice_off": "Voix coupée", "no_engine": "aucun programme vocal", "lost": "signal perdu", "support": "Appui",
-           "outlets": "Rapporté par {n} rédactions.", "new_briefing": "Nouveau briefing.", "none": "Aucune dépêche pour l'instant.", "loading": "Chargement…",
-           "min": "il y a {n} min", "hour": "il y a {n} h", "day": "il y a {n} j", "auto": "auto", "all": "Tous les articles",
-           "help": "flèches tourner  +/- zoom  0 globe  1 2 3 onglet  j/k bouger  Entrée aller  o ouvrir  l langue  v voix  a aéronefs  r rotation  q quitter"},
-    "zh": {"outlet_word": "家媒体", "briefing": "简报", "reports": "报道", "conflicts": "冲突", "breaking": "突发", "events": "事件",
-           "aircraft": "军机", "live": "实时", "offline": "无连接", "stale": "数据过期", "voice_on": "语音开",
-           "voice_off": "语音关", "no_engine": "没有语音程序", "lost": "信号中断", "support": "佐证",
-           "outlets": "{n}家媒体报道。", "new_briefing": "新简报。", "none": "暂无报道。", "loading": "加载中…",
-           "min": "{n}分钟前", "hour": "{n}小时前", "day": "{n}天前", "auto": "自动", "all": "全部报道",
-           "help": "方向键 旋转  +/- 缩放  0 全球  1 2 3 标签  j/k 移动  Enter 前往  o 打开  l 语言  v 语音  a 军机  r 旋转  q 退出"},
-    "ru": {"outlet_word": "редакций", "briefing": "Сводка", "reports": "Сообщения", "conflicts": "Конфликты", "breaking": "Срочно", "events": "События",
-           "aircraft": "Авиация", "live": "Эфир", "offline": "Нет связи", "stale": "Данные устарели", "voice_on": "Голос вкл.",
-           "voice_off": "Голос выкл.", "no_engine": "нет программы речи", "lost": "сигнал потерян", "support": "Подтверждённость",
-           "outlets": "Сообщают редакции: {n}.", "new_briefing": "Новая сводка.", "none": "Сообщений пока нет.", "loading": "Загрузка…",
-           "min": "{n} мин назад", "hour": "{n} ч назад", "day": "{n} дн. назад", "auto": "авто", "all": "Все материалы",
-           "help": "стрелки поворот  +/- масштаб  0 шар  1 2 3 вкладка  j/k движение  Enter перейти  o открыть  l язык  v голос  a авиация  r вращение  q выход"},
-    "es": {"outlet_word": "medios", "briefing": "Resumen", "reports": "Informes", "conflicts": "Conflictos", "breaking": "Última hora", "events": "Sucesos",
-           "aircraft": "Aeronaves", "live": "En vivo", "offline": "Sin conexión", "stale": "Datos antiguos", "voice_on": "Voz activada",
-           "voice_off": "Voz apagada", "no_engine": "sin programa de voz", "lost": "señal perdida", "support": "Respaldo",
-           "outlets": "Lo informan {n} medios.", "new_briefing": "Nuevo resumen.", "none": "Aún no hay informes.", "loading": "Cargando…",
-           "min": "hace {n} min", "hour": "hace {n} h", "day": "hace {n} d", "auto": "auto", "all": "Todos los titulares",
-           "help": "flechas girar  +/- zoom  0 globo  1 2 3 pestaña  j/k mover  Enter ir  o abrir  l idioma  v voz  a aeronaves  r rotación  q salir"},
-    "pt": {"outlet_word": "veículos", "briefing": "Resumo", "reports": "Relatos", "conflicts": "Conflitos", "breaking": "Urgente", "events": "Eventos",
-           "aircraft": "Aeronaves", "live": "Ao vivo", "offline": "Sem conexão", "stale": "Dados antigos", "voice_on": "Voz ligada",
-           "voice_off": "Voz desligada", "no_engine": "sem programa de voz", "lost": "sinal perdido", "support": "Respaldo",
-           "outlets": "Noticiado por {n} veículos.", "new_briefing": "Novo resumo.", "none": "Ainda não há relatos.", "loading": "Carregando…",
-           "min": "há {n} min", "hour": "há {n} h", "day": "há {n} d", "auto": "auto", "all": "Todas as manchetes",
-           "help": "setas girar  +/- zoom  0 globo  1 2 3 aba  j/k mover  Enter ir  o abrir  l idioma  v voz  a aeronaves  r rotação  q sair"},
-    "ar": {"outlet_word": "وسائل إعلام", "briefing": "الموجز", "reports": "التقارير", "conflicts": "النزاعات", "breaking": "عاجل", "events": "الأحداث",
-           "aircraft": "الطائرات", "live": "مباشر", "offline": "لا اتصال", "stale": "بيانات قديمة", "voice_on": "الصوت يعمل",
-           "voice_off": "الصوت متوقف", "no_engine": "لا يوجد برنامج نطق", "lost": "انقطعت الإشارة", "support": "السند",
-           "outlets": "أوردته {n} وسائل إعلام.", "new_briefing": "إحاطة جديدة.", "none": "لا توجد تقارير بعد.", "loading": "جارٍ التحميل…",
-           "min": "قبل {n} د", "hour": "قبل {n} س", "day": "قبل {n} ي", "auto": "تلقائي", "all": "كل العناوين",
-           "help": "arrows turn  +/- zoom  0 globe  1 2 3 tab  j/k move  Enter go  o open  l language  v voice  a aircraft  r rotate  q quit"},
+    "en": {
+        "briefing": "Briefing", "reports": "Reports", "conflicts": "Conflicts", "breaking": "Breaking", "events": "Events",
+        "aircraft": "Aircraft", "live": "live", "connecting": "connecting…", "offline": "no connection", "stale": "out of date",
+        "status": "Status", "sources": "Sources", "server": "Server", "centre": "Centre", "detail": "Detail", "voice": "Voice",
+        "language": "Language", "on": "on", "off": "off", "no_engine": "no speech program", "lost": "signal lost",
+        "support": "Support", "place": "Where", "updated": "Updated", "original": "Original", "all": "All headlines",
+        "outlets": "Reported by {n} outlets.", "outlet_word": "outlets", "new_briefing": "New briefing.",
+        "none": "No reports yet.", "loading": "Loading…", "min": "{n} min ago", "hour": "{n} h ago", "day": "{n} d ago",
+        "auto": "auto", "more": "{n} more", "rotation": "Rotation",
+        "ask_server": "SSH address of the Renbode server (for example user@192.168.0.10): ",
+        "no_server": "No server is set. Run: renbode --server user@address",
+        "ssh_failed": "The server could not be reached over SSH:",
+        "help": "Tab 1 2 3 view  ↑↓ move  PgUp PgDn scroll  Enter go  ←→ turn  +/- zoom  g globe  l language  v voice  a aircraft  r rotate  o open  q quit",
+    },
+    "ko": {
+        "briefing": "브리핑", "reports": "보도", "conflicts": "분쟁", "breaking": "속보", "events": "사건",
+        "aircraft": "군용기", "live": "실시간", "connecting": "연결 중…", "offline": "연결 끊김", "stale": "갱신 지연",
+        "status": "상태", "sources": "출처", "server": "서버", "centre": "중심", "detail": "상세", "voice": "음성",
+        "language": "언어", "on": "켜짐", "off": "꺼짐", "no_engine": "음성 프로그램 없음", "lost": "신호 끊김",
+        "support": "뒷받침", "place": "지역", "updated": "갱신", "original": "원문", "all": "전체 보도",
+        "outlets": "{n}개 언론사 보도.", "outlet_word": "언론사", "new_briefing": "새 브리핑.",
+        "none": "아직 보도가 없습니다.", "loading": "불러오는 중…", "min": "{n}분 전", "hour": "{n}시간 전", "day": "{n}일 전",
+        "auto": "자동", "more": "{n}건 더", "rotation": "회전",
+        "ask_server": "Renbode 서버의 SSH 주소 (예: user@192.168.0.10): ",
+        "no_server": "서버가 지정되지 않았습니다. 실행: renbode --server 사용자@주소",
+        "ssh_failed": "SSH로 서버에 닿지 못했습니다:",
+        "help": "Tab 1 2 3 화면  ↑↓ 이동  PgUp PgDn 넘기기  Enter 이동  ←→ 돌리기  +/- 확대  g 지구본  l 언어  v 음성  a 군용기  r 회전  o 열기  q 종료",
+    },
+    "de": {
+        "briefing": "Briefing", "reports": "Meldungen", "conflicts": "Konflikte", "breaking": "Eilmeldung", "events": "Ereignisse",
+        "aircraft": "Flugzeuge", "live": "live", "connecting": "Verbindung…", "offline": "keine Verbindung", "stale": "veraltet",
+        "status": "Status", "sources": "Quellen", "server": "Server", "centre": "Mitte", "detail": "Details", "voice": "Stimme",
+        "language": "Sprache", "on": "an", "off": "aus", "no_engine": "kein Sprachprogramm", "lost": "Signal verloren",
+        "support": "Beleglage", "place": "Ort", "updated": "Aktualisiert", "original": "Original", "all": "Alle Meldungen",
+        "outlets": "{n} Redaktionen berichten.", "outlet_word": "Redaktionen", "new_briefing": "Neues Briefing.",
+        "none": "Noch keine Meldungen.", "loading": "Wird geladen…", "min": "vor {n} Min.", "hour": "vor {n} Std.", "day": "vor {n} T.",
+        "auto": "auto", "more": "{n} weitere", "rotation": "Drehung",
+        "ask_server": "SSH-Adresse des Renbode-Servers (zum Beispiel user@192.168.0.10): ",
+        "no_server": "Kein Server festgelegt. Starten mit: renbode --server user@adresse",
+        "ssh_failed": "Der Server war über SSH nicht erreichbar:",
+        "help": "Tab 1 2 3 Ansicht  ↑↓ bewegen  Bild↑↓ blättern  Enter hin  ←→ drehen  +/- Zoom  g Globus  l Sprache  v Stimme  a Flugzeuge  r Drehung  o öffnen  q Ende",
+    },
+    "ja": {
+        "briefing": "ブリーフィング", "reports": "報道", "conflicts": "紛争", "breaking": "速報", "events": "事案",
+        "aircraft": "軍用機", "live": "ライブ", "connecting": "接続中…", "offline": "接続なし", "stale": "更新遅延",
+        "status": "状態", "sources": "出典", "server": "サーバー", "centre": "中心", "detail": "詳細", "voice": "音声",
+        "language": "言語", "on": "オン", "off": "オフ", "no_engine": "音声プログラムなし", "lost": "信号途絶",
+        "support": "裏付け", "place": "地域", "updated": "更新", "original": "原文", "all": "すべての報道",
+        "outlets": "{n}社が報道。", "outlet_word": "社", "new_briefing": "新しいブリーフィングです。",
+        "none": "まだ報道はありません。", "loading": "読み込み中…", "min": "{n}分前", "hour": "{n}時間前", "day": "{n}日前",
+        "auto": "自動", "more": "あと{n}件", "rotation": "回転",
+        "ask_server": "RenbodeサーバーのSSHアドレス (例: user@192.168.0.10): ",
+        "no_server": "サーバーが設定されていません。実行: renbode --server user@address",
+        "ssh_failed": "SSHでサーバーに接続できませんでした:",
+        "help": "Tab 1 2 3 画面  ↑↓ 移動  PgUp PgDn 送り  Enter 移動  ←→ 回す  +/- 拡大  g 地球儀  l 言語  v 音声  a 軍用機  r 回転  o 開く  q 終了",
+    },
+    "fr": {
+        "briefing": "Briefing", "reports": "Dépêches", "conflicts": "Conflits", "breaking": "Dernière minute", "events": "Événements",
+        "aircraft": "Aéronefs", "live": "en direct", "connecting": "connexion…", "offline": "pas de connexion", "stale": "données anciennes",
+        "status": "État", "sources": "Sources", "server": "Serveur", "centre": "Centre", "detail": "Détail", "voice": "Voix",
+        "language": "Langue", "on": "activée", "off": "coupée", "no_engine": "aucun programme vocal", "lost": "signal perdu",
+        "support": "Appui", "place": "Lieu", "updated": "Mis à jour", "original": "Original", "all": "Tous les articles",
+        "outlets": "Rapporté par {n} rédactions.", "outlet_word": "rédactions", "new_briefing": "Nouveau briefing.",
+        "none": "Aucune dépêche pour l'instant.", "loading": "Chargement…", "min": "il y a {n} min", "hour": "il y a {n} h", "day": "il y a {n} j",
+        "auto": "auto", "more": "{n} de plus", "rotation": "Rotation",
+        "ask_server": "Adresse SSH du serveur Renbode (par exemple user@192.168.0.10) : ",
+        "no_server": "Aucun serveur défini. Lancez : renbode --server user@adresse",
+        "ssh_failed": "Le serveur n'a pas pu être joint par SSH :",
+        "help": "Tab 1 2 3 vue  ↑↓ bouger  PgUp PgDn défiler  Entrée aller  ←→ tourner  +/- zoom  g globe  l langue  v voix  a aéronefs  r rotation  o ouvrir  q quitter",
+    },
+    "zh": {
+        "briefing": "简报", "reports": "报道", "conflicts": "冲突", "breaking": "突发", "events": "事件",
+        "aircraft": "军机", "live": "实时", "connecting": "连接中…", "offline": "无连接", "stale": "数据过期",
+        "status": "状态", "sources": "来源", "server": "服务器", "centre": "中心", "detail": "详情", "voice": "语音",
+        "language": "语言", "on": "开", "off": "关", "no_engine": "没有语音程序", "lost": "信号中断",
+        "support": "佐证", "place": "地区", "updated": "更新", "original": "原文", "all": "全部报道",
+        "outlets": "{n}家媒体报道。", "outlet_word": "家媒体", "new_briefing": "新简报。",
+        "none": "暂无报道。", "loading": "加载中…", "min": "{n}分钟前", "hour": "{n}小时前", "day": "{n}天前",
+        "auto": "自动", "more": "还有{n}条", "rotation": "旋转",
+        "ask_server": "Renbode 服务器的 SSH 地址（例如 user@192.168.0.10）：",
+        "no_server": "尚未设置服务器。运行：renbode --server user@address",
+        "ssh_failed": "无法通过 SSH 连接服务器：",
+        "help": "Tab 1 2 3 画面  ↑↓ 移动  PgUp PgDn 翻页  Enter 前往  ←→ 转动  +/- 缩放  g 地球  l 语言  v 语音  a 军机  r 旋转  o 打开  q 退出",
+    },
+    "ru": {
+        "briefing": "Сводка", "reports": "Сообщения", "conflicts": "Конфликты", "breaking": "Срочно", "events": "События",
+        "aircraft": "Авиация", "live": "эфир", "connecting": "соединение…", "offline": "нет связи", "stale": "данные устарели",
+        "status": "Состояние", "sources": "Источники", "server": "Сервер", "centre": "Центр", "detail": "Подробности", "voice": "Голос",
+        "language": "Язык", "on": "вкл.", "off": "выкл.", "no_engine": "нет программы речи", "lost": "сигнал потерян",
+        "support": "Подтверждённость", "place": "Где", "updated": "Обновлено", "original": "Оригинал", "all": "Все материалы",
+        "outlets": "Сообщают редакции: {n}.", "outlet_word": "редакций", "new_briefing": "Новая сводка.",
+        "none": "Сообщений пока нет.", "loading": "Загрузка…", "min": "{n} мин назад", "hour": "{n} ч назад", "day": "{n} дн. назад",
+        "auto": "авто", "more": "ещё {n}", "rotation": "Вращение",
+        "ask_server": "SSH-адрес сервера Renbode (например, user@192.168.0.10): ",
+        "no_server": "Сервер не задан. Запустите: renbode --server user@address",
+        "ssh_failed": "Не удалось связаться с сервером по SSH:",
+        "help": "Tab 1 2 3 вид  ↑↓ движение  PgUp PgDn листать  Enter перейти  ←→ повернуть  +/- масштаб  g шар  l язык  v голос  a авиация  r вращение  o открыть  q выход",
+    },
+    "es": {
+        "briefing": "Resumen", "reports": "Informes", "conflicts": "Conflictos", "breaking": "Última hora", "events": "Sucesos",
+        "aircraft": "Aeronaves", "live": "en vivo", "connecting": "conectando…", "offline": "sin conexión", "stale": "datos antiguos",
+        "status": "Estado", "sources": "Fuentes", "server": "Servidor", "centre": "Centro", "detail": "Detalle", "voice": "Voz",
+        "language": "Idioma", "on": "activada", "off": "apagada", "no_engine": "sin programa de voz", "lost": "señal perdida",
+        "support": "Respaldo", "place": "Lugar", "updated": "Actualizado", "original": "Original", "all": "Todos los titulares",
+        "outlets": "Lo informan {n} medios.", "outlet_word": "medios", "new_briefing": "Nuevo resumen.",
+        "none": "Aún no hay informes.", "loading": "Cargando…", "min": "hace {n} min", "hour": "hace {n} h", "day": "hace {n} d",
+        "auto": "auto", "more": "{n} más", "rotation": "Rotación",
+        "ask_server": "Dirección SSH del servidor Renbode (por ejemplo user@192.168.0.10): ",
+        "no_server": "No hay servidor definido. Ejecute: renbode --server user@direccion",
+        "ssh_failed": "No se pudo llegar al servidor por SSH:",
+        "help": "Tab 1 2 3 vista  ↑↓ mover  PgUp PgDn pasar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  a aeronaves  r rotación  o abrir  q salir",
+    },
+    "pt": {
+        "briefing": "Resumo", "reports": "Relatos", "conflicts": "Conflitos", "breaking": "Urgente", "events": "Eventos",
+        "aircraft": "Aeronaves", "live": "ao vivo", "connecting": "conectando…", "offline": "sem conexão", "stale": "dados antigos",
+        "status": "Estado", "sources": "Fontes", "server": "Servidor", "centre": "Centro", "detail": "Detalhe", "voice": "Voz",
+        "language": "Idioma", "on": "ligada", "off": "desligada", "no_engine": "sem programa de voz", "lost": "sinal perdido",
+        "support": "Respaldo", "place": "Local", "updated": "Atualizado", "original": "Original", "all": "Todas as manchetes",
+        "outlets": "Noticiado por {n} veículos.", "outlet_word": "veículos", "new_briefing": "Novo resumo.",
+        "none": "Ainda não há relatos.", "loading": "Carregando…", "min": "há {n} min", "hour": "há {n} h", "day": "há {n} d",
+        "auto": "auto", "more": "mais {n}", "rotation": "Rotação",
+        "ask_server": "Endereço SSH do servidor Renbode (por exemplo user@192.168.0.10): ",
+        "no_server": "Nenhum servidor definido. Execute: renbode --server user@endereco",
+        "ssh_failed": "Não foi possível alcançar o servidor por SSH:",
+        "help": "Tab 1 2 3 tela  ↑↓ mover  PgUp PgDn rolar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  a aeronaves  r rotação  o abrir  q sair",
+    },
+    "ar": {
+        "briefing": "الموجز", "reports": "التقارير", "conflicts": "النزاعات", "breaking": "عاجل", "events": "الأحداث",
+        "aircraft": "الطائرات", "live": "مباشر", "connecting": "جارٍ الاتصال…", "offline": "لا اتصال", "stale": "بيانات قديمة",
+        "status": "الحالة", "sources": "المصادر", "server": "الخادم", "centre": "المركز", "detail": "التفاصيل", "voice": "الصوت",
+        "language": "اللغة", "on": "يعمل", "off": "متوقف", "no_engine": "لا يوجد برنامج نطق", "lost": "انقطعت الإشارة",
+        "support": "السند", "place": "المكان", "updated": "التحديث", "original": "الأصل", "all": "كل العناوين",
+        "outlets": "أوردته {n} وسائل إعلام.", "outlet_word": "وسائل إعلام", "new_briefing": "إحاطة جديدة.",
+        "none": "لا توجد تقارير بعد.", "loading": "جارٍ التحميل…", "min": "قبل {n} د", "hour": "قبل {n} س", "day": "قبل {n} ي",
+        "auto": "تلقائي", "more": "{n} أخرى", "rotation": "الدوران",
+        "ask_server": "عنوان SSH لخادم Renbode (مثال: user@192.168.0.10): ",
+        "no_server": "لم يُحدَّد خادم. شغّل: renbode --server user@address",
+        "ssh_failed": "تعذّر الوصول إلى الخادم عبر SSH:",
+        "help": "Tab 1 2 3 view  ↑↓ move  PgUp PgDn scroll  Enter go  ←→ turn  +/- zoom  g globe  l language  v voice  a aircraft  r rotate  o open  q quit",
+    },
 }
 
 RAD = math.pi / 180
-# Night, as in the web app: sines of the sun's height where the dark veil starts and where it is full.
-NIGHT_START = 0.052
-NIGHT_SPAN = 0.052 + 0.309
-VEIL = 0.8
-VEIL_RGB = (3, 7, 18)
 ARROWS = "↑↗→↘↓↙←↖"
+PRIORITY_MARK = {"high": "●", "medium": "◐", "low": "○"}
+
+# Coasts and borders of the world (Natural Earth 1:110m), packed by web/scripts/make-terminal-lines.mjs.
+COAST = (
+    "c-kzS2Xs|s_P3v#LMo8ZA%Q>=dT-LZAR<`6ioHAb(V5X19mg`3vFq5o;s|0FP<lst?<JIw00}iDKthuHd^zX;u~yb%WpNMpocDeA{<VGL_<7c>"
+    "iiX5f>ITa_Z!OYBJzTNKqn6s59yBD2cm|NgFOfeAze-PMpYOTB56$yE^Ih#SPg!Kt)n>EC_EdY;)-"
+    "<Qc3JaX;DK{A5H&43NN|#yb4<7Wt)Taf<ebjsx39+Pdzye!PWwA5;-"
+    "Dy_XjAG;2XHy!o%BGw!!Y=o_%N73YIpfIULe|=bGAD4{tu|z#^G#zU`;FsEn^R#jdDh_*7x|kXnC}AraGe#db+@P8=i4rDxf|T*GE1CgJ?7Yos"
+    "di?Tu+^@-"
+    "YPIvMa;Jw~V!oxWH<eR%Vwa6s?bU2_EG4$1A;T%K55IaPJFUydZuW%nY_JQ9Y|0y!I@wgFTj6$3S&u@a?yw=pJZ`DGt;=qY`@6Bsus7dY>P#E6"
+    "$O^x=$p879pSsnRZm`JB>YVWE_1WuAtDR*del?2%yHe~Zmf4Ry2e8fynQc3MH0mOM@dsP5#ugm55Bu!JGCQ%>mh3i%2?A{QXQ98E;YHkQH<D<;"
+    "GoJBv%ROZ;7TAxCrgFyStT3KEW-!TQ4x2`qefZ2f_`z3*qcK}-6+V+v$Fs@{Xv74ny_)@wqb)a)%Jrl&krTeaey`@BT}Y(?Z?V_jd}ULbamw-R"
+    "bv&nqA>PhRJ93HbS?P7uVGvK-"
+    "k&|A|i(X8%J?Tp~svXMJ4&fsoVX>q6+Rn_iJ!|a6$L{lUS322Y%(fGso5`of5}{uVJQ|t95kF&t_i)Z@=)m8};$6yokB)pzQ!Zq?m(Z9-"
+    "bY&!Goys@<n+vJKbe|xNHniaHocBYvS<G(#!%1%=ffrfpUtH&Oj#?*@%2lLuA4`3Jo_u5nhLX)ci05*Wxq>6!!73jnkzd&C$E5K#)s{J!>!`=a"
+    ">{Y*XD3^0N)pp@d-f<AG+MYxn<ZoQezd7ZdZ1E-DaI)*2%`xFaU*IwxW1;!Z@K)w|52Lx5tEt6<yiSGhP~r=$vli?9%~g(Kb-"
+    "42fI@`Zm;)k{%-*tZBcOG<$uR6~^Tj4Kmv%&?wYMIabqwn~pJN?D;zUn)iv@?_J!gODy0khfS9qe*68~rB*-pe-sN2L#N){}l~7N2-"
+    "AZ~87@I*yiHz}+?b_A_SLn=k0fpBY78MpEtw=6V$`IF`S04_m#Sy?(+d8uJ~6-"
+    "pyGj(2N_|=M(&47CZfwa;yE`Ry^wsoN_eFe2c!^%!7=eE93aa=Xk~kdC46v@_AM`vF5X%bJ$_*w=Lg!DW$e!mx;XT@9uJ@d0uax&-"
+    "sJbc*+ho<X$6u5T4(eKI0Z2_6cA0YlC(FlIPgO1l}c?>sarX&a)-&*oqlG%R2u@9q!=IB=Eb#*yF#QZ;s3S#2vonOsAVbl~?g2<GI;t-"
+    "?GdF_67dK7BdOz?>?I`-Rb80t9#t+HcQ;^dCz#n(ZW3%R;l-#X_@8jcc)(qpM}3KF^yv;aloi&{io~w&{MwZDh~^LP2-Gpi6NOr<j|EqG-"
+    "m+EyoRG*&j&TtGnI5otWBYC%rq)(%rVbeXe_lzrpRQ@+Kg$o<R@G4nQi&XTqaxKKJ|H<@sp)~ZWbSz#%ybGz;sT8wJZ3u%kIL|D10A<E&u;#XB"
+    "5^)gZqH(Q7DK)0^RrB*<=h|_zxQOxUaa<*~U<81}SXc|8VA8_9mWOx{*L3XZ)U(CQ<0S#`3N)yzOZVtVJSU>>t*oEzN09)TSJBr>os!5{GO-"
+    "90?@y(C#tKSGv=OOyotI(VNb^Ne0)DXKVJGz_q(ax7cj87n(q!8LUD_aojS`m_+Yg%UV1}o`vr5evkT-joE4&%5BdxR5^h2X7W~E-"
+    "R3u0n{&~Y<k^QZyYq>i=x!>nnni2cv!3%l#D13nSF_I|cljvA4&jI|Qsvv6^K%-phD5%i!u!~5W45`-"
+    "L*8exPn*htXo)?In!w9jUTpCiCGIufQ6BVuTXH!q`7g;NFlEb%7SD3b7d-AnA%;5KMGG#V(pHQvPHnK-"
+    "Mb2}I!^vg@N6j<O>nN}bO}U)|9`JWZkxp$^o5f<cImOLZIp6v;Vmt-moqg+4<G6^fd|?yb@w|hLrNkBtCWozNa3zDdo6i|cKdvF0E>wBkLK`q}"
+    "-$P9wV6Ts|-"
+    "y}AAF^P<3pOfA19X4Two%z(&KH?gK4*GY`dJR2D<x+CEfzgy(k1h71F8w*=#SAzwBJ*b2k;htJW}~&);%pjo4+||}hu5&fo0;TjH+qZ(eonD(^"
+    "0l8*;Q?oRxv%=X9l70G_?M-"
+    "Yy4*kUhcB_o_7pmdPu=TGpEZ+sFXuJB^&Xa*MxG_nc66{mFW8+NGP%#5JZN`fIOx9UDZe+HVT@reF|4CD`^+Jm9z4sf6xf+vW^=dQ=xsJbX~ug"
+    "FW{S1=#cWoa?-"
+    ")ycH`<s^Hs>bm@`E|tLl+(q4tN)1xsJPOPfVm4zq`=OSmX^{K{f69o)0Z?zJJi16dLV5levLv7jVS;oa{>;^Id27x^XP_S|aqI7ah2R;5^1`nA"
+    "?0RV_3^DK0^OPT~0gAY34b}N=LcXTP*Q$8<9f$HJJ@>A(4Dv_Zoh7hp^Nx?6wPQ&EkZes6|V<QfdmTx1DdXl+)IY>~Sm`ZOb-qG==MJNh{;Hl@"
+    "`2c6Dn*&8jIGK)?4RkZ?Fpo%we)QoG_CQt<NqmAd$xWiDC!WoQj(`V=MOBgN@$7wh*JF^TLLP&EMdtQt7Q6^nSMbtcOi;w*Pjvu*Hh#23OmOru"
+    "L>I9T>^QT*Giaa}eVrX*42#>zB>1BaJ^%WjgC!>IQ#^mKf(&@3GoaTd{#o42+if7whp7w{bI>G>z=_SC;uB<^I`QxPe^m=8V~Fuq}CZ=8kQzW<"
+    "JbzhY(cSSx#oXGuY@Ew|Il+9Lg^Dy4y=k<4QAl)$?BHUSlosQqQ^4t~_oAlRe|}UdC`z__*c_zec6cQjZ}vri0}^Vhn3+%@Nvhmr<_>&*>$Mq#"
+    "db|f!xJ$*SXPswBQxi`Dc1^J^LKbXZD~yv%H&YsmmRlvMx(^+@1Nh!}uHBc$}mDN^P2P&`ECaeYSeSZ@j^seqj=GY(s+Mh@mBGD6<wfY+IQ50&"
+    "$F`*eTBU4o8tq9cuH!&hqAC*<>7R+~jXw?^)k9jTriKgXLCuDfd(D`(*Pf=S`$G4f)ruC$mP9#a$$@#l{p7&(o}O3P=5#<6g#mA7{UhneS+4cx"
+    "eq@3aa$GHT66~E|-zP81*e%vB)lrq7%dDw<ntQF7@~;aV#Z`|I(T#sq}sd9Loj#n>418LXSusy@S0MNoNP=-"
+    "N|`VBIRzU)ZZzz%0g4!Y8{XHzn}vUp@B=h(E_jXM|*hEg&uQb^o%c4<{VErAw(s4-f4jw-RWP<w+=;qM;tL6@l157mC+1#MN7QTR7M!E$!^S|G"
+    "3y=8AQDK4Z1r)6a+CGBg0}oZ6Eex+(eTXmBt25)Wt{O7a>+84ucGI@%xr$J9k1A&Vsl91v;1qDE%2akTIpfC(~-"
+    "X1KpifnzzAC{^Ry}4wX1c;Aa=RfJpXPBe)5cu*_ms}ViX;@mjVZJ!hn4yvgXhe^@D3a$6@bco3Wg5gHfL{i%E7R2@l;;FDJZ{Qf~~Zr`z4*d7r"
+    "TZhs~x9S)?;|$&Q42oHLD5o04bL^X~Mh`#oier#x&OV#(x`xx|w~I_XqcKg2%?L~YASlSp5ZnRw1J_gdje8*;`(tm(GNB$C59GdN{DOBatytoD"
+    "qnj3tp&x>IEmBNsoJm_&um+2?uBTVV`&#!_Zus*Ix<bx2_0q8}3@9I?!^HO#jj@g$N)GK~qkdd2+r8ehgaliB4GPlerfsTtfxI!Ux%`oBgasIU"
+    "VE{ML<r>MqyVloGpgJ-PIzE{_qj_MV0-ZNn5>Qs6cG%PUyrO?+Vjw;B_!XLs-"
+    "6%U~~<!(T0TfL(amj=X8H4VmLgD}2>sPI0eqdDPSPr!%*6FD)pvDbKjlInMK8XL&K}{mNOs<2FC>fQQ}U9j@_!8-"
+    "2xX&M|>W7Wk2S{lR@+=|M|O=K;EM8(G{-AO1-S-D%G&45Sea7(-"
+    "65ru1Y0ubJ;Y(^=(i7ub^kiS4!rAG^aPLb(H}M=lG@<tdN*y<M4O6QD2C>_}Vsa|M0Kr59I_z=fRh3c7{(VH{Z;w=*lO#~9kOM19X<4_NFkHsV"
+    "pw_@GVLYCE2_Kd;h({d8wMaN2clCXSyR#PhagmOc2w4m@T{`qGPEh~+7|(1h;X72azq^XSA4RQM4W@IFVqn9X*gKHn1Tm?A&qq<4|bX7;;~bB?"
+    "3b=SkxO^1YwargC&{ag#wDcSy)h4|zMKmV3tO9(B46*=2pEc-|u>QH$0@=~BOCz0EH3b5Ht-"
+    "A9_7sde(V9z{@UkhbKJb78983APS6Sk&SEiS9>PekYEp<v_6m9jr&dGd($cPObv^=lGkm+RQofUbS5x?6}ICY0{y8W-"
+    "+0P6I@6O(ZY6;<T2W*l+S40t&i%IH4|TC!m}ZI3nnMir*<&YuHlA{`Xi5VX+LsSK=K<q6Y>~T-<FG?HVk;Vu%;i+smPQnq!Q7e-"
+    "UyFKdw?2y<Mnf_<XIDP639G}})Rgya%6<oM&Tee5F&$}1zBh6a{VA~?kI;wr?aDTu=0^I{hMwH-g|uTB-"
+    "*^cZay75`XKrLHcRQRqT*MV5F_m`QO%7kP#Cnk<{v+~+<Jf2d^L)!S-"
+    "e94_qhtBaQYZ1d32d?!ANouUf4`JN)}|Xv?Z{BtP{LxbqzUsJLlL)eBj>%5Jo__}9~?k;2J)MOX%g9QKUVmxWx@(CW3M04kfsb}Bi*<$ay6Gw>"
+    "1QtSNzQr^*~}$2T%$)=>LU#2ef!gkR<w=e`wIKLH}bk8=*>s=B5EUEG>KMpW0jW@t=ZQznaFUiXABKUiX5^5EBwlz9L#=OGTR~_^C6bF)p-"
+    "u|5g!RPxm+Hk85wlvYP#`<{piYY-ZqgV_T_T!;3>y5jS&=i5j}{d7b`-<a39Cr<Y=bQj`hSdi{(ys0%yICA89}dRqmiRKiP}FFq}t-"
+    "VF^7*jMOHZOln1v7*DbL>CH@{X3~+H>BzAV74P$LkC@LXGgx24m7CByq6b*-<?Qx|YkbRmE21l%VZKjt+IKkYMC#L%g#kw7iyB-yEON>wZ1k&0"
+    "iM1HV7EbsD5x!)#U0CQcxA{+g@iTUK3xDEEHanFJ7IVOh$>eKJJJTEaHywE~c7a#1%vzCYz7wg>a!xscZI=1FPf*|sGzja;JdQb^6n<o~PZF^9"
+    "p>(1%Lm~xk2oQE8*xf(RI@Rn9)2$Wx)N&U&f+H3=n!1q^momvuLtJ^*YCj8m<yXcs-5j1UP>(zDv1z<+sjJMPA+7n3N9@c-"
+    "m%Gg<myNo$>C<lUDHEB<Y6tRzT_`k_?H;nwkv5_zI>X79dAGBD$R+M}lYe$3mC;|_Y-"
+    "_%7tN*YL`<?Gger_x~e1u|4eb7l(xz!)+z!tA?t$DugeZhM9kq<k`-"
+    "Hv3dZ?nR^bmtYWWB~DW<zpH%jeqhzcQZXy<zC}O%U$XZ#`v~B`UKJFUTb-s<5^-"
+    "W3%%2`2JG_=(|F!>u8Y>=_h`Ozql0`V+Q3gKwL6Qwl_H1Ig9kb9TfA*7-"
+    "}$Sbc+UU0*;~BVhurHNANLji?rR3C|Afn2q%N`>|M2%v4<hUz_0S&lB$m4TjYD3|RpjswPB?<w$mRjs(wbgO<a+a+>Q3(oloW5`WiMiUs21Nwo"
+    "&nnG$P({limkcV7Cd3K|MrAGy3Rfn8DWJh-0wHOXM`<2>LOpV4gay+)wW`(DLm*bpY)Vpd)Q}9W0Jbmo_uCEKCuqZc-pT#;Ujk7xR>y<&G?@wy"
+    "lDqM^aI-w^q4t5WYbW^oo81*Fv1kGxW|nSbE@xq(w&w&-"
+    "Fg1tIV=6x6>he_t(fUJ*II0UcQ}#p&he0mEO&`@S!*u$*Px<_#<IsV{@D&J_oyW<^LlewV2MR;b-"
+    "BlV(%Eitmb=vgyYY;%9CJMDg+%V;B`@YG%YE4rzw~;3v^94+n&T#6beVCy5nXGgv%HjfX7akn+~Qs<ZAuf`bKD$WHJi;&WTj21wiUN>);Pv+6="
+    "_@(c9L5;;b1<o((i1_Yi{u?kGj@0Qs~7(hcm;d-"
+    "#dbSjOCyWxts^Mo8_i5n)N)uC&aRcIX=dA@1+Bu5yR80wK>gsjVhbcm75&NEp+F&8QelMW_lrA$l-"
+    "61Y`W8w^R#9n?U}|=Tk?T_qA5?aH{^=9Qj7E4#BLAxG{3r!STCR#FY||Q)Lg4CCk(3fNRHc)tv*8?db7k_W@bE>)`GKs?*hlL%Zq5r-"
+    "&o@_&UBhdY&Ys@GigW{{$Y{(UFb$v_`UH2SYr%FY{+k}@Z%7(tPB;ZK|E<k-nTmo?8@toWSw`j&-"
+    "(n=N_T~5{4)MwZ@%{rry3}qYkgB4N#i~bS50<2AKQS#7Wj<ScH|0%kjWt*V1rjO*em(bB>v<L9CU*_J!i4GXeXxIo%_k<BBGX?!2`lh2k?#c*="
+    "BcMqzOG~#TRThjooH)Q>gq*;9eeO5Z8s8UY=vv6ZWhhnd3~BJCe2bWvz8t=46(HNaSnJ*ob*fWPw9@*Z#y&<rc?r(tMAH3j7%lI^PNp+l;BE@U"
+    "eB7=1`W~hc#ZqKkdZ#9(0NOOyzffHP02M^MP@JdKrm2DpH3p2D}|@!+ui<(0HN89YB$7*<>r0+ku(3Ad@CsK!Mp5+kqptW1Ed=HehD;N{_hKBd"
+    "!*Hv^mSoB#|s8a@sy5P?v55oGO{s_9G$WlYPnIi~|@*3=KGC)D`Y^iEBc~s=yTfGO)P11x0pekzLsvD!B!oHPBSIIFzG~r8dc=kZ%GH^t!D2te"
+    "1rNz9HE(CSTa-8s|EgZ5>uJhCIhnp9Wk-N9yx94Y`QR=)q7rv&P_4feRJS5aQ{<I7ZTwOKC@ho~$*Vtp<+a1oEwLr}M0|Ug)>%b-CX-hA%x4bS"
+    ")<NAIse5T;ur0FPvj_$iVKl#2j9CbIqp*G0R%4vnBrtSxPq+gnn!4|95gS+2B>2_F7W8fdPyloq3LAdCg8}$WY4dPfr4;?`8_Tf`;_u721+R4v"
+    "+8%a81Zl|I_10^g#}q%QU~YJwKSlax0u;;Pv(4N#dx*8{MCe&aqy2e(xlnrtEW<`>ahx_njoL%7L5<&+B==b*;&ixWx9Xw!kuXIHcxjKTQKJrx"
+    "m$$CcfLXJW3q5hnT<EpZ(P79`_6DGto+?c-qrW_c|tf0iBscHsx+|i*?!RGN-uHn|Rt2?sX!ssq<a!L3f%%Hv)Aj@OLw*O&ex9fCK_pEZ-zvF^"
+    ")gG$kT4MIhou*iMO&X)ILYjo?+DCa(eO}4d}qtjNwx9eTq^OsO}Q2e9}?eNCSF@%3-"
+    "k5g#m^!iMzT^tr|fh*U_5OuJBJ5_=KqtYC#PNo<TA_y3DN_Od?I$8uH>fAu5WHO+We&A%k3UDXd{mw|01{x;A@U$XOfFfmy7#H4A-"
+    "@<37PMUw4;p*^Y0l_5%}{WIbNB4ZoSpc1yk3_MEgMUz^BCZVvs+E7)lVD$HS7yLU`ywmGcuV$Ox9=&;XO<z2oN_LB+x%kgY;5YxSabzTzsd{dm"
+    "jL9b@Fm-"
+    "3B6SmV{qurKfXAm{AKFsl5B<6g&Sj$^KU*yhc=>s>^>lDYQhdjl<Qhd+gWb}msf*ira;@jiDr)dQ|KmSraLyDfO%x;$%NKDIZ1^I^tw)Yq8jzs"
+    "a)~ooUHPZlFD*DYFfm>=AlxOMR8YZg!ntTIpJISQ`300an^a5Be0oeRQ%BHh9=?+~Y|n)gbF?-"
+    ">?<0JBsJ*#{q+iAGqzqDfK%#5+Lqz++%ZY;X1PUhKIs$v7UK0<ABe($U0>42HDJ}3m0<G+bH*8IuOTTzGNg{(1CX;@;zEGo-"
+    "&_g0RNyKi)hIPve;j<Hj~18>>2W$o;4h8uC<wIZ??JL&%J;*ZOh*rO>O>4OzQlqohI{lPg-"
+    "c11un7?n?32vmimbqoNyF7&7>ZQyyJ8uY_ku$?a1^{`|HIL_xrPT*=J`KhW<&^O0&o_hRxPuu_bOXmLr}sp2yf{Yswu&T?TT@wnQDm3u+R%tQ9"
+    "If;bN;i>>rkR*cBlvKkYor-DPizY{@|fa>Oz0jK;7h{NBO$D)qEkG$VyrI+8}SuvTYqHq_?&ptUHlH76Xv5c<=NX0)Wr33TGtP$L*lcT#Cd47s"
+    "F}L#6#l<ysmrgy!_776VCQ6m99r1+*kcAq-`=7jxDz9Jd7nsY4=NIO{|7pk0V|0#x0khP5Pd31=J@^4DYr@uQt7GlO)xP+?yh5;%I-GT-yQVmn"
+    "T|-#m9&7^-"
+    "W<ZnDy!Lbpz5c+di?UFK=aLlo6CeA+L15rb=gX*y@TFVf3|5JP?9CZD%fSl#y+OTdbj8qWdGyTKe5+n!Hr5PMKb|M0)=bg99U%@2D^urppVlNp"
+    "v<;7jbaE62>>GwZY57A!KI9j3F*rmXTQ{;)5{>`yYiIAL(U;%QATZRkai-_ceawGroSM{`ocRMAd@j$NAviMpCV>%2E~Q@b;q)&%O*Bb>1Z8yv"
+    "-8267?8>BY%VZ^&k!qkyOQ&X#CnVrfK~BPh2y9k_uGv}3O$fsPDGyVj+SNAHhZ%Ohlv#ZY3nj*EDfI5HxgBBQvH&I|&20e1p{CLa^-"
+    "j4srrH_3D**i`{uEcBdz7-6-"
+    "=?y<mk+~Auo_G!QKL8tnrFZ;Nk_>=efiIbe}+rDU#!M`tZmODJ+Hg{R!X=l0L9Uga{+udg;P9{!_Tj)vGy2F|N*RR~@=ixp+7p9p4M{=7xeYU3"
+    "mAGR?kjd0w<{%E;rWU$|noVEj7O=p??X-L;_cV?16Uv#C{6UPY7JDeR34ex8AF~Bgk*_w_#$J5+QJkQdW)ik6d+szL5@NS!N*pIoBKD-"
+    "eb>Kl<^LF((^w1gy9Szf~uk9f+aHT^GYf%8pgqZKYOk&PaAm02Xwk{c*>Eam3Xh)s4RLK_wt_*<C_qS9+PWsn=V6d1@Mn-NPr_SlCQs?4`D)pl"
+    "pMyWQai8xnZK`;6y=C){a;B?f4t#2wD{P?$N$B!#bXCui-T5sPcE{b4>2D|s8sEQ)3_(Y8$UA|AH^agmWE(5YQ{i)xm8&>gO+-"
+    "sx{V#{^QjgbI@waKZfMiIGb0jjZ+;fAh^~EE7Fqe}~bVk^GzbBygzTL(MBG^fh;Si%E>KElp^}Y)VYzs|&sj9pitJ#Ov%dl|%kX=vl*ugVb1Eo"
+    "=<-wYYFxEAaH6Zv_DO_iFDqf*j<+RcT4@oa!-eujFbM?CiEkVY-4H0;Rfq7PjW4Vb|%oE#zclPE>fTGXw4F8Gm;(7^MId4*Sjvd!Bx>Oz0c3Q-"
+    "7jpw4=&(GmwC?F(c0lPF0omNzVD(TRrX;ySMjx}G-6Ai^9{23!l<9wo{znQ%Y49AEcPL9<0Gq`?Q{n+-"
+    ")WxkN>aF$GViA`mk`ejEc14fc!?Y7!VbIAi8^F3&xAll%BW2oR{?KwFud0fJ>ow-Zw&b(zsWdhOKQ>Pz+=f>Nn|+HVXgbGr>w9w34D6s&E(6%{"
+    "x-"
+    "|w)+UBtY_=VcLLz@Xurn!09p><Z@P|i2cd0+S%%l;)*=TZP!O_PV$W<J6AnmxE&E|*hQoftb;kytubfzA~@mX1I$l<@C_MYd(k>8AWhb#QuZ#^"
+    "D3wZ3ST?Hv?4Cij}jAg^MYmy#CAr4M<&PK0iBOsQ<vfl)kdTkdq90VDXrExv0Lp0d&)qq4+9F0m@~)<>AeAy@c?FyC2z;#=P7U(6*)R_ydsV_4"
+    "u<*5V0=vetdR;t$Soi_4woAo}~NPgvw%?Ma^ZvEReoz%UXc6ZnIB_?=fc#UiF~3H2gRv4>849cJ4m@EcW5qXGRQzxgi@`5=o-Wk&L-"
+    "tovPMUbM_z(IBmp!NbPzU%SvdlF3^f@lIM$&0&|4XChOQ{?wvX&3V4u##~5KmfDi_G$hDZy-AV(X72HeT3!|z$jy;TpQbgpMv}>jE%nbazc|{R"
+    "J`=6-Q1w}RaKhUnDRhqPbqOt)z#iZB52ZDQk+yV-"
+    "9Jeo9{Zn+7%Pn$Y^rT0q^c8>iXBQaDTRzTwZ@0=DJm4%=+nDcs*K<D0RI@GjQFgfBJw9rQe=+DobBz#aNgY^gp)YdS=U8GJesY}0on~8}w_l)w"
+    "`>Jb9h*bJAm6k=n^;Gm1_eAr2E6nBX@~^&UduKbxDxdJM4_o9^7pt>f>wItYXWJ2Im_NAI&wbSMKHwGfHNxliVV<`#!GE&WVVrg%e=~6V$1u+v"
+    "Zs)JOM{C;Epvs0^%4_a%m8bp25?`<t6<$bNdJ}k^Ybf+ehwzO#eCla`uxSl`y^$rh<`+luqWAKQZHdr<vS@!gnMhf*%G#FuiY=K?gYs%cvRFke"
+    "u8cOLh3%+ATb_t?<H1OG+LFuZXfD^(tntLiNZtw(Sa#+(&FC3Pqh}<-"
+    "gB&m^(ub4m@>MF_z&`7F0d?p|5+|C)93RSlZ>BW#ZVTMxU7j~;;6}D5frg~BvD=GP$s7yng$tbFREsS$l_aw1$RKVHk_R;AY8o?=SXzc0Fi7JT"
+    "`hi>g-XL!@KIP}KEoQONW3CFbUJFBhlS>ly2wb-`(rHBty0O<5yg{8^8Ob}H;z?&(?ms-|`p`+tV!aKR7OHSfSZ-"
+    "U^doP8yXPeiO$yic?bH)(T8A>~vFn~m^B%S75NHgxGG1pS<AQEZ9QLEe#Cb5sW#Cn{t#H}9o*HFJX8m8QIk4rpZY7Kv=GD3-"
+    "yj4&x=H_P2Dv<@+Pktr0LM(_mp`Y&OFKU#<5p0UVk5Bi4pvnEXHHDiSp{_HN-de+%yFvI$MRdc>)Scf<4!uNKo!3r6yuofSg#WuU}uKidSrp~("
+    "2iXi#doW?W*vO_j;&URsPW{P+4v6r&J!A!M1Cu~Yx2C>#AEDNtYid81^hrQWo;DKkc%1hW2<~srgA6%!>KsP$&cGKBlGBeC(yJMJRIz`r{!rJ6"
+    "nFVu?`gn8&j>~Sz_ZN(&8gc-_B#<SY)RNIbC=CawSC*9_5PY8t$3X{+??ao@863fMucmW&CVy>MzZE3g;f%>-8{v?t}d(PXMHUu7JfH{_#$!-"
+    "U;+u>~Ta<+RN|KzEn9%YC8*+YJ0gikEC*m4(G;ToT2s;8afV1iWr`kK1`v_ZA)<5Ax>$YL(@s57j`T9=yVN1pZzTeH(cVHW;E^6f)QnzP2QJ>b"
+    "s<jO}BOxXQ1DUtQ}#XLuXGdrO$lo9xRjcY&|?KX<s@O`)PYf<N45Jd;eLj<wlte`2^KWHWorrQCZNOD9?~l(HJ8-"
+    "J7dv&A&sHE^waD*qTi?pcNh1WE+b73+-sYN&i6;?jnQh7+6#34|pqZ17jIRwO7)Q+lX)jhpfjYe_#-Ian@VO<$8v56BjX<eB08HR#f>74-"
+    "n+y?g`TwS8{!r_vp_|+j0euP-Pm$&g4eNQ{q4P&AY?&{uV#=9`B^Uhbi%L(wN9N(zuo$)Tal_jrz0SyD~)XZ}_=S_?SaU;ZCO6npo~;p_j74{>"
+    "*iY8_i_7TU_LuuJkt>u+lSrZAa!>?GpPimv4(tpJ_mU>M#K4Q`5QXvCC7T_grRM&Ut;vIp>+dc8~j>0nU8s|F365&f1SmI+4z09C0wK%;b!1!<"
+    "6Ds<Jje2X-"
+    ")*~$gyzVq91>Rd``F7oOw22hpl<jbl&kg5*ZQxzsX#}KRxLhcR9r!7Mt%HtNqO+R(R4)rjWn~A!3|tEW7Q^JZsU2j;wGH+nh)S^?(ixq&a83fM"
+    "(>75Tpnh$$08ho4Q<2Wq_q3F?8aT{n%nIa54RAP;Udy7)x9JFga8ZmW1v{kayf~1D08jRQj;mOG%&sS&X4E?MWk*j$A}0l{Vx%lQ`{=kpFD98T"
+    "CnG45ePqVVl#0(bVN3+R!@e0Gad(=NF1Bb*tH&vN4-1Fwc_ESy>x;>4U=xRA~zJX-PbtNv9<l^yQpQh~omvO$rt1AT`jOc40Cgnf@FNS0RfG8c"
+    "}H-"
+    "0>>zUHesr03<J1<Y~pCjO8at!7jViL<~YM2%p%`kC^3$Y9b1EX|H&S|VTs)dCURE#7qVEwYTqS}cWSWh)4b_84tf<;=5oMno;IDOf!pO;7x<`u"
+    "b&+rQo8Njk<ZeMu;6e+$%QMdRfIB_mKm5q2Jn0Ai<W`GZ>VJjX-"
+    "Q{dI`=$qdIXn@cT2jM_(pcdMKeosX&UU45d6`rE#kp>DvtK&j<tB1bQHyfJyj4#o8N(GGbfZ(Oc9lDP$z(PbWLFF!$V*;HW3oA6YueI-"
+    "7_K6oQK2?J)i3GHa|K(=Kem6EkM8FkjPn7eIhgHEAdTjH=W~4KOulqE+ruR17=CpavusC8I<vu>!<^XV1gChL1s)0aa{I7qpS3+}?MHj+b0LGc"
+    "hR12kgZzmW3=0`;Gm;p=Mq9GcE*x?I?;Gr{K4j3ElMW=2K*?O_N4B8a9;|jWZ{!CZy9w)U#X*C#Zfy?RiQ`87#D0{98SX@?>_KC4=|KV=7)%>_"
+    "v)d-rr$5DBPs4CZ<|=mBo7!}zWtcGw{Eq&lQkR}oJC;$jCz%MXsK-_GqYFcbA(4h$M!A>LgSIrLJKf0Pyv+!ln|%g)#39$Y%Y){-"
+    "+cIZa;4*uKJ#@2;C^nJpmbu$lj@p!Rn~>)-"
+    ";XW^Q6jN<S3Zpq6>T9{2^n|M{cCY2mv;p(YB;PoSUF$k?!$f|bE%?N)ymMev%wC&w)C*`z28T@GgsnnPV~Z6YbFVu*WU;~g*-"
+    "^W)%EC|^EODci22Z}!lkT$?$85)T6F6iFTZL+i4Q3ePX%IezD(g{~)L=R%)PUL$sFZt*T5P*8YnMnSN9;}l9cjuy8jwQ^`f%PV&)JtMI}@<deA"
+    "`e^Q&m3LcR}pRaO$C9I1N!{kQr*iP8*PCZO+@ALhF&hL5~@vBmxa5nbS5TLJMjWWa;YAnEKSEHp4@$Klp8+_Z+na=WQIW{wmwBJxCDQndkRj6_"
+    "*#{)%F~<6<cjdz*AGG8%|^-"
+    "kPuGy)uu6ZAyibF5F2WBfr8qCV<wYIeNw|38woQ{TAL;$6B}Nm0hKnQHccT^^6F5B?9jzL>v@Y!VYfx@^^7~Lc1!5M#<JN{p7oqt!&NxuA>$~t"
+    "E~m_)Ag^Bh|2?}z5(xCr6pk9CY0p?~ZSuoj-GGB8(tu`^Tc6-"
+    ">UCE>iZAcEEZaSIaOiFpUu3b52mr%(|AvM%`gXeYLj1c!F5umg*s>6hMkUhzzB;5C@%*g8>A0XdA>Dyy6+rpk*i-"
+    "R^IF1**K;qy6f3QedLbhErOwe%OueZv+&OHP<X9a>OkJnQz{6u;JV78?`do>jIdm1pz%CqRky0WI`oI7L$8S@&3rbDnW+_>@jq74G!*<P>}qSM"
+    "3p(S!OGOIlwh;aaqXAI*~vlMu%QgrDJ)L_LSO{9J0t|wxftTjFrZ*&+E|pNTwf~9Y>jc$s$5io}?C!6T^4ro6SZqr`)luH;td|MGS2z@|RE>+G"
+    "94mJQC{nL3i3{p@m+^bn7zZ$jI2?A+lW%X1?1H^#az1dGk|#W1wKvqR8W}u`|Eh5~v-bg>OyahoY-"
+    "u9_N@T)Z+>gxsO8EIMqbv*p_ACMCmy<c{oI%$BKu>WOF8T_wVI<)50@;U+m<xAk~)6RQEZ}%{JhO7lwJF+I+SD`)F^*P#jKjZgi=gXh3sLIgxD"
+    "YQlBBTVJH>0rw<JYl6XmE9vYa?lXKQ1Sd+uf5SCeOr5&h4-7uY*!n6bZ5-"
+    "#MNy*Oezh0Zo=z9(I78p~}>pqh0cfyPwZfxLZnldh)1%g~$HYddy(BPrxk<drOT2%Bw1B%G|O@StO;@{+LH7CGP2&^MlAA`g4c5%gh)%~)UpLC"
+    "rj3KbBkNBs0jjAx~MCJR8u4ASn~iEZ2l?<Y|w%&NFT^(D1Wp6uPdB=t+IX209oiwBlbWH=kQ*z+38a(4pbE-"
+    ")ai48!+|$95bDrUe3ee3`8(r5JMk^aSh|i4fD!5^rJ18gn8uMP9TP^9JL{b?M8*Y*e^U2x|~(cFpYfAgp;}D7W%vI`-"
+    "Um}kuc#b<VJ2Ij#%!9TtX}#kwZ}ZhSHW6Vg9x;^(gm#Zm+eitZV4Z6oigNXUZMIaeEVF$9e*Pj$}~c0KTkweoJgbo})>o2c79k3!2i6ZZr;54!"
+    "cp{cq$!AW0Gk}dN}izNDJD~is4M;5?*5r?a^+WG@Dd<bJlJ=YBOee!naJSVX14a$3ZJR=fTkH31;aAveE&h(16a2MGyPCW&YqHH#^t09uFPpwH"
+    "CP6<<9gCKXkTBo$e+-"
+    "aHm0TsMLZmv$Wph{?`U9wbX54+H;5BdCJA^a+6WFnae(7*kUKDLgzdq++X`0K}+gU?Kl>ABkQ~hg;_q!49Bw5iz)V24tp{C{D^8F3#WZ|hEuf@"
+    "SmWd26wFWFMup?(PJITD9`d$<Y_={5yc>zD!B`tS&1rw9JrhEuwbFJJg^B9U++UFsUz^Tsa~$i<4Y^`BM$v>`WYdx!VTQI5eM7Z0-"
+    "{Bl`5WhK`xyG|7^r(W~o5)V9JYb2H25LdMWfmKCrcDXv(k}`-&l&d_%W6+~%CTHe)F#xS9uZm-q;vz69<>vVIcg^RJmrBfp%bKeqZWC@cZ_-wL"
+    "n?oZ4^UM)147qm6b1IB0d1+UE{%CB5}^^JIB9J*_)}zqKSw?!!WEG=20uZLb8tAj9XL9Re28SAX~-"
+    "|jUE*X<`B+$U^IT|^3)MqmM+)?ufDIlnPz6tW$n73;eK>V_#1iL(Gv6`n4U-48_`~gCX06N;J8;l5o-l?J9(0-"
+    "!3am?Mn0wBo7A+_ZlHUdyvmp1}l<juljF}YKC{)#s7`T?D7Fz696DhD6Cqos!)Kj6mn@bEIS4~g;d!)8Wyj^i=t#kG!Gn}UjrloEVXBLAKcgSw"
+    "6u_L{CIevd!J9c`;<5s%Q@0{i#7kWDMMT<S=Y*&Z(vDPAYcrHx)?{$S8*k#nEF7u$e(JwsYEI)9MyNqX-"
+    "f#Vs&Du=Mo(ad%@)72?q(x}YCjwGH#VNI&CJA2LHfX%5*Z?Z|DA)V+>5)ElVHqFT;!dU(Y9jL}E^_V+Mq0sd%_CT1aT4XE>J@3snW@>z`_=BFe"
+    "+Wnp|>Rcb>h;jVt3a8neRUx`K?Xob@u+?=&eZih=4D(PCcH4%JZNs~kg?RV0fkU<33MZSucBaO~GLlzq6ymuR2E3#*i3Di%yU3FXuhEHCk!4&H"
+    "na^izwJ$5Zh}L9K9)BoiU8n(_u-somv{P=rU0D-WtkwiwdcW~(HaV<atNg{r{8WRZo;8kA<5^~@ORN)mem5G-eO|_{P}NH3n4LLf-"
+    "7v3`${g;B`N^XOvpt0lq1+xcVj_oa%{eavMzhUcAx6EHXbtMSmn&j!cbO~Q>o*?s8=DhPTef&L8T^?JTuGs?Q|cwe)bN@giKi14wj_-"
+    "%l$*f8>e_LgDYjmyG#)jFAjKHRg`vZkA1#Xn+TLt~<iEb`31?g2rv`6i2pG}?l1L48z-"
+    "@M5f4EYa;eI%4cj9SI8c>Ull!r{ec8D?#dpSiRgUk*YMlRE<BC!R=aMT?Zgj3OtLae*pL18sI8uIV+2KA>T^gf%1`M3ge3Es*OAf|#)g$$TWfv"
+    "eo&76-"
+    "7)c43<Tuz^z2i4q%e(6n&BW)Za+=`;e;sLeTBkrGT;k{zIs^Owi1vIE;ppx8{HZip2sY(z5ERnsGdp*PW$Zyd|i&|?@zlThtwP8Tkq3tg$jOO="
+    "yj3QY*r*EL?iNpmT64Ds|%xGA#GTH&0;GFQ9WNnXo`Nqu6c+lf3g!<9-"
+    "8`(}HVJD4+}FWiLPwm<`|B*2a5O{O)?Xiu3PLbd&<O~_ynof*S5R9NY2k-(97G!VC0!P^n|cLZLG1Zey-i#=f-"
+    "KD0GK2Kh*sYzg}5@1AtO`QdcRRv$2h9iDQkJHi=;b#8UKXWi~b3(WU@W0-"
+    "8zahx`W7<y1<4r^^onWIT%OgMiLOw}w2v%3LbS?Wqxy3U!QV*Y*TG9C@nmO*c?_L!d-"
+    "B(obZ(>V5o`J6=7IDnI8Fw@f(y2(RMHqYY*xadN58lXMc=Y`?>SGL-WrH)~TY3#Ql_2aXnyUixRp4;8(kKW5T`h=%4n`Vq4@IgA!n+;wYs_0#*"
+    "%?Qqf+IyhV{w3T`GdyR3y-1`JDO?rzNc1D`WWEzv;@!m3ibk}g2^WX+Q`ywwtq?anPAoHG@8r03$>CvASd)5ZRo75^`!2l0V5&WEoA-"
+    "y)<df{pAvZ*WOyMk(Nl$85vB1I1b9|79iflyB8KCnvoCx18(2X-@)ttPiYd>9C;B+&2%A9bTa(|dIP2^v0^{5A&V{oMkM}>)qAc+$6@E}#O+-"
+    "_vCux@!}T9_sH)KsPz#~ooBGvAr+bdC#M?El>58?N^a-"
+    "*s15A!fPVq8i>m({7;yvMltO(upUSY&hjcn{d(+x4X?f{^(v`3{UKClh|f60t~puSYAwh<IFibaoWzrusCjBb)lEgfOq2tSDbSQb-0#nt`F-"
+    "=OD2YC@O})Z6`e?COqg5BH^>17IjMofhi~s`#{qBQm?K!{P?D%m9M_~2L<fdbPW|W|&aTd?eLOXX@$_I6F`+MU-"
+    "ZXZ)DomKHvO5#&x2nuwt4#^suk(`4*yvd|7+{9I4j|Z%_4&<m|4%gw-gmLnS6uJkT<nO@)!gi>{^$|Eb(??KlwZuHz~CEPN1m5)*3r~sG+jdM6"
+    "-@q&C5iv@ijIdp;)XEgTZbWZCyu@$kE=(g;GHcs9CiYOX-*GH?HFS9KB1d8kXCdio2|x@Uwd*YEb+7ly?{@v)+I-%u-"
+    "fC{doX53<B0{ovOJu>sn5ec9)+XsGmZ`f37G>ShsmWqooU6(yu$r-<tegApcR*LWysoso(rvL%wS@v_JUAhfxrE~md-"
+    "mo>+*WzpA3?ay_iV|VI+hV_LjXj2ozC~A|eWItfB>Ltx~X7tyXQdwfe(_RS+o!8L|<OFhhWZKo}v+1VRFYko%W&>K|TQazQTM_x--lbI!T%`*Z"
+    "k&;mq(ZF^P0K@GLDb@4hKRZD`Ib#1T&hMXE!A9;MRr6@8gTSLP5$A2RthseDBopA$w0u4yV6%qD<L&TAkcv}R>cZp2}I?;bCyKHsXRckp-"
+    "7jrxqIR1c6yCmy2(gSoCd+M|h>Tf(x}dnFxEQ_iVOUulD~mB22~WLedm&Q(?Fd+pO{73!qc>X>X+YW3G%nN#lzg>b<0A7LC+nRY6SO*&drpY`;"
+    "UEl17xN%kp^;ec9u<}V@f<Jt)v^-"
+    "QYO<fDmYylb3yG?0Oepf7#sO@h;$OrNrI;77%CO$TK}n<F~qee4lk(nTGt?!YlUM3wz)F2rX<WUy52Ij=a5Yamty=c+;lG8#e(XZ+U~&gqthk%"
+    "U#J5j5hY0@<z$+NLwQ<<EF388P8e1<ay3^SGg5bfp0u>Fxf*xs<7?SFzUfEK+}Wl5bPC3Upp8G>A|1B0JTQl`7HyW*&j;c4z%I*$ncaCj-"
+    ")0sWqzBIc4#M!WqUi269uiXdgc{Vz9y}s@}<L4d#zZq6uMj*Vk^tTA5;G6X%{>Q5&`^i4%SY!v*DOtNY;16`H4YGG+6U`?aza$$DA#_<&%Oj`?"
+    "@{ye?|9cRJ_%{oSWCG8W2uozQ`rde$6xEA$zy17<LQpE#f))Z$#7w&5u>@fySK%Q9V7EynlTeX9@KbwXt-"
+    "P;2wt5lTkC!dsTrsMbjD<6>E+vx?%PDm9Y$7F&YP>v{SzftN{ODpxh0qiV|_COe;GgS!+b>wC3ki{95QeWfG%M$zP|6MHm^FVvQ$s#Xl6`O>?~"
+    "zi5{p*9oteSIhd+Og>XQU#S~A)Qjut#LqgRT>a=goKAe}WT`7U;yLa1o;cX6EK0Ra<|K*mbH|b}57U+VIjVaJAd7N!W4%m=>p)WyFsH*2^=G4o"
+    "`EA>hc-"
+    "k<BAq3Nd*7Wdh)6%9}HIUmX_A29ZJwh)Uxq~&xXU!wIrI9RC2>;MHzVejMNgY%I$r+WQb|y}&dG=~ktj^rgRXsx|qUpg3wc#`U7Ac*tv{7eW$$"
+    "E~hn!qCU;Y*ERts3~0;v;qBrS!s}8yZ0>Be63+jK}<aJ*nrpq6Hk%-"
+    "Pq~yrdI1G)n>Em)0E$GQTOwm=K49gT~VyjIBscN&HZl^!l87aKILlZT23&t80~q#@zkO{U70|&y7MxF7=m>o#&U^w3P%sGp|`0OrpkP;Dt)U@^"
+    "lz1Gu^u6o`YiFe&S`z)$)MI;(J)d7B3BJLpRqm6)B~HbSsHpGooPp&>#0|@Ls{hNA&T^ZzScMTL>IJHqj*pEvq1N<S$DBqZ5X05jny~Wpf~iRz"
+    "STGSgZ@wX>Ps>M`H#9&n|B9g-fG}p;?u5}Zq_yJG(L}7lTH)bP^OmD?YJQJm_o?$x~D)vto8(&c^Hp*0;g1mbk^tQ<tkSTO4W@+KBvpkEv<1P-"
+    "9h(RSGu<(f$OqYe^XUTpvb93<_B#}eIk8g*^n;WQY_mQ!9FE1p1wRz7k{s_IH_N8$JuTl(ux*zqpyE{O*_<ynZ#l>;70}UhK^~cKGS7=r(AvRr"
+    "$!eN7{MVu!f;|)r%ANs-8S<R_R3DNf2bk3uKG;psz%YAah%i?eo(pc^_?PkLS^1-t<na~(oub+-"
+    "TIs7du#KvHmWg470U_zpc7iHU3y)|^=M7U{eTMex>r-"
+    "FEUf9I=BO9{R17cbn%b)#e^IrzsV4_@ADb1yLiJ&uqFJms^3{rTo@K4Z@|4o~Mx8mU!Ms4nW*>#^*2kQcRH{v~)7ok!qsL@1k?o4(|5U9{6wM6"
+    "{VxN<8T5(+KG?d-itUOPP_r_-VTh)~RD28u!%}?C`UezVlVx@a_p458x3jar&^pSoP98mTz83Xfv7kWl*fkOC3Ir>B}Nk8kh4r-"
+    "+uaYCPY{k6_J$xn1Y2lOYu_l~;;HjQG<=ZgC9nHG_&&7P@&d0f_19@kd=phy;I9$7Twv@&>I6Y0+Y^0B^jB0s4k<r>8Xwc!aKVJ<f{i%00gOn%"
+    "J_q#;bC2g}rf;~KzmO~%+9A5g3(i00Q!U^cI-"
+    "Ld(1-v`S;OqDkg2n$AYO&JWt;>7`HgYw|Rez4|>nw215K!5)pGLi0GUy9pqI7L=(kVeZ<hV@y0xS5D!W`Vh-RKV^)HaTmExq>A#i_*}n1&S?lO"
+    "$zrn#bXaq^sz~ZIO9(ryPTW>UE~_0@p)64lmP$IQoie@Ws;+o;?5HyhzH72Hd;r5S_refAVQn&aR^cp5-"
+    "4&5Zea2C!hcF7;HK*&0;*!R3NKbKI&$<%zX~TZCSIH<fLs+4a4Am7)RkfbcHKj9`x9H@5Zl7YQ)@1&r)*MkUvelU{*`pbrqbO6NPZQ0P*peV7("
+    "v5Bmcl9BeQ9gaRp$w9#R4;$W`p|%*>dyn*Q8LZAEvrCVy2rj)EwOHIHg$N0NIDWv4<Z=O0j2Q0J|kC&ywvcO=v2xyl*XiSS!uMT7k0Zw8-"
+    "IybG^I<;>nvBHdrNNU-^y^>R2|w7PH);ct?yyL=HH3zsP{$0z1+)9^<|~vd@_GhV`)iOauh=nL&;=5GdZRa&e&<o7-"
+    "Hy7BN7<PL=uRl8CjflMLm-BNvmTl#qf?|sn8BRMkp^@#+w)#uterM>xH@5%;U2|5ll&aJ@%T;Yr6SWbyUC8bsf`2y{9PFdctg<=U&d}yy|nl-s"
+    "Pwpn!qXr^G40nZs*tA>c|?^=8&#vy#g^`>6f~!D;h#HvsfYPwFj|5wW!NPrgE<4b8XCj)r-"
+    "^W&T^eoxmKyr$r1D8UX9+VvF>3h)H4hu8Owdz6mTGA?kswi;iMBv3ikcaR&R{OQj5l{(gR%d{OX@6(LdaiP@h;r>i=AOfEw|R>hYGM$kB`JQyk"
+    "y>ZNE>iDvb{{ihsEaXez7pn$N^HDvdlHRTQz&i=rwtk_KeDW5xcfMK{v8q{m67GnX}<0Oryh`(8XvED40fH;Fl-"
+    "9zIh#BsircF8aHl!YVbOHti`<Q(h;QIuyzJ`b#>e&J^g3PO24WEfb+2*4F&XW5d+&HTLQw)+vaYO5><AT`c<@YZ-YhS063afAx%p@PnrDla}aB"
+    "ec&0I$=ab$wNT;g(0BTiZp*x*-{>h;>d(eai=2|URFzI(sZ_R(D4frATc)??sYJ)T_Xy-"
+    "I)#pQnu|m}{r@=l|$<Bd7Ww{?9z_q4yZp%_e@R%zJ-5F0~D%6_0h+_^Jgm5K#X8iJ+DrbXE>Qmj;QlC-pR$pSH%HtZ+fFWE^V@&(Lq!{ifz>{~"
+    "ynu&QC^7W2N^t`rfr|M9*rg#2}8WB$d(@66(&J^?+YTy;r5@*cr)C#TALC<ECdfnL2nMB5{XzW}&J6p|v(33k#@~+U_UC|s@LrgKqS1h4e3f)|"
+    "2!K_j$8&u(1gXJQPma@vbtE)c$*r))%e{*y}x7-n$L?W3a(-6x96{!vPa<?b3?DWdkuSj8ESet}Tl<t$S{R(HRE-"
+    "G71J*imfJ!bowr_>bkRMskjt3InpBm~PXS>hzk^+2l{&#8;kZIemjygD+F6h5LY3uwX&N}L8V4Jm@cu<mt+s#>qgJi)D5Ok-v_x3tu!tzn$=JF"
+    "z~6)-#5!jNhV*+OKumqV-y?%i649OsmM#Rehrb{v)gEBe|p|uI#ku(~zIzZ+bF7O7Qu@kGkx{(`r{UtaE<KYF0JjpDK~nbv9Su<L-"
+    "%gKgsUM{J<e}bZ<x!lez8llXmW8Fz<#rH2TquD4Nlh;ha=ATDS^3%AeE_+HzSpRpzOpjy`)Y*90QnQPF}R+F`_iTe6v8ed=LJi`hOIHYQbQ#J0"
+    "FAYD)wyxue!>S1+HrnObtnU8rwGd>0qQIqh}7U~SImkJ_ei{;TG^?t1e%J*HZG@6#qrni<_8j{3xL&WMxVd8fFa%N(@jYRoQW5XP9WH|t!`1fC"
+    "(4FS(`ZgcHq0pC(OXuOjFkcDhb5BWO<_rqYD5tkPKL{ETE0@wDQ)XHxIRa)>Y0ey46EJuzp~CK+w32Mb7M0nt20sn0kgD5!NK;h@S@q)5)y^nR"
+    ";#NqMf*UQ`^Xd=Apl755wkvoYwc_;>xYxS+31ZDe-f_=GHq^cGjNM{9p^QI+VRYGd!yfAy29bwKvMH{p<~oQZu*$8|~#S)ndmcOKto`bj;Ng!Q"
+    "rI+NwXPOy;=G*98q#8?009L@$itV%&xQ)_l4TE1e1r<7MjdB}F=^r+I)JooBQsOMgWo<_u^{wX!&(!R%K@!kEkf)#Zj#2y{i|lIju307|?sg$C"
+    "{<xR)zxLIQP|;2fk28i-"
+    "9>(y3B6MtI$3oLH+(izOY`OcLnk%FR(_xr4JsL_*xpJ|$hF#_Z5iMe%nPO3Kz}s?ZuWWx393m4djX{+@J?Bbsv0iZ!M=sq9lLZm2m8s7C~Y!go"
+    "cL>6D(-O$89gYf2!2R&=F6qX}U+H(f{RLZl@X!+#aqj<YJ%X4giyxGEgZA64Wj`8_JtPr~WZmvupP+3Ji(Qxv=TX>?kF>~N<=Blc*M%-"
+    "?KWLCIzac^d0<m7~t1?C!L-"
+    "EZR|vG}4GBkcQs38&j%_YhH0auT3R2x;n}zmgY;{;#F0B)@i$Dsa(s{nRgY;dDlP7^|3nhj`uwe@?RMRd$iLIo?se($L5$L`H?a`Pe108%;yC1"
+    "Eo<}^$26B1CUHZ*p)<1y#=c3lDGh%l*6QEMm}Xh5MXFSe3TwLTT{@{OcTvT2BJ{<W5`{RqX{VaFLLcTl>{LoTQ_z@Jv?s)QA*P?6RedTHO1{s8"
+    "qRDZlUOM-Nmc*Gm&RlQD+^<lVwUU-"
+    "9)|18;by4{;H9lAE*{`}3*4!U?%HV>Ub6EFqOyw%kr)ti2HDiey@r{PL`gTAqsa6v<DuzPk=(Iajnh@lA{T(HEhNDC+sFq|@iEzTnWGoE{Coy<"
+    "j{7vQRP|Y*5%I8!^{O&JtuWNz!IyI;cL39heCn20}G;|iiZEh!wb!Eh6*opKdM_nndx#>p)#3Xj|)B7D3(bBo-"
+    "nar!YFSePhT+uXOugnW>G~6Ck$!^C3vfgxsN_5TBA33_I7Hrj7ZBP@}kIyL26$YDQ73pV1^Rv4gM{`5HvGb-_>4edb7C!eicD+^dExDv-"
+    "RH+HI7(%XE^9Dnm3bYV-loH)d2%l1=L|O&BA6tv<?&STQF6f3%Xp4-UwM-f8&~_cvMg6Fix}-"
+    "JwUcZ<0F9ov6mH0gERT!pCol$pB5X2I3XHlIA1T&j0+9gYA7~}d2jnOtetr*5Ji=Q=<KQe}qv?Y<<p2q1-03*1hC^q-"
+    "qdSg7B)rkW#U)oMr&Mc+gnGG83Jy|QHZrBvEz@M=YCiE%3oy>9l;2Q?+!W5K5?kJQNefm~e2e?X;xTsz<aW;eHul6a7oZii=j=Fc>T#7M-"
+    "(1QMyde%ACCouQ*E~u*S+XybnW(2#`jAKe8hH%<atnnOBDAVuif2Rc}bV;{$NOj4T<)`E5h52+E47#WEn06^!>-4>js6-"
+    "7pEOYda=Y+cQuI#RE#!%-Lj-pEa$khPP%<fYrD>RuL4Z%L|F8t)ow`9K1Fl@d!kT&kVT&b~~l+BpCJ9+N9iuI)mwM{E!d1t%7b97CXJ{Z!!>Wa"
+    "<J?xGW|y%T9j3|$#aR!x7Cqk80O2$uA=YVfd=w>D^%Cz_kHPv5IrOFdt;!8ttNd4}?gmUvDvjdvAFiJH@e;mqej`nfJ-"
+    "KECg|$CUP>QlTtTfsU(O%XM5ytkn;?s1WST-mFQKsXyEGE6;BC=Z2;^8QW-"
+    "~37lj|`$x;((;j`L|G5wIl&i0OH^L2lsd!eaTx)$_g%Lt(vBy2>g?{s_7rdvw>{f!)VA~T#ocs8i5y>FR)r;MF$kPkKbmxet|5H43dR=4Kp)sD"
+    "$Ztau5`{}@GrEpYIN3v!7&Bhd~5fOBEo?a9ks8CNb8A2#4)rvuk!w5@uk~gP~`;p5uhIH<7cW+(q`MPpPk2-"
+    "bRSaF@{Nk?kYf<U@3n2EGxsalapzOracds=frk&L7(<^yg)2jU3yEXj45C$u#&{#u7|K;77;-bj79p^NHDJI2z+-RJh_y3>nh{sdWfUagL-QW}"
+    "=o>yPzyxtic<3!4X+XE23yZn#d<mc2TwU7qVcF6-t^)ydXzWh<038p}?N;-"
+    "sfkjn|*zY5jA4mQSNV{oG^Gg+y8tMOPXzmTR7=NTFQaiDIPFdaf#s`gA4%OO&Vhy_(Ekg|b-<xc-YqmF)zuDo-"
+    "+fr@lVBJ?ynng?~$zy3eiwWlG{}Rp@7>vCi{xL)fPQ<fu$m3vN<|e@E-mf<tQHIl=cd1mjO0(-@X1ndM$N+|p*X<7-uVYS6s2U-"
+    "<7|(rT~zR%x&Dw89g?r@U9pb_Z&i?*Tcf?M_UsayQrkCps9zt_@ohM+}|VrOWzKtF=@~{LhIR%EwB<bnz=1$$51kTbcYzk*>cQZ)304>I+>_C%"
+    "O{rRLb_;)Nq#RYi&}2j%m48D3c&Mvq{68?Ho@%ey6+mK|%aW?HH*WdP({Evrgy}8TGa-wKVXmK5(`8D^G}wsi_j)q79!i2xCdFQ9C}cuCHZssO"
+    "4R%HHr4L;W3iw;Z?>l_r08V9@jo~W^uc}#XPIiTBZGZx28@sSBkkt#xQ{0zD*@xZ)&YJ>qq_5DK7`qnRPNf)cUG1oYs>J;U13qcQzK|zgwnsm;"
+    "R}2?a>dK!%k&5k9&y*V&~W@ZT9)VF7?EmhRal>@3d1lv`X)2ndWPW7U?%yqG$EB-c-4^=%5Omf|c!?K;G9?-"
+    ">0)v)(H=z9_hT`8In?S%VjOBy;alPyRlmnDAx#jFr9IXq>cMJw%Fc}TCL*CwbyB}MrK*2eAQyFuIseY*rTars{`NY36^WLSM3*cMm9Um*Dy|L5"
+    "<e@P%et(5CwYIRSPpBWhI&V|TZdJt-TGRGy^>CKno(Wqa8x}gR7Y|Z$tksFqvD-cYkm0&wPlI=vCi2z4`M2#ZFo4KYuc^@%GFIpu(eiEwCVh&1"
+    "laf3ICbAEoot0OR~?C_6E-)U>6O^SL6tEbNTnBRYHFX~%1EY1WMrv^RQaUXm`Jx3%fz7P>*T5%cQlhYl1QczlL?_2$&4i#n?#>-"
+    "g4r2$;i`&tOxD4z)@mnmhL96{v5sXXwrZK)_jzth-tq6n?&|zR)ALPLTkj`f01FjQv69?1eZn?5Xuqr%%~nU6xym&T^U=>EjKAt#&GgRF9GuJa"
+    "xjxs!?!+k96c)=U!M*vjk~yk*z71ldCo*k<{<(hE3kqP86S*xnvtLUT!4Ep-"
+    "(~oy}gelZ@_l*%H?QcCoDmz`J>Ca!OP$Cm6D;k{Fk9vxATA=TBvU;7q(iP3ONoRFqrqh~qwdXq$s8S=^dMdvk9}vTbtkVZ{Wr1<l>B8r}WvMcL"
+    "Vr*x2`y@2W|IS$_l3ejR^|<nNUdGQ3<?XnXSUUxWV=jzJMH9(h&jUsiLeJP9u`yUDFwmXyKPi$trP`z;t0LGGfl1D5$k$mdRgP?CbULdjsDUf?"
+    "z3EB_r80i)G%ECo@^wOm+T>o$%^Ku%pd_ZY9~KnO28DRtzC?MN$$nW!xys+y#p=Ns4WkiR-aQp6SNjx<b?7BZA%ls|_v=b?nsQJhNg|du48hd6"
+    "QH*21YI{D=s_@}$mjwM*pQt^9F(!I12GfZLiRW8w&`#~vI;F8It5K-Aw3@J5MfyhDWDJw#s>^b9c1K?%^Z7{?+NCs#RiOh~;T)7s6e(Yu)RWI-"
+    "WN4eqW@22VQ>sUq^0impx$0i;2gu}v!ubb{xtF_;dyX4<e`6Kvzq5W5T<UYoLihJq`(2VF+Z1$1S%hNW$&mINgOhn%-"
+    ">V^kzN2fiI|iyWgj1?Tsd~|qTav6}9mO<fb{$h9MH!C=*5ihHvQ;fvrx4bwTnBvyWljlmFlD&6u0U&4sZTVV#TvtPb!58+P$uI!bRmLa?urcJA"
+    "Fa0qWVq^WxB0!bw#U`OGB-EEKdm=HH#JuIx?dNyU0wKC=2V-"
+    "`KHW<@dN74PoMjFJJUiQxxoSr^{|c#!kESlIsg`wsmL*E`POcvH2qu<zPtn#TASNud2Y*sBOFZ?xh);}+qOQJWs6g#GrBklhhEd@2$Q~S2W6r5"
+    "5U#SIa72rI|ZJwqyf9-$tCz*ynr|amLCHhc-&V*R5II{J#e$el<U*lA%r}T!_E5nl@<8?ucwNI~0dWcn8uSweIew+*%FojJ@Ay-CpYec7-"
+    "SNss27{)+$(1_Vw(k#C7+~PaT@N`CRUZ6xzVoc~qiKi>is!Gcg%lvMw<4i}Z%UhbGv-(mW=|K%*m)>y(+%-"
+    "K&dqy#v5K>r7BS!NqA7~T>8q7t@RCSDx>P9cRxr4JM!?>s@jCZ(2rrO#3vq;;tK`HK{XvvR>FNdtwStp^|Q}K}wYnt}!3$4*1-"
+    "PS3EV4UMk&R;ivi)GJ@cXiWgV%ZAh<S#W+k$MnBS4x$_CD{p-iEY3u_l;wA*0uJ$x;+aGoeE#%(~7wS67L!F3Z?%-Gt456Aw0rVqsj$X540-"
+    "w!4T8-Pbrm~%5ZY*E=};v$XX4=X6_sG0M|9x30T|p1P7GCE_Zu%C&X#uoj9#}9My2PXdHVqkZhT2w=2OkCDMEK>PxQ_T5{#D)a89H=tXjz!W-"
+    "$6$31#Tg}PtoG*HFL(j_G*g!yXX4%@>dF^MMbSZYgideM}AWD-SE(dQ=%xuYY_HZxwjrRH;W%5R^8%2G6qRjF5$1_ZNHDKsGMbmp0XL^78urO@"
+    "$z<adq5NZa=j>nYWG&W}6jIYeVBL~_tsO=p#-"
+    "#k!`qbXoHih*3f8|KE0&qa_<Nd7KQQ2t9J~v=K30;+o#(mLBJt9>Zp~JG4S!yrwF>s$k}+Qh!$hyVa7~G~CzYwB>`%vGOvddY*W8=(s*rk)Bl;"
+    "AIUQ4L$gPp9!ec%U=;kLG7j%cs?BrGjf&bhvalEFtff@8ooJNrx;v=8D${)9BC07>3Spy?$P8S*=6pd2(qwwD(&zp`JnBplDH7>za<za=>KU~t"
+    "Af5*(Ru<RwJ|~nMP^3Z%_4|PHY8;TnR{@uFl|qFDG@@=mlJA=PO?5EqtLyP^wV<rJj(dojdrmc-OUmRPB{`MkA*E7ArOws#8@5Mp1&#QO=FZbR"
+    "u1sE1GLI>R4hmtUqUo)0epGW_QYtGv^YAq7sn8S(wS;g!CW`Uo=wrfpmAcF)iKj{9J<nV=r$FhX(3F>nrzZva8;Lwa1KuQ%g@ilBb`EuzM_tBH"
+    ">63=P*4!koaYc&=<Q1Y>NQJCEv8{n`Q?0*JtwjX;_NaNpuz-tt&b70q^!0?}arNVbW|6{k<Y^(-HP?7szIP>__o&iBu4yqP>Qr-"
+    "@nU=ZNH#LOvlhS=&Xx!Y9l<5^J^?O2imQu~+l>0dr`tL=vh(ul_f|;DxtAsI$k&NS@o^c;kIOa-w#p}=OvMn^DY3|(A864GO!g+`bHK*?hy-"
+    "GN<sKZPeGLLB9AcB{OW;%6!%cl9i%9Tl>GRRj8|Fy_-oEg-n1zG-cjcJhKTva18SWje~ZeN;XyJyDIhzy@`C((z7Oe2Ioo@!5Iyx*EeS59S&e|"
+    "L(U$@-"
+    "yh@Vnrd{clyFwJO$XnQmjV#G?w~n6fbXY_UGoEze+V^QtPx*%Zw<ETfx_=e$O8vgRo~s=DO)TqDbAIC+ZlIc%P1vQjysYuc@y%9VKn&98G%$DJ"
+    "tri1PHJO7(kP&^%q#avhfKwi~M;eyv-YEU>@-H@~6Is1L{WmI`&Z!g*RnzFE_pQNQ7Y_lPf%r$dx#C1>>}g<8c)-"
+    "L!NqXS9^l`hfyXcY;Hn=FybTXvDXsB+!r*Byo#Cu5(ShIIn)R;&oEELm=C0KC`vdVV~)uzKhYEbM{U&#dtcsRizFpRj-"
+    ";l+_d0mhI^j!P3rL#^_fQsFOb3%TCj*X781=s!uXJ2-XV(LlE^&j^EmZ*-"
+    "BU14n2PbYGkD*fcA4}im02YEpP5NxMq|%I7Do1ej!I82J?HyhY@(OJ94gd+JUvgP?0dR^2%e%+#`k-iG-"
+    "eXdQ$+KmZ)~f_6HXMb<MW&m6zO528ODC6us%fsZOC9I$^3yzWss-wR<{tzvwr4DPdMeR(x07voYG@8cj#{jc9!rH1Tupt9(CGgvUBaM#~bNYbr"
+    "+14HH%VDeN3WQvj}5|e_M+*6MOxwm_j_WNMkzDJWB#&d^=n{MpKumT-Ox8+3aUm>u%4_H)8_kdrNc|_WgwMD=PH>6&mX<9%FHyP%qBtd9KTn_I"
+    "Gnu)2P%~5|~6LQ@N<=T$lZP%Q(&e#`A%yRHW<9wK%8ml&5Hp$X;WaCo}W3U%CF>n9B`4LmXYn;D3zLRQHcI@Etnsu-"
+    "z(8JLfo(nZ){y*ofu~q&d@R$OPBTn$V3nh7rqyenyA;h8NomFw7aS1B`X1EN72j)--"
+    "Nvn*Y3;n(FM7a3)|L+Y6dPG;^G;V@{Q88sMAZ(ilV%^BI9L#71()y<IP{MboL)ec+$-Y@)fFBnHxmC*8+x6p72~$Vm;RP>*}M>YSdZNb{-"
+    "i&u}!U4DbX)nA5yxQK6~M)`7`X=stfv@ysEHnZG<M_Y%&%HQ$XS_x)#D&8|2Os)=t`JD~|&(bI(R3V}@VUty}>DOGxsTN=ViS8DrlTC*wElN9M"
+    "?O0>|=`m1`{H^nyL9^a@{sL7ny3smSC&m|t!(-"
+    "dnY$MqzodWJyknSPEyp68aH<eDD#=kv1nKG&TMc3cPjL_4niwt>TU1>|diIn#Ai>wH&ep$;oo=ai=k9h7OK-"
+    "G4bZ+nN@^HMJl|BUGwcx~TrD(%0JIbHN<tX}6B)RZjTq#dPc!IN@7V-lI@wIcbz(H4eC_1fSNOR-"
+    "J$boTX6z_I_h<)QYG;ZtCyK^_=K=weT!lsQYvpFqCTDOC#3lu)>`G6~tvHYX&;!LNdC7X?X!yooycP#!R_2HOzPm=_HYcu|b;9)OWP@B@OeU_V"
+    "D?0GwyQ6YhPv(=sW*1u)O;i2GRlB2Y0tWF&Rwq++|+|FoU*?Ad>;iB9*(`>DG%JJwPb4xFAz?64_e&gD`k90A>W7lBssRDOD?)(~dt7$ger82Y"
+    "tVAsc)1u56V5%W{6L5vsI5Y#!{@&+*St~(3R^^J0h<*>o3~&o~S;S5iRp=YFVz@9#yuc$#$6T)L%#@4Rfb7bbV^1znejxXMx&2iL$&{uCqx3{f"
+    "s=Kt;{Bq*K|o&)lJ!&!AClw5|yYxD}9Qb?~3bN&Z#g?&=KFbWJH8w=bAL;pxUrnZ(?MPOyA)6kw!2>&DrI%#(VgSF6oMb`B8KELh+t(ogaKH@>"
+    "!01tvrDe{eeTCIGDmEy}@D4X0O`Q&<V13x2Mvcp}z4riiKQ~%|4nt=c2?@yw(@hW>-{3;5N<SfM=gtut)9KEOQL?pfiEQl1enM#})-"
+    "2_w5$@6~<WwQmC$;zP4?OSDdWdoSm*1rIW8A0gE-k6PAZ!D}v2`b4R(_p<>TQ=4-biI2QXta2i*X=sADWhouK-"
+    "=%>{^{;#(QU;^C<B8XEFf7Vv-&%+5JBJzQNmR>bo&^YR0eBrxjOKlzteJ##7RJL8L9mm|&bY8c0SvPc2=XF&(6-"
+    "q?dlvu0sgGr<(u|6p<9ks3Zj*o}E99yMOCy*E|#P(QURy-xXF)x-Y3gN1vx#B7Q0?$x|Q5)Mmal&aZ(SGU$^LFTcu@^mO-"
+    "IyFD63B(nHL>PM2&4F1r{M1HldMveR_PnhcGt$Z^|oj3{{fctFb4"
+)
 
 
 # ---- text width ----------------------------------------------------------------------------------
@@ -155,6 +534,13 @@ def clip(text: str, width: int) -> str:
         out.append(ch)
         used += w
     return "".join(out) + "…"
+
+
+def pad(text: str, width: int, right: bool = False) -> str:
+    """`text` cut or filled with spaces to exactly `width` columns."""
+    text = clip(text, width)
+    gap = " " * max(0, width - text_width(text))
+    return gap + text if right else text + gap
 
 
 def wrap(text: str, width: int) -> list[str]:
@@ -191,12 +577,16 @@ def wrap(text: str, width: int) -> list[str]:
 class Screen:
     """A grid of cells that is written to the terminal row by row, only where it changed."""
 
-    def __init__(self, width: int, height: int, truecolor: bool):
-        self.width, self.height, self.truecolor = width, height, truecolor
-        self.cells = [[(" ", INK, VOID, False)] * width for _ in range(height)]
+    def __init__(self, width: int, height: int):
+        self.width, self.height = width, height
+        self.cells = [[(" ", NORMAL)] * width for _ in range(height)]
         self.sent: list[str | None] = [None] * height
 
-    def put(self, x: int, y: int, text: str, fg=INK, bg=VOID, bold=False, max_width: int | None = None) -> int:
+    def clear(self) -> None:
+        for row in self.cells:
+            row[:] = [(" ", NORMAL)] * self.width
+
+    def put(self, x: int, y: int, text: str, style: int = NORMAL, max_width: int | None = None) -> int:
         """Writes text at a column; returns the column after it. Text beyond the edge is dropped."""
         if not 0 <= y < self.height:
             return x
@@ -209,32 +599,34 @@ class Screen:
             if x + w > limit:
                 break
             if x >= 0:
-                row[x] = (ch, fg, bg, bold)
+                row[x] = (ch, style)
                 if w == 2:
-                    row[x + 1] = ("", fg, bg, bold)
+                    row[x + 1] = ("", style)
             x += w
         return x
 
-    def fill(self, x: int, y: int, width: int, height: int, bg=VOID) -> None:
-        for row in range(max(0, y), min(self.height, y + height)):
-            for col in range(max(0, x), min(self.width, x + width)):
-                self.cells[row][col] = (" ", INK, bg, False)
-
-    def _colour(self, rgb, background: bool) -> str:
-        if self.truecolor:
-            return f"{48 if background else 38};2;{rgb[0]};{rgb[1]};{rgb[2]}"
-        r, g, b = (min(5, round(v / 51)) for v in rgb)
-        return f"{48 if background else 38};5;{16 + 36 * r + 6 * g + b}"
+    def frame(self, x: int, y: int, width: int, height: int, title: str = "", foot: str = "") -> None:
+        """A thin box with round corners; the title sits in its top line, a note in its bottom line."""
+        if width < 4 or height < 2:
+            return
+        self.put(x, y, "╭" + "─" * (width - 2) + "╮", DIM)
+        for row in range(y + 1, y + height - 1):
+            self.put(x, row, "│", DIM)
+            self.put(x + width - 1, row, "│", DIM)
+        self.put(x, y + height - 1, "╰" + "─" * (width - 2) + "╯", DIM)
+        if title:
+            self.put(x + 2, y, f" {clip(title, width - 6)} ", NORMAL)
+        if foot:
+            self.put(x + 2, y + height - 1, f" {clip(foot, width - 6)} ", DIM)
 
     def row_text(self, y: int) -> str:
         parts: list[str] = []
         last = None
-        for ch, fg, bg, bold in self.cells[y]:
+        for ch, style in self.cells[y]:
             if ch == "":
                 continue
-            style = (fg, bg, bold)
             if style != last:
-                parts.append(f"\x1b[0;{'1;' if bold else ''}{self._colour(fg, False)};{self._colour(bg, True)}m")
+                parts.append(SGR[style])
                 last = style
             parts.append(ch)
         return "".join(parts) + "\x1b[0m"
@@ -251,141 +643,129 @@ class Screen:
             out.flush()
 
 
-# ---- the Earth -----------------------------------------------------------------------------------
-def subsolar(now: float) -> tuple[float, float]:
-    """Latitude and longitude where the sun is overhead (degrees)."""
-    d = (now - 946728000.0) / 86400.0  # days since 2000-01-01 12:00 UTC
-    g = (357.529 + 0.98560028 * d) * RAD
-    q = 280.459 + 0.98564736 * d
-    lam = (q + 1.915 * math.sin(g) + 0.02 * math.sin(2 * g)) * RAD
-    e = (23.439 - 0.00000036 * d) * RAD
-    dec = math.asin(math.sin(e) * math.sin(lam))
-    ra = math.atan2(math.cos(e) * math.sin(lam), math.cos(lam))
-    gmst = (18.697374558 + 24.06570982441908 * d) % 24
-    lon = (ra / RAD - gmst * 15 + 540) % 360 - 180
-    return dec / RAD, lon
+# ---- the globe -----------------------------------------------------------------------------------
+def load_coast() -> list[list[tuple[float, float, float]]]:
+    """The packed lines as lists of points on the unit sphere (x east at 90°E, y north, z at 0°E 0°N)."""
+    raw = zlib.decompress(base64.b85decode("".join(COAST)))
+    lines = []
+    offset = 0
+    while offset < len(raw):
+        (count,) = struct.unpack_from("<H", raw, offset)
+        offset += 2
+        lon = lat = 0
+        points: list[tuple[float, float]] = []
+        for _ in range(count):
+            d_lon, d_lat = struct.unpack_from("<hh", raw, offset)
+            offset += 4
+            lon += d_lon
+            lat += d_lat
+            here = (lon / 100, lat / 100)
+            if points:  # long straight stretches are cut into short steps so they bend with the globe
+                before = points[-1]
+                steps = int(max(abs(here[0] - before[0]), abs(here[1] - before[1])) // 2)
+                for step in range(1, steps + 1):
+                    share = step / (steps + 1)
+                    points.append((before[0] + (here[0] - before[0]) * share, before[1] + (here[1] - before[1]) * share))
+            points.append(here)
+        lines.append([sphere(lon, lat) for lon, lat in points])
+    return lines
 
 
-class Earth:
-    """The day picture and night lights (R G B L per pixel, north up, 180°W at the left)."""
+def sphere(lon: float, lat: float) -> tuple[float, float, float]:
+    return (math.cos(lat * RAD) * math.sin(lon * RAD), math.sin(lat * RAD), math.cos(lat * RAD) * math.cos(lon * RAD))
 
-    def __init__(self, blob: bytes | None):
-        self.width = self.height = 0
-        self.data = b""
-        if blob and blob[:4] == b"RBE1":
-            self.width, self.height = struct.unpack("<HH", blob[4:8])
-            self.data = zlib.decompress(blob[8:])
-            if len(self.data) != self.width * self.height * 4:
-                self.width = self.height = 0
 
-    @property
-    def loaded(self) -> bool:
-        return self.width > 0
+# Which bit of a Braille character each of its 2 x 4 dots is.
+DOT_BIT = ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))
 
 
 class Globe:
-    """Draws the Earth as seen from space into rows of colours, two rows per text line."""
+    """The Earth drawn with lines of Braille dots: its outline, coasts and borders."""
 
-    def __init__(self, earth: Earth):
-        self.earth = earth
+    def __init__(self):
         self.lon, self.lat, self.zoom = 38.0, 22.0, 1.0
-        self.grid_key = None
-        self.grid: list[tuple[float, float, float] | None] = []
+        self.lines = load_coast()
 
-    def radius(self, width: int, height: int) -> float:
-        return self.zoom * 0.47 * min(width, height)
+    def radius(self, cols: int, rows: int) -> float:
+        """In dots. A character holds 2 x 4 dots and is twice as tall as wide, so dots are square."""
+        return self.zoom * 0.47 * min(cols * 2, rows * 4)
 
-    def _grid(self, width: int, height: int) -> None:
-        key = (width, height, self.zoom)
-        if key == self.grid_key:
-            return
-        self.grid_key = key
-        radius = self.radius(width, height)
-        cx, cy = width / 2, height / 2
-        grid = []
-        for py in range(height):
-            dy = (cy - (py + 0.5)) / radius
-            for px in range(width):
-                dx = (px + 0.5 - cx) / radius
-                r2 = dx * dx + dy * dy
-                grid.append((dx, dy, math.sqrt(1 - r2)) if r2 < 1 else (dx, dy, -r2))
-        self.grid = grid
+    def _turn(self) -> tuple[float, float, float, float]:
+        return math.sin(self.lon * RAD), math.cos(self.lon * RAD), math.sin(self.lat * RAD), math.cos(self.lat * RAD)
 
-    def render(self, width: int, height: int, now: float) -> list[tuple[int, int, int]]:
-        """Returns width*height colours, row by row."""
-        self._grid(width, height)
-        earth = self.earth
-        tw, th, tex = earth.width, earth.height, earth.data
-        sin_lat, cos_lat = math.sin(self.lat * RAD), math.cos(self.lat * RAD)
-        sin_lon, cos_lon = math.sin(self.lon * RAD), math.cos(self.lon * RAD)
-        sun_lat, sun_lon = subsolar(now)
-        sx = math.cos(sun_lat * RAD) * math.sin(sun_lon * RAD)
-        sy = math.sin(sun_lat * RAD)
-        sz = math.cos(sun_lat * RAD) * math.cos(sun_lon * RAD)
-        # The sun's direction in the view frame, for the glow around the lit edge.
-        zr = sx * sin_lon + sz * cos_lon
-        vx = sx * cos_lon - sz * sin_lon
-        vy = sy * cos_lat - zr * sin_lat
-        asin, atan2, pi = math.asin, math.atan2, math.pi
-        out: list[tuple[int, int, int]] = []
-        add = out.append
-        index = 0
-        for dx, dy, dz in self.grid:
-            index += 1
-            if dz < 0:  # space: a few fixed stars and the glow of the atmosphere
-                r2 = -dz
-                colour = VOID
-                if r2 < 1.12:
-                    edge = 1 / math.sqrt(r2)
-                    lit = max(0.0, (dx * vx + dy * vy) * edge * 0.9 + 0.35)
-                    glow = (1.12 - r2) / 0.12 * min(1.0, lit) * 0.55
-                    colour = (int(3 + 70 * glow), int(5 + 130 * glow), int(10 + 235 * glow))
-                elif (index * 2654435761) % 1000 < 5:
-                    level = 26 + (index * 40503) % 70
-                    colour = (level, level, min(255, level + 14))
-                add(colour)
-                continue
-            y1 = dy * cos_lat + dz * sin_lat
-            z1 = -dy * sin_lat + dz * cos_lat
-            x = dx * cos_lon + z1 * sin_lon
-            z = -dx * sin_lon + z1 * cos_lon
-            height_sin = x * sx + y1 * sy + z * sz
-            if tw:
-                u = int((atan2(x, z) + pi) / (2 * pi) * tw) % tw
-                v = min(th - 1, int((pi / 2 - asin(max(-1.0, min(1.0, y1)))) / pi * th))
-                i = (v * tw + u) * 4
-                r, g, b, light = tex[i], tex[i + 1], tex[i + 2], tex[i + 3]
-            else:
-                r, g, b, light = 18, 52, 96, 0
-            if height_sin < NIGHT_START:
-                n = min(1.0, (NIGHT_START - height_sin) / NIGHT_SPAN)
-                n = n * n * (3 - 2 * n)
-                veil = VEIL * n
-                keep = 1 - veil
-                r, g, b = r * keep + VEIL_RGB[0] * veil, g * keep + VEIL_RGB[1] * veil, b * keep + VEIL_RGB[2] * veil
-                if light and n > 0.35:
-                    glow = light / 255 * (n - 0.35) / 0.65
-                    r, g, b = r + (255 - r) * glow, g + (208 - g) * glow, b + (138 - b) * glow
-            # Haze towards the edge, stronger on the sunlit side.
-            haze = (1 - dz) ** 3 * (0.5 if height_sin > 0 else 0.15)
-            add((int(r + (150 - r) * haze), int(g + (190 - g) * haze), int(b + (255 - b) * haze)))
-        return out
-
-    def project(self, lon: float, lat: float, width: int, height: int) -> tuple[float, float] | None:
-        """Pixel position of a place, or None when it is on the far side."""
-        x = math.cos(lat * RAD) * math.sin(lon * RAD)
-        y = math.sin(lat * RAD)
-        z = math.cos(lat * RAD) * math.cos(lon * RAD)
-        sin_lat, cos_lat = math.sin(self.lat * RAD), math.cos(self.lat * RAD)
-        sin_lon, cos_lon = math.sin(self.lon * RAD), math.cos(self.lon * RAD)
+    def project(self, lon: float, lat: float, cols: int, rows: int) -> tuple[float, float] | None:
+        """Position of a place in characters (column, row), or None when it is on the far side."""
+        x, y, z = sphere(lon, lat)
+        sin_lon, cos_lon, sin_lat, cos_lat = self._turn()
         x1 = x * cos_lon - z * sin_lon
         z1 = x * sin_lon + z * cos_lon
-        yv = y * cos_lat - z1 * sin_lat
-        zv = y * sin_lat + z1 * cos_lat
-        if zv < 0.06:
+        if y * sin_lat + z1 * cos_lat < 0.05:
             return None
-        radius = self.radius(width, height)
-        return width / 2 + x1 * radius, height / 2 - yv * radius
+        radius = self.radius(cols, rows)
+        return cols / 2 + x1 * radius / 2, rows / 2 - (y * cos_lat - z1 * sin_lat) * radius / 4
+
+    def render(self, cols: int, rows: int) -> list[str]:
+        """Rows of Braille characters, `cols` wide."""
+        width, height = cols * 2, rows * 4
+        dots = bytearray(width * height)
+        radius = self.radius(cols, rows)
+        cx, cy = width / 2, height / 2
+        sin_lon, cos_lon, sin_lat, cos_lat = self._turn()
+
+        def line(x0: int, y0: int, x1: int, y1: int) -> None:
+            dx, dy = abs(x1 - x0), -abs(y1 - y0)
+            sx, sy = (1 if x0 < x1 else -1), (1 if y0 < y1 else -1)
+            err = dx + dy
+            while True:
+                if 0 <= x0 < width and 0 <= y0 < height:
+                    dots[y0 * width + x0] = 1
+                if x0 == x1 and y0 == y1:
+                    return
+                twice = 2 * err
+                if twice >= dy:
+                    err += dy
+                    x0 += sx
+                if twice <= dx:
+                    err += dx
+                    y0 += sy
+
+        # The edge of the globe.
+        steps = max(24, int(radius * 6.3))
+        for n in range(steps):
+            angle = 2 * math.pi * n / steps
+            px, py = int(cx + radius * math.cos(angle)), int(cy + radius * math.sin(angle))
+            if 0 <= px < width and 0 <= py < height:
+                dots[py * width + px] = 1
+        # Coasts and borders on the near side.
+        for points in self.lines:
+            before = None
+            for x, y, z in points:
+                x1 = x * cos_lon - z * sin_lon
+                z1 = x * sin_lon + z * cos_lon
+                if y * sin_lat + z1 * cos_lat <= 0:
+                    before = None
+                    continue
+                here = (int(cx + x1 * radius), int(cy - (y * cos_lat - z1 * sin_lat) * radius))
+                if before is not None and (abs(here[0] - before[0]) < width and abs(here[1] - before[1]) < height):
+                    if (before[0] >= 0 or here[0] >= 0) and (before[0] < width or here[0] < width) and \
+                            (before[1] >= 0 or here[1] >= 0) and (before[1] < height or here[1] < height):
+                        line(before[0], before[1], here[0], here[1])
+                before = here
+        out = []
+        for row in range(rows):
+            base = row * 4 * width
+            chars = []
+            for col in range(cols):
+                bits = 0
+                for dy in range(4):
+                    at = base + dy * width + col * 2
+                    if dots[at]:
+                        bits |= DOT_BIT[dy][0]
+                    if dots[at + 1]:
+                        bits |= DOT_BIT[dy][1]
+                chars.append(chr(0x2800 + bits) if bits else " ")
+            out.append("".join(chars))
+        return out
 
 
 def move_on(plane: dict, now: float, frozen: bool) -> tuple[float, float]:
@@ -405,7 +785,7 @@ def move_on(plane: dict, now: float, frozen: bool) -> tuple[float, float]:
     return (lon2 / RAD + 540) % 360 - 180, lat2 / RAD
 
 
-# ---- data ----------------------------------------------------------------------------------------
+# ---- reaching the server -------------------------------------------------------------------------
 class Source:
     """Reads the server's files from an http(s) address or from a folder."""
 
@@ -437,35 +817,108 @@ class Source:
             "aircraft": self.json("data/aircraft.json", {}) or None,
         }
 
+    def answers(self) -> bool:
+        """True when a Renbode server is at this address."""
+        try:
+            return json.loads(self.read("data/meta.json", timeout=2)).get("app") == "Renbode"
+        except (OSError, ValueError, AttributeError, urllib.error.URLError):
+            return False
+
+
+SERVER_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._@:\[\]-]*$")
+
+
+class Link:
+    """Finds the server: a given address, this computer, or an SSH tunnel opened and closed here."""
+
+    def __init__(self, url: str | None, servers: list[str]):
+        self.fixed = Source(url) if url else None
+        self.servers = [name for name in servers if SERVER_NAME.match(name)]
+        self.source: Source | None = self.fixed
+        self.tunnel: subprocess.Popen | None = None
+        self.label = url or ""
+        self.error = ""
+
+    def ready(self) -> bool:
+        if self.fixed:
+            return True
+        if self.source is None:
+            return False
+        return self.tunnel is None or self.tunnel.poll() is None
+
+    def connect(self) -> bool:
+        if self.fixed:
+            return True
+        self.close()
+        here = Source(f"http://127.0.0.1:{SERVER_PORT}")
+        if here.answers():  # already on the server, or a tunnel somebody opened
+            self.source, self.label, self.error = here, "localhost", ""
+            return True
+        if not shutil.which("ssh"):
+            self.error = "ssh is not installed"
+            return False
+        for name in self.servers:
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                port = probe.getsockname()[1]
+            command = ["ssh", "-N", "-o", "BatchMode=yes", "-o", "ConnectTimeout=6", "-o", "ExitOnForwardFailure=yes",
+                       "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=3",
+                       "-L", f"127.0.0.1:{port}:127.0.0.1:{SERVER_PORT}", "--", name]
+            try:
+                tunnel = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)  # noqa: S603
+            except OSError as exc:
+                self.error = str(exc)
+                continue
+            there = Source(f"http://127.0.0.1:{port}")
+            deadline = time.monotonic() + 12
+            while time.monotonic() < deadline and tunnel.poll() is None:
+                if there.answers():
+                    self.tunnel, self.source, self.label, self.error = tunnel, there, name, ""
+                    return True
+                time.sleep(0.3)
+            if tunnel.poll() is None:
+                tunnel.terminate()
+                self.error = f"{name}: no answer"
+            else:
+                tail = (tunnel.stderr.read() or b"").decode("utf-8", "replace").strip().splitlines() if tunnel.stderr else []
+                self.error = f"{name}: {tail[-1] if tail else 'ssh ended'}"[:200]
+        self.source = None
+        return False
+
+    def close(self) -> None:
+        if self.tunnel and self.tunnel.poll() is None:
+            self.tunnel.terminate()
+            try:
+                self.tunnel.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                self.tunnel.kill()
+        self.tunnel = None
+        if not self.fixed:
+            self.source = None
+
+
+def config_dir() -> Path:
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "renbode"
+
 
 def cache_dir() -> Path:
-    base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "renbode"
-    base.mkdir(parents=True, exist_ok=True)
-    return base
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "renbode"
 
 
-def load_earth(source: Source) -> Earth:
-    """The Earth picture comes from the server once and is kept in the cache folder."""
-    cached = None
+def load_config() -> dict:
     try:
-        cached = cache_dir() / "terminal-earth.bin"
-        if cached.exists() and time.time() - cached.stat().st_mtime < 30 * 86400:
-            earth = Earth(cached.read_bytes())
-            if earth.loaded:
-                return earth
+        data = json.loads((config_dir() / "tui.json").read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_config(config: dict) -> None:
+    try:
+        config_dir().mkdir(parents=True, exist_ok=True)
+        (config_dir() / "tui.json").write_text(json.dumps(config, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     except OSError:
-        cached = None
-    try:
-        blob = source.read("earth/terminal.bin", timeout=20)
-    except (OSError, urllib.error.URLError):
-        return Earth(None)
-    earth = Earth(blob)
-    if earth.loaded and cached is not None:
-        try:
-            cached.write_bytes(blob)
-        except OSError:
-            pass
-    return earth
+        pass
 
 
 def parse_time(text: str | None) -> float:
@@ -513,34 +966,34 @@ class Voice:
 
 # ---- the app -------------------------------------------------------------------------------------
 class App:
-    def __init__(self, source: Source, lang: str, voice_on: bool, truecolor: bool):
-        self.source = source
+    def __init__(self, link: Link, config: dict, lang: str, voice_on: bool):
+        self.link = link
+        self.config = config
         self.lang = lang
-        self.truecolor = truecolor
         self.data: dict | None = None
-        self.error = False
+        self.state = "connecting"      # connecting, live, offline
         self.lock = threading.Lock()
         self.fresh = threading.Event()
-        self.earth = Earth(None)
-        self.globe = Globe(self.earth)
+        self.globe = Globe()
         self.voice = Voice()
         self.voice.on = voice_on
-        self.tab = 0
-        self.scroll = [0, 0, 0]
-        self.pick = [0, 0, 0]          # selected story / conflict
-        self.open_conflict: str | None = None
-        self.show_planes = True
-        self.rotate = False
-        self.target: tuple[float, float] | None = None   # where the globe is turning to
-        self.flash: tuple[str, float] | None = None       # country of the latest alert, until when
+        self.mode = 1                   # 0 briefing, 1 reports, 2 conflicts
+        self.pick = [0, 0, 0]           # selected row of the reports and conflicts lists
+        self.list_top = [0, 0, 0]
+        self.detail_scroll = 0
+        self.only = ""                  # "" for the full layout, "globe" or "detail" for one thing on the whole screen
+        self.show_planes = bool(config.get("planes", True))
+        self.rotate = bool(config.get("rotate", True))
+        self.target: tuple[float, float] | None = None
+        self.hold_until = 0.0           # no slow rotation before this time (somebody is looking at a place)
+        self.flash: tuple[str, float] | None = None
         self.bell = False
         self.first = True
         self.last_brief: str | None = None
         self.pending: dict[str, float] = {}
         self.heard = self._load_heard()
-        self.globe_rows: list | None = None
-        self.globe_key = None
-        self.links: list[str] = []      # link of each selectable row in the current tab
+        self.links: list[str] = []
+        self.single = False             # True while the terminal is too small for list and detail together
 
     # -- words --
     def t(self, key: str) -> str:
@@ -562,6 +1015,10 @@ class App:
         names = ((self.data or {}).get("stories", {}).get("countries", {}).get(code) or {}).get("names", {})
         return names.get(self.lang) or names.get("en") or code
 
+    def remember(self) -> None:
+        self.config.update({"lang": self.lang, "voice": self.voice.on, "planes": self.show_planes, "rotate": self.rotate})
+        save_config(self.config)
+
     # -- alerts --
     def _load_heard(self) -> set[str]:
         try:
@@ -571,6 +1028,7 @@ class App:
 
     def _save_heard(self) -> None:
         try:
+            cache_dir().mkdir(parents=True, exist_ok=True)
             (cache_dir() / "heard.json").write_text(json.dumps(sorted(self.heard)[-300:]))
         except OSError:
             pass
@@ -602,6 +1060,7 @@ class App:
                     entry = data["stories"]["countries"][place]
                     self.target = (entry["lon"], entry["lat"])
                     self.flash = (place, now + 20)
+                    self.hold_until = now + 45
         for alert in fresh:
             if alert not in chosen:
                 self.heard.add(alert["story_id"])
@@ -616,64 +1075,70 @@ class App:
             self.last_brief = brief.get("id")
         self.first = False
 
-    def poll(self) -> None:
-        """Background thread: the Earth picture once, then the data every half minute."""
-        self.earth = load_earth(self.source)
-        self.globe.earth = self.earth
-        self.fresh.set()
-        while True:
-            try:
-                data = self.source.load_all()
-                with self.lock:
-                    self.data, self.error = data, False
-                    self.handle_news(data)
-            except (OSError, ValueError, KeyError, urllib.error.URLError):
-                self.error = True
-            self.fresh.set()
-            time.sleep(REFRESH_SECONDS)
+    def load_once(self) -> bool:
+        try:
+            if not self.link.ready() and not self.link.connect():
+                self.state = "offline"
+                return False
+            data = self.link.source.load_all()  # type: ignore[union-attr]
+        except (OSError, ValueError, KeyError, AttributeError, urllib.error.URLError):
+            self.state = "offline"
+            if not self.link.fixed:
+                self.link.close()
+            return False
+        with self.lock:
+            self.data, self.state = data, "live"
+            self.handle_news(data)
+        return True
 
-    # -- drawing --
-    def draw_globe(self, screen: Screen, x0: int, y0: int, width: int, height: int, now: float) -> None:
+    def poll(self) -> None:
+        """Background thread: reach the server, then read its files every half minute."""
+        while True:
+            ok = self.load_once()
+            self.fresh.set()
+            time.sleep(REFRESH_SECONDS if ok else 8)
+
+    # -- what is selected --
+    def stories(self) -> list[dict]:
+        return (self.data or {}).get("stories", {}).get("stories", [])
+
+    def conflicts(self) -> list[dict]:
+        return (self.data or {}).get("conflicts", [])
+
+    def selected_codes(self) -> list[str]:
+        if self.mode == 2 and self.conflicts():
+            return self.conflicts()[min(self.pick[2], len(self.conflicts()) - 1)].get("countries", [])
+        if self.stories():
+            return self.stories()[min(self.pick[1], len(self.stories()) - 1)].get("countries", [])
+        return []
+
+    # -- drawing: the globe --
+    def draw_globe(self, screen: Screen, x0: int, y0: int, cols: int, rows: int, now: float, labels: bool) -> None:
+        if cols < 4 or rows < 2:
+            return
+        for row, text in enumerate(self.globe.render(cols, rows)):
+            screen.put(x0, y0 + row, text, NORMAL)
         data = self.data
-        key = (width, height, round(self.globe.lon, 2), round(self.globe.lat, 2), self.globe.zoom, int(now // 20), self.earth.loaded)
-        if key != self.globe_key:
-            self.globe_key = key
-            self.globe_rows = self.globe.render(width, height * 2, now)
-        pixels = self.globe_rows or []
-        cells = screen.cells
-        for row in range(height):
-            top = row * 2 * width
-            bottom = top + width
-            line = cells[y0 + row]
-            for col in range(width):
-                line[x0 + col] = ("▀", pixels[top + col], pixels[bottom + col], False)
         if not data:
             return
-        # Aircraft, moving between the server's updates.
         air = data.get("aircraft")
         frozen = bool(air) and now - parse_time(air.get("generated_at")) > STALE_AIRCRAFT
         if air and self.show_planes:
             for plane in air.get("aircraft", []):
                 lon, lat = move_on(plane, now, frozen)
-                here = self.globe.project(lon, lat, width, height * 2)
-                if not here:
-                    continue
-                col, row = int(here[0]), int(here[1] // 2)
-                if not (0 <= col < width and 0 <= row < height):
+                here = self.globe.project(lon, lat, cols, rows)
+                if not here or not (0 <= int(here[0]) < cols and 0 <= int(here[1]) < rows):
                     continue
                 glyph = "·"
                 heading = plane.get("heading")
                 if heading is not None and not plane.get("on_ground"):
                     # Which way it points on the screen: project a point half a degree ahead of it.
                     ahead = self.globe.project(lon + math.sin(heading * RAD) * 0.5 / max(0.2, math.cos(lat * RAD)),
-                                               lat + math.cos(heading * RAD) * 0.5, width, height * 2)
+                                               lat + math.cos(heading * RAD) * 0.5, cols, rows)
                     if ahead:
-                        angle = math.degrees(math.atan2(ahead[0] - here[0], -(ahead[1] - here[1]))) % 360
+                        angle = math.degrees(math.atan2(ahead[0] - here[0], -(ahead[1] - here[1]) * 2)) % 360
                         glyph = ARROWS[int((angle + 22.5) // 45) % 8]
-                colour = ALARM if plane.get("emergency") else (90, 110, 120) if frozen else RADAR
-                line = cells[y0 + row]
-                line[x0 + col] = (glyph, colour, line[x0 + col][2], True)
-        # Countries in the news: a dot, the name and the number of reports.
+                screen.put(x0 + int(here[0]), y0 + int(here[1]), glyph, BOLD_REVERSE if plane.get("emergency") else DIM if frozen else BOLD)
         hot: dict[str, list] = {}
         order = {"low": 1, "medium": 2, "high": 3}
         for story in data["stories"]["stories"]:
@@ -681,267 +1146,371 @@ class App:
                 entry = hot.setdefault(code, [0, 0])
                 entry[0] += story.get("report_count") or 1
                 entry[1] = max(entry[1], order.get(story.get("priority"), 1))
-        dots: list[tuple[int, int, str, int, tuple]] = []
+        chosen = set(self.selected_codes())
+        dots: list[tuple[int, int, str, int, int]] = []
         for code, (count, rank) in sorted(hot.items(), key=lambda pair: (-pair[1][1], -pair[1][0])):
             place = data["stories"].get("countries", {}).get(code)
-            here = self.globe.project(place["lon"], place["lat"], width, height * 2) if place else None
-            if not here:
-                continue
-            col, row = int(here[0]), int(here[1] // 2)
-            if 0 <= col < width and 0 <= row < height:
-                dots.append((col, row, code, count, (ALARM, WARN, CALM)[3 - rank]))
-        for col, row, code, _count, colour in dots:
-            flashing = self.flash and self.flash[0] == code and now < self.flash[1] and int(now * 2) % 2 == 0
-            line = cells[y0 + row]
-            line[x0 + col] = ("◉" if flashing else "●", colour, line[x0 + col][2], True)
-        # Names go where they cover neither another name nor another dot.
+            here = self.globe.project(place["lon"], place["lat"], cols, rows) if place else None
+            if here and 0 <= int(here[0]) < cols and 0 <= int(here[1]) < rows:
+                dots.append((int(here[0]), int(here[1]), code, count, rank))
+        for col, row, code, _count, rank in dots:
+            blink = self.flash and self.flash[0] == code and now < self.flash[1] and int(now * 2) % 2 == 0
+            mark = "◉" if blink or code in chosen else ("●", "◐", "○")[3 - rank]
+            screen.put(x0 + col, y0 + row, mark, BOLD)
+        if not labels:
+            return
         taken: list[tuple[int, int, int]] = []
-        for col, row, code, count, colour in dots:
-            name = f" {self.country(code)} "
-            number = f"{count} "
-            c0, c1 = col + 2, col + 2 + text_width(name) + text_width(number)
-            if c1 > width or any(r == row and c0 < b and c1 > a for r, a, b in taken):
+        for col, row, code, count, rank in dots:  # names go where they cover neither another name nor a dot
+            name = f" {self.country(code)} {count} "
+            c0, c1 = col + 1, col + 1 + text_width(name)
+            if c1 > cols or any(r == row and c0 < b and c1 > a for r, a, b in taken) or any(r == row and c0 <= c < c1 for c, r, *_ in dots):
                 continue
-            if any(r == row and c0 <= c < c1 for c, r, *_ in dots):
-                continue
-            end = screen.put(x0 + c0, y0 + row, name, INK, (8, 11, 17), True)
-            screen.put(end, y0 + row, number, colour, (8, 11, 17), True)
+            screen.put(x0 + c0, y0 + row, name, BOLD if rank == 3 else NORMAL)
             taken.append((row, c0 - 1, c1 + 1))
 
-    def panel_lines(self, width: int) -> tuple[list[list[tuple[str, tuple, bool]]], list[int]]:
-        """The current tab as lines of (text, colour, bold) pieces, and which line each selectable item starts at."""
-        lines: list[list[tuple[str, tuple, bool]]] = []
-        starts: list[int] = []
-        self.links = []
+    # -- drawing: text blocks --
+    def telemetry(self, now: float) -> list[tuple[str, str, int]]:
+        """Label, value and style of each line beside the globe."""
         data = self.data
-        if not data:
-            return [[(self.t("offline") if self.error else self.t("loading"), DIM, False)]], starts
-        if self.tab == 0:
-            brief = data.get("briefing")
-            doc = (brief or {}).get("texts", {}).get(self.lang) or (brief or {}).get("texts", {}).get("en")
-            if not doc:
-                return [[(self.t("none"), DIM, False)]], starts
-            lines.append([(self.ago(brief.get("generated_at", "")), DIM, False)])
-            lines.append([])
-            lines += [[(part, INK, True)] for part in wrap(doc.get("headline", ""), width)]
-            names = {s["id"]: s for s in data["stories"]["stories"]}
-            for section in doc.get("sections", []):
-                lines.append([])
-                if section.get("title"):
-                    lines.append([(section["title"], AMBER, True)])
-                lines += [[(part, (223, 228, 236), False)] for part in wrap(section.get("text", ""), width)]
-                cited = [names[i]["sources"][0]["name"] for i in section.get("story_ids", []) if i in names and names[i].get("sources")]
-                if cited:
-                    lines += [[(part, DIM, False)] for part in wrap("  ".join(cited), width)]
-        elif self.tab == 1:
-            stories = data["stories"]["stories"]
-            if not stories:
-                return [[(self.t("none"), DIM, False)]], starts
-            for n, story in enumerate(stories):
-                chosen = n == self.pick[1]
-                bar = ("▌", AMBER, True) if chosen else (" ", DIM, False)
-                colour = RANK_COLOUR.get(story.get("priority"), CALM)
-                starts.append(len(lines))
-                self.links.append((story.get("sources") or [{}])[0].get("url", ""))
-                head = [bar, ("● ", colour, True)]
-                if story.get("priority") == "high":
-                    head.append((self.t("breaking") + " ", ALARM, True))
-                head.append((self.ago(story.get("updated", "")) + "  ", DIM, False))
-                head.append((clip(", ".join(self.country(c) for c in story.get("countries", [])), max(4, width - 30)), DIM, False))
-                lines.append(head)
-                text, translated = self.title(story)
-                lines += [[bar, (part, INK, True)] for part in wrap(text, width - 1)]
-                if translated:
-                    lines += [[bar, (part, DIM, False)] for part in wrap(story["title"], width - 1)]
-                cred = story.get("credibility", {})
-                score = int(cred.get("score", 0))
-                filled = round(score / 10)
-                level = {"high": OK, "medium": WARN}.get(cred.get("level"), CALM)
-                lines.append([bar, (f"{self.t('support')} ", DIM, False), (f"{score:3d} ", level, True),
-                              ("━" * filled, level, False), ("━" * (10 - filled), (50, 56, 68), False),
-                              (f"  {len(story.get('sources', []))} {self.t('outlet_word')}  {story.get('report_count', 1)} {self.t('reports')}", DIM, False)])
-                lines += [[bar, (part, (207, 214, 226), False)] for part in wrap("  ".join(s["name"] for s in story.get("sources", [])), width - 1)]
-                if chosen and (story.get("report_count") or 0) > 1:
-                    lines.append([bar, (f"{self.t('all')} {story['report_count']}", AMBER, False)])
-                    for report in (story.get("reports") or [])[:12]:
-                        lines += [[bar, (part, (190, 198, 210), False)] for part in wrap(f"· {report['title']} ({report['source']})", width - 1)]
-                lines.append([])
-        else:
-            conflicts = data.get("conflicts", [])
-            most = max([1] + [c.get("report_count") or c.get("story_count") or 0 for c in conflicts])
-            stories = {s["id"]: s for s in data["stories"]["stories"]}
-            for n, conflict in enumerate(conflicts):
-                chosen = n == self.pick[2]
-                bar = ("▌", AMBER, True) if chosen else (" ", DIM, False)
-                count = conflict.get("report_count") or conflict.get("story_count") or 0
-                name = (conflict.get("names") or {}).get(self.lang) or (conflict.get("names") or {}).get("en", "")
-                tag = f" [{self.t('auto')}]" if conflict.get("status") == "auto" else ""
-                starts.append(len(lines))
-                self.links.append("")
-                number = str(count)
-                space = max(1, width - 1 - text_width(number) - 1)
-                lines.append([bar, (clip(name + tag, space).ljust(1), AMBER if conflict["id"] == self.open_conflict else INK, True),
-                              (" " * max(1, space - text_width(clip(name + tag, space))), DIM, False), (number, INK, True)])
-                length = round((width - 2) * count / most) if count else 0
-                lines.append([bar, ("━" * length, AMBER, False), ("━" * (width - 2 - length), (40, 46, 58), False)])
-                if conflict["id"] == self.open_conflict:
-                    for row in conflict.get("timeline", []):
-                        text, _ = self.title(stories.get(row["story_id"], {"title": row.get("title", "")}))
-                        colour = RANK_COLOUR.get(row.get("priority"), CALM)
-                        lines.append([bar, ("● ", colour, True), (self.ago(row.get("time", "")), DIM, False)])
-                        lines += [[bar, ("  " + part, INK, False)] for part in wrap(text, width - 3)]
-                    if not conflict.get("timeline"):
-                        lines.append([bar, (self.t("none"), DIM, False)])
-                lines.append([])
-        return lines, starts
-
-    def draw(self, screen: Screen, now: float) -> None:
-        width, height = screen.width, screen.height
-        screen.fill(0, 0, width, height, VOID)
-        data = self.data
-        # Top line: name, state, clock; on the right voice and language.
-        x = screen.put(1, 0, "●", AMBER, VOID, True)
-        x = screen.put(x + 1, 0, "Renbode", INK, VOID, True)
         stale = bool(data) and now - parse_time(data["stories"].get("generated_at")) > STALE_NEWS
         cut = bool(data) and data["stories"].get("sources_reached") == 0 and (data["stories"].get("sources_total") or 0) > 0
-        if self.error or not data:
-            state, colour = (self.t("offline") if self.error else self.t("loading")), ALARM if self.error else DIM
+        if self.state != "live":
+            state, style = self.t(self.state), BOLD_REVERSE if self.state == "offline" else NORMAL
         elif stale or cut:
-            state, colour = self.t("stale"), ALARM
+            state, style = self.t("stale"), BOLD_REVERSE
         else:
-            state, colour = self.t("live"), OK
-        x = screen.put(x + 2, 0, "● " + state, colour)
-        screen.put(x + 2, 0, datetime.fromtimestamp(now, timezone.utc).strftime("%H:%M:%S UTC"), DIM)
-        voice = self.t("voice_on") if self.voice.on else self.t("voice_off")
-        if self.voice.on and not self.voice.engine:
-            voice += f" ({self.t('no_engine')})"
-        right = f"{voice}   {LANG_NAMES[self.lang]} "
-        screen.put(width - text_width(right) - 1, 0, voice, AMBER if self.voice.on else DIM)
-        screen.put(width - text_width(LANG_NAMES[self.lang]) - 2, 0, LANG_NAMES[self.lang], INK)
-        # Breaking line.
-        alerts = (data or {}).get("alerts", [])
-        if alerts:
-            alert = alerts[int(now // 7) % len(alerts)]
-            text, _ = self.title(alert)
-            label = f" {self.t('breaking')} "
-            tail = f" {self.ago(alert.get('time', ''))}  {int(now // 7) % len(alerts) + 1}/{len(alerts)} "
-            screen.fill(1, 1, width - 2, 1, (26, 14, 12))
-            x = screen.put(1, 1, label, (27, 5, 0), ALARM, True)
-            screen.put(x + 1, 1, clip(text, width - x - 3 - text_width(tail)), INK, (26, 14, 12), True)
-            screen.put(width - 1 - text_width(tail), 1, tail, DIM, (26, 14, 12))
-        body_top, body_bottom = 3, height - 2
-        body_height = body_bottom - body_top
-        if body_height < 6 or width < 40:
-            screen.put(1, 3, "terminal too small", ALARM)
-            return
-        wide = width >= 100
-        if wide:
-            globe_w = min(width - 46, max(40, int(width * 0.56)))
-            globe_h = body_height - 1
-            panel_x, panel_y, panel_w, panel_h = globe_w + 2, body_top, width - globe_w - 3, body_height
-        else:
-            globe_w = width
-            globe_h = max(6, int(body_height * 0.45))
-            panel_x, panel_y, panel_w, panel_h = 1, body_top + globe_h + 1, width - 2, body_height - globe_h - 1
-        self.draw_globe(screen, 0, body_top, globe_w, globe_h, now)
-        # Numbers under the globe.
+            state, style = self.t("live"), BOLD
+        rows = [(self.t("status"), state, style), ("UTC", datetime.fromtimestamp(now, timezone.utc).strftime("%H:%M:%S"), NORMAL)]
         if data:
             stories = data["stories"]["stories"]
             air = data.get("aircraft")
             lost = bool(air) and now - parse_time(air.get("generated_at")) > STALE_AIRCRAFT
-            y = body_top + globe_h
-            x = screen.put(1, y, f"{sum(1 for s in stories if s.get('priority') == 'high')} ", ALARM, VOID, True)
-            x = screen.put(x, y, self.t("breaking"), DIM)
-            x = screen.put(x + 3, y, f"{len(stories)} ", INK, VOID, True)
-            x = screen.put(x, y, self.t("events"), DIM)
-            x = screen.put(x + 3, y, f"{len(air.get('aircraft', [])) if air else '–'} ", WARN if lost else RADAR, VOID, True)
-            screen.put(x, y, self.t("lost") if lost else self.t("aircraft"), WARN if lost else DIM)
-        # Panel: tabs, then the scrolling text.
-        screen.fill(panel_x - 1, panel_y, panel_w + 2, panel_h, PANEL)
-        x = panel_x
-        for n, name in enumerate(("briefing", "reports", "conflicts")):
-            label = f"{n + 1} {self.t(name)}"
-            screen.put(x, panel_y, label, AMBER if n == self.tab else DIM, PANEL, n == self.tab)
-            if n == self.tab:
-                screen.put(x, panel_y + 1, "━" * text_width(label), AMBER, PANEL)
-            x += text_width(label) + 3
-        lines, starts = self.panel_lines(panel_w)
-        view = panel_h - 3
-        if starts and self.tab in (1, 2):  # keep the selected item in view
-            self.pick[self.tab] = max(0, min(self.pick[self.tab], len(starts) - 1))
-            first = starts[self.pick[self.tab]]
-            last = (starts[self.pick[self.tab] + 1] if self.pick[self.tab] + 1 < len(starts) else len(lines)) - 1
-            if first < self.scroll[self.tab]:
-                self.scroll[self.tab] = first
-            elif last >= self.scroll[self.tab] + view:
-                self.scroll[self.tab] = min(first, last - view + 1)
-        self.scroll[self.tab] = max(0, min(self.scroll[self.tab], max(0, len(lines) - view)))
-        for row in range(view):
-            index = self.scroll[self.tab] + row
+            rows += [
+                (self.t("breaking"), str(sum(1 for s in stories if s.get("priority") == "high")), BOLD),
+                (self.t("events"), str(len(stories)), NORMAL),
+                (self.t("aircraft"), (str(len(air.get("aircraft", []))) if air else "–") + (f" ({self.t('lost')})" if lost else "")
+                 + ("" if self.show_planes else f" [{self.t('off')}]"), NORMAL),
+                (self.t("sources"), f"{data['stories'].get('sources_reached', '–')}/{data['stories'].get('sources_total', '–')}", NORMAL),
+            ]
+        voice = self.t("on") if self.voice.on else self.t("off")
+        if self.voice.on and not self.voice.engine:
+            voice += f" ({self.t('no_engine')})"
+        east = f"{abs(self.globe.lon):.0f}°{'E' if self.globe.lon >= 0 else 'W'}"
+        north = f"{abs(self.globe.lat):.0f}°{'N' if self.globe.lat >= 0 else 'S'}"
+        rows += [
+            (self.t("voice"), voice, NORMAL),
+            (self.t("language"), LANG_NAMES[self.lang], NORMAL),
+            (self.t("rotation"), self.t("on") if self.rotate else self.t("off"), NORMAL),
+            (self.t("centre"), f"{north} {east}", NORMAL),
+            (self.t("server"), self.link.label or "–", DIM),
+        ]
+        return rows
+
+    def brief_lines(self, width: int) -> list[tuple[str, int]]:
+        brief = (self.data or {}).get("briefing")
+        doc = (brief or {}).get("texts", {}).get(self.lang) or (brief or {}).get("texts", {}).get("en")
+        if not doc:
+            return [(self.t("none") if self.data else self.t(self.state), DIM)]
+        lines: list[tuple[str, int]] = [(self.ago(brief.get("generated_at", "")), DIM), ("", NORMAL)]
+        lines += [(part, BOLD) for part in wrap(doc.get("headline", ""), width)]
+        names = {s["id"]: s for s in self.stories()}
+        for section in doc.get("sections", []):
+            lines.append(("", NORMAL))
+            if section.get("title"):
+                lines += [(part, BOLD) for part in wrap(section["title"], width)]
+            lines += [(part, NORMAL) for part in wrap(section.get("text", ""), width)]
+            cited = [names[i]["sources"][0]["name"] for i in section.get("story_ids", []) if i in names and names[i].get("sources")]
+            if cited:
+                lines += [(part, DIM) for part in wrap(" · ".join(cited), width)]
+        return lines
+
+    def detail_lines(self, width: int) -> tuple[str, list[tuple[str, int]]]:
+        """Title and lines of the detail panel for what is selected."""
+        if self.mode == 0:
+            return self.t("briefing"), self.brief_lines(width)
+        if not self.data:
+            lines = [(self.t(self.state), DIM)]
+            if self.state == "offline" and not self.link.fixed:
+                if self.link.error:
+                    lines += [("", NORMAL), (self.t("ssh_failed"), NORMAL)] + [(part, DIM) for part in wrap(self.link.error, width)]
+                if not self.link.servers:
+                    lines += [("", NORMAL)] + [(part, NORMAL) for part in wrap(self.t("no_server"), width)]
+            return self.t("detail"), lines
+        lines: list[tuple[str, int]] = []
+        label = max(text_width(self.t(k)) for k in ("place", "updated", "support", "sources", "reports"))
+
+        def field(name: str, value: str) -> None:
+            first = True
+            for part in wrap(value, max(8, width - label - 3)):
+                lines.append(((pad(name, label) + " : " if first else " " * (label + 3)) + part, NORMAL))
+                first = False
+
+        if self.mode == 1:
+            stories = self.stories()
+            if not stories:
+                return self.t("detail"), [(self.t("none"), DIM)]
+            story = stories[min(self.pick[1], len(stories) - 1)]
+            text, translated = self.title(story)
+            lines += [(part, BOLD) for part in wrap(text, width)]
+            if translated:
+                lines += [(part, DIM) for part in wrap(story["title"], width)]
+            lines.append(("", NORMAL))
+            cred = story.get("credibility", {})
+            score = int(cred.get("score", 0))
+            field(self.t("place"), ", ".join(self.country(c) for c in story.get("countries", [])) or "–")
+            field(self.t("updated"), self.ago(story.get("updated", "")))
+            field(self.t("support"), f"{score:3d} [{'#' * round(score / 10)}{'-' * (10 - round(score / 10))}]")
+            field(self.t("sources"), ", ".join(s["name"] for s in story.get("sources", [])) or "–")
+            field(self.t("reports"), str(story.get("report_count", 1)))
+            reports = story.get("reports") or []
+            if len(reports) > 1:
+                lines += [("", NORMAL), (self.t("all"), BOLD)]
+                for report in reports:
+                    parts = wrap(f"{report['title']} ({report['source']}, {self.ago(report.get('published', ''))})", width - 2)
+                    lines += [(("· " if n == 0 else "  ") + part, DIM) for n, part in enumerate(parts)]
+            return self.t("detail"), lines
+        conflicts = self.conflicts()
+        if not conflicts:
+            return self.t("detail"), [(self.t("none"), DIM)]
+        conflict = conflicts[min(self.pick[2], len(conflicts) - 1)]
+        name = (conflict.get("names") or {}).get(self.lang) or (conflict.get("names") or {}).get("en", "")
+        lines += [(part, BOLD) for part in wrap(name + (f" [{self.t('auto')}]" if conflict.get("status") == "auto" else ""), width)]
+        lines.append(("", NORMAL))
+        field(self.t("place"), ", ".join(self.country(c) for c in conflict.get("countries", [])) or "–")
+        field(self.t("reports"), str(conflict.get("report_count") or conflict.get("story_count") or 0))
+        stories = {s["id"]: s for s in self.stories()}
+        for row in conflict.get("timeline", []):
+            text, _ = self.title(stories.get(row["story_id"], {"title": row.get("title", "")}))
+            lines.append(("", NORMAL))
+            lines.append((f"{PRIORITY_MARK.get(row.get('priority'), '○')} {self.ago(row.get('time', ''))}", DIM))
+            lines += [("  " + part, NORMAL) for part in wrap(text, width - 2)]
+        if not conflict.get("timeline"):
+            lines += [("", NORMAL), (self.t("none"), DIM)]
+        return self.t("detail"), lines
+
+    def draw_list(self, screen: Screen, x: int, y: int, width: int, height: int) -> None:
+        """The reports list, or the conflicts list, with the selected row reversed."""
+        inner_w, inner_h = width - 2, height - 2
+        self.links = []
+        which = 2 if self.mode == 2 else 1
+        rows: list[str] = []
+        if which == 1:
+            stories = self.stories()
+            for n, story in enumerate(stories, 1):
+                self.links.append((story.get("sources") or [{}])[0].get("url", ""))
+                tail = f" │ {len(story.get('sources', [])):>2} │ {story.get('report_count', 1):>3} │ {pad(self.ago(story.get('updated', '')), 9, True)}"
+                if inner_w < 60:
+                    tail = f" │ {story.get('report_count', 1):>3}"
+                head = f"{n:>2} {PRIORITY_MARK.get(story.get('priority'), '○')} "
+                rows.append(head + pad(self.title(story)[0], inner_w - text_width(head) - text_width(tail)) + tail)
+            title = f"{self.t('reports')} ({len(stories)})"
+        else:
+            conflicts = self.conflicts()
+            most = max([1] + [c.get("report_count") or c.get("story_count") or 0 for c in conflicts])
+            for n, conflict in enumerate(conflicts, 1):
+                count = conflict.get("report_count") or conflict.get("story_count") or 0
+                name = (conflict.get("names") or {}).get(self.lang) or (conflict.get("names") or {}).get("en", "")
+                if conflict.get("status") == "auto":
+                    name += f" [{self.t('auto')}]"
+                bar = round(10 * count / most)
+                tail = f" │ {count:>4} │ {'#' * bar}{'-' * (10 - bar)}" if inner_w >= 50 else f" │ {count:>4}"
+                head = f"{n:>2} "
+                rows.append(head + pad(name, inner_w - text_width(head) - text_width(tail)) + tail)
+            title = f"{self.t('conflicts')} ({len(conflicts)})"
+        self.pick[which] = max(0, min(self.pick[which], len(rows) - 1))
+        top = self.list_top[which]
+        if self.pick[which] < top:
+            top = self.pick[which]
+        elif self.pick[which] >= top + inner_h:
+            top = self.pick[which] - inner_h + 1
+        self.list_top[which] = top = max(0, min(top, max(0, len(rows) - inner_h)))
+        left = len(rows) - top - inner_h
+        screen.frame(x, y, width, height, title.upper(), f"( {self.t('more').format(n=left)} )" if left > 0 else "")
+        if not rows:
+            screen.put(x + 2, y + 1, clip(self.t("none") if self.data else self.t(self.state), inner_w - 2), DIM)
+        for row in range(inner_h):
+            index = top + row
+            if index >= len(rows):
+                break
+            chosen = index == self.pick[which] and self.mode != 0
+            screen.put(x + 1, y + 1 + row, rows[index], BOLD_REVERSE if chosen else NORMAL, max_width=inner_w)
+
+    def draw_detail(self, screen: Screen, x: int, y: int, width: int, height: int) -> None:
+        inner_w, inner_h = width - 4, height - 2
+        title, lines = self.detail_lines(inner_w)
+        self.detail_scroll = max(0, min(self.detail_scroll, max(0, len(lines) - inner_h)))
+        left = len(lines) - self.detail_scroll - inner_h
+        screen.frame(x, y, width, height, title.upper(), f"( {self.t('more').format(n=left)} )" if left > 0 else "")
+        for row in range(inner_h):
+            index = self.detail_scroll + row
             if index >= len(lines):
                 break
-            x = panel_x
-            for text, colour, bold in lines[index]:
-                x = screen.put(x, panel_y + 2 + row, text, colour, PANEL, bold, max_width=panel_x + panel_w - x)
-        if len(lines) > view:
-            mark = f" {min(len(lines), self.scroll[self.tab] + view)}/{len(lines)} "
-            screen.put(panel_x + panel_w - text_width(mark), panel_y, mark, DIM, PANEL)
-        screen.put(1, height - 1, clip(self.t("help"), width - 2), (95, 104, 120))
+            screen.put(x + 2, y + 1 + row, lines[index][0], lines[index][1], max_width=inner_w)
+
+    def draw_breaking(self, screen: Screen, x: int, y: int, width: int, now: float) -> None:
+        alerts = (self.data or {}).get("alerts", [])
+        screen.frame(x, y, width, 3, self.t("breaking").upper())
+        if not alerts:
+            screen.put(x + 2, y + 1, "–", DIM)
+            return
+        index = int(now // 7) % len(alerts)
+        alert = alerts[index]
+        tail = f"{self.ago(alert.get('time', ''))}  {index + 1}/{len(alerts)}"
+        screen.put(x + 2, y + 1, clip(self.title(alert)[0], width - 6 - text_width(tail)), BOLD)
+        screen.put(x + width - 2 - text_width(tail), y + 1, tail, DIM)
+
+    def draw_top(self, screen: Screen, x: int, y: int, width: int, height: int, now: float) -> None:
+        """One frame with the globe, the numbers beside it and, where there is room, the briefing."""
+        screen.frame(x, y, width, height, "RENBODE")
+        rows = height - 2
+        inner = width - 4
+        globe_cols = min(rows * 2, inner) if inner >= 40 else 0
+        if globe_cols:
+            self.draw_globe(screen, x + 2, y + 1, globe_cols, rows, now, labels=False)
+        left = x + 2 + globe_cols + (2 if globe_cols else 0)
+        lines = self.telemetry(now)
+        label = max(text_width(name) for name, _, _ in lines)
+        value = max(text_width(text) for _, text, _ in lines[:-1])
+        block = min(label + 3 + max(value, 12), x + width - 2 - left)
+        if block < 16:
+            return
+        start = y + 1 + max(0, (rows - len(lines)) // 2)
+        for n, (name, text, style) in enumerate(lines[:rows]):
+            screen.put(left, start + n, pad(name, label), DIM)
+            screen.put(left + label, start + n, " : ", DIM)
+            screen.put(left + label + 3, start + n, clip(text, block - label - 3), style)
+        text_x = left + block + 3
+        text_w = x + width - 2 - text_x
+        if text_w >= 30:
+            for row in range(y + 1, y + 1 + rows):
+                screen.put(text_x - 2, row, "┆", DIM)
+            for n, (text, style) in enumerate(self.brief_lines(text_w)[:rows]):
+                screen.put(text_x, y + 1 + n, text, DIM if style == NORMAL else style, max_width=text_w)
+
+    def draw(self, screen: Screen, now: float) -> None:
+        """Lays the parts out for the size of the terminal."""
+        screen.clear()
+        self.single = False
+        width, height = screen.width, screen.height
+        if width < 30 or height < 8:
+            screen.put(0, 0, clip(f"Renbode: {self.t(self.state)}", width), BOLD)
+            return
+        help_row = 1 if height >= 16 else 0
+        body = height - help_row
+        if help_row:
+            screen.put(1, height - 1, clip(self.t("help"), width - 2), DIM)
+        if self.only == "globe":
+            screen.frame(0, 0, width, body, "RENBODE")
+            self.draw_globe(screen, 1, 1, width - 2, body - 2, now, labels=True)
+            return
+        if self.only == "detail":
+            self.draw_detail(screen, 0, 0, width, body)
+            return
+        # The top frame gets taller with the terminal; a short terminal has none.
+        top = 18 if body >= 44 else 14 if body >= 34 else 11 if body >= 24 else 0
+        if top and width < 46:
+            top = 0
+        y = 0
+        if top:
+            self.draw_top(screen, 0, 0, width, top, now)
+            y = top
+        else:
+            state = self.t(self.state) if self.state != "live" else self.t("live")
+            x = screen.put(1, 0, "Renbode", BOLD)
+            x = screen.put(x + 2, 0, state, BOLD_REVERSE if self.state == "offline" else NORMAL)
+            screen.put(x + 2, 0, datetime.fromtimestamp(now, timezone.utc).strftime("%H:%M:%S UTC"), DIM)
+            y = 1
+        self.draw_breaking(screen, 0, y, width, now)
+        y += 3
+        rest = body - y
+        if rest < 4:
+            return
+        if width >= 100:                      # list and detail side by side
+            list_w = max(44, int(width * 0.46))
+            self.draw_list(screen, 0, y, list_w, rest)
+            self.draw_detail(screen, list_w, y, width - list_w, rest)
+        elif rest >= 12:                      # list above, detail below
+            list_h = max(5, min(rest - 6, rest * 2 // 5))
+            self.draw_list(screen, 0, y, width, list_h)
+            self.draw_detail(screen, 0, y + list_h, width, rest - list_h)
+        elif self.mode == 0:                  # room for one: the briefing when it is chosen
+            self.single = True
+            self.draw_detail(screen, 0, y, width, rest)
+        else:
+            self.single = True
+            self.draw_list(screen, 0, y, width, rest)
 
     # -- keys --
     def key(self, name: str) -> bool:
         """Handles one key. Returns False to quit."""
         globe = self.globe
         step = 14 / globe.zoom
+        now = time.time()
         if name in ("q", "\x03"):
             return False
-        if name == "left":
-            globe.lon, self.target = (globe.lon - step + 540) % 360 - 180, None
-        elif name == "right":
-            globe.lon, self.target = (globe.lon + step + 540) % 360 - 180, None
-        elif name == "up":
-            globe.lat, self.target = min(85.0, globe.lat + step * 0.7), None
-        elif name == "down":
-            globe.lat, self.target = max(-85.0, globe.lat - step * 0.7), None
+        if name == "esc":
+            self.only = ""
+        elif name in ("left", "right"):
+            globe.lon = (globe.lon + (step if name == "right" else -step) + 540) % 360 - 180
+            self.target, self.hold_until = None, now + 40
+        elif name in ("up", "down", "j", "k") and self.only == "globe" and name in ("up", "down"):
+            globe.lat = max(-85.0, min(85.0, globe.lat + (step if name == "up" else -step) * 0.7))
+            self.target, self.hold_until = None, now + 40
+        elif name in ("down", "j"):
+            if self.mode == 0 or self.only == "detail":
+                self.detail_scroll += 1
+            else:
+                self.pick[self.mode] += 1
+                self.detail_scroll = 0
+        elif name in ("up", "k"):
+            if self.mode == 0 or self.only == "detail":
+                self.detail_scroll = max(0, self.detail_scroll - 1)
+            else:
+                self.pick[self.mode] = max(0, self.pick[self.mode] - 1)
+                self.detail_scroll = 0
+        elif name == "pgdn":
+            self.detail_scroll += 8
+        elif name == "pgup":
+            self.detail_scroll = max(0, self.detail_scroll - 8)
         elif name in ("+", "="):
-            globe.zoom = min(6.0, globe.zoom * 1.35)
+            globe.zoom = min(8.0, globe.zoom * 1.35)
         elif name in ("-", "_"):
             globe.zoom = max(0.6, globe.zoom / 1.35)
         elif name == "0":
             globe.zoom, self.target = 1.0, (globe.lon, 22.0)
         elif name in ("1", "2", "3"):
-            self.tab = int(name) - 1
+            self.mode, self.detail_scroll = int(name) - 1, 0
         elif name == "tab":
-            self.tab = (self.tab + 1) % 3
-        elif name in ("j", "pgdn"):
-            if self.tab == 0:
-                self.scroll[0] += 3 if name == "j" else 12
-            else:
-                self.pick[self.tab] += 1
-        elif name in ("k", "pgup"):
-            if self.tab == 0:
-                self.scroll[0] = max(0, self.scroll[0] - (3 if name == "k" else 12))
-            else:
-                self.pick[self.tab] = max(0, self.pick[self.tab] - 1)
+            self.mode, self.detail_scroll = (self.mode + 1) % 3, 0
         elif name == "enter":
             self.go()
+            if self.single and self.mode != 0:   # a small terminal shows one thing at a time
+                self.only = "detail"
+        elif name == "g":
+            self.only = "" if self.only == "globe" else "globe"
+        elif name == "d":
+            self.only = "" if self.only == "detail" else "detail"
         elif name == "o":
-            link = self.links[self.pick[self.tab]] if self.tab == 1 and self.pick[1] < len(self.links) else ""
+            link = self.links[self.pick[1]] if self.mode == 1 and self.pick[1] < len(self.links) else ""
             if link.startswith(("http://", "https://")):
                 opener = shutil.which("xdg-open") or shutil.which("open")
                 if opener:
                     subprocess.Popen([opener, link], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
         elif name == "l":
             self.lang = LANGS[(LANGS.index(self.lang) + 1) % len(LANGS)]
+            self.remember()
         elif name == "v":
             self.voice.on = not self.voice.on
             if self.voice.on:
-                self.voice.say(self.t("voice_on"), self.lang)
+                self.voice.say(f"{self.t('voice')} {self.t('on')}", self.lang)
+            self.remember()
         elif name == "a":
             self.show_planes = not self.show_planes
+            self.remember()
         elif name == "r":
             self.rotate = not self.rotate
-        self.globe_key = None
+            self.hold_until = 0.0
+            self.remember()
         return True
 
     def go(self) -> None:
@@ -949,34 +1518,29 @@ class App:
         data = self.data
         if not data:
             return
-        codes: list[str] = []
-        if self.tab == 1 and data["stories"]["stories"]:
-            codes = data["stories"]["stories"][min(self.pick[1], len(data["stories"]["stories"]) - 1)].get("countries", [])
-        elif self.tab == 2 and data.get("conflicts"):
-            conflict = data["conflicts"][min(self.pick[2], len(data["conflicts"]) - 1)]
-            self.open_conflict = None if self.open_conflict == conflict["id"] else conflict["id"]
-            codes = conflict.get("countries", [])
-        place = next((data["stories"].get("countries", {}).get(c) for c in codes if c in data["stories"].get("countries", {})), None)
+        places = data["stories"].get("countries", {})
+        place = next((places[c] for c in self.selected_codes() if c in places), None)
         if place:
             self.target = (place["lon"], place["lat"])
-            self.globe.zoom = max(self.globe.zoom, 1.6)
+            self.hold_until = time.time() + 60
 
     def animate(self, dt: float) -> bool:
         """Moves the globe towards its target or turns it slowly. Returns True when it moved."""
         globe = self.globe
         if self.target:
             lon, lat = self.target
+            lat = max(-70.0, min(70.0, lat))
             d_lon = (lon - globe.lon + 540) % 360 - 180
-            d_lat = max(-70.0, min(70.0, lat)) - globe.lat
+            d_lat = lat - globe.lat
             if abs(d_lon) < 0.6 and abs(d_lat) < 0.6:
-                globe.lon, globe.lat, self.target = lon, max(-70.0, min(70.0, lat)), None
+                globe.lon, globe.lat, self.target = lon, lat, None
             else:
                 share = min(1.0, dt * 3.2)
                 globe.lon = (globe.lon + d_lon * share + 540) % 360 - 180
                 globe.lat += d_lat * share
             return True
-        if self.rotate:
-            globe.lon = (globe.lon + 4.0 * dt + 540) % 360 - 180
+        if self.rotate and time.time() >= self.hold_until:
+            globe.lon = (globe.lon + 3.0 * dt + 540) % 360 - 180
             return True
         return False
 
@@ -995,16 +1559,16 @@ def read_keys(fd: int) -> list[str]:
                 data = data[len(sequence):]
                 break
         else:
-            if data[:1] == b"\x1b":
-                data = data[1:]  # an escape sequence we do not use: drop its first byte and go on
+            if data == b"\x1b":
+                keys.append("esc")
+                data = b""
+            elif data[:1] == b"\x1b":
+                data = data[1:]  # an escape sequence we do not use: skip to its last byte
                 while data and not (64 <= data[0] <= 126 and data[:1] != b"["):
                     data = data[1:]
                 data = data[1:]
             else:
-                try:
-                    keys.append(data[:1].decode("ascii").lower() if data[0] < 128 else "")
-                except UnicodeDecodeError:
-                    pass
+                keys.append(data[:1].decode("ascii").lower() if data[0] < 128 else "")
                 data = data[1:]
     return keys
 
@@ -1012,16 +1576,11 @@ def read_keys(fd: int) -> list[str]:
 def run(app: App, once: tuple[int, int] | None) -> None:
     out = sys.stdout
     if once:
-        app.earth = load_earth(app.source)
-        app.globe.earth = app.earth
-        try:
-            app.data = app.source.load_all()
-            app.handle_news(app.data)
-        except (OSError, ValueError, KeyError, urllib.error.URLError):
-            app.error = True
+        app.rotate = False
+        app.load_once()
         if app.target:
             app.globe.lon, app.globe.lat, app.target = app.target[0], max(-70.0, min(70.0, app.target[1])), None
-        screen = Screen(once[0], once[1], app.truecolor)
+        screen = Screen(once[0], once[1])
         app.draw(screen, time.time())
         out.write("\n".join(screen.row_text(y) for y in range(screen.height)) + "\n")
         return
@@ -1037,18 +1596,18 @@ def run(app: App, once: tuple[int, int] | None) -> None:
     try:
         tty.setcbreak(fd)
         size = shutil.get_terminal_size()
-        screen = Screen(size.columns, size.lines, app.truecolor)
+        screen = Screen(size.columns, size.lines)
         last = time.monotonic()
         drawn_second = -1
         while True:
             if resized.is_set():
                 resized.clear()
                 size = shutil.get_terminal_size()
-                screen = Screen(size.columns, size.lines, app.truecolor)
+                screen = Screen(size.columns, size.lines)
                 out.write("\x1b[2J")
                 drawn_second = -1
-            moving = bool(app.target) or app.rotate
-            ready, _, _ = select.select([fd], [], [], 0.05 if moving else 0.25)
+            moving = bool(app.target) or (app.rotate and time.time() >= app.hold_until)
+            ready, _, _ = select.select([fd], [], [], 0.12 if moving else 0.25)
             dirty = False
             if ready:
                 for name in read_keys(fd):
@@ -1075,34 +1634,59 @@ def run(app: App, once: tuple[int, int] | None) -> None:
         termios.tcsetattr(fd, termios.TCSADRAIN, saved)
         out.write("\x1b[?7h\x1b[?25h\x1b[?1049l")
         out.flush()
+        app.link.close()
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Renbode in a terminal")
-    parser.add_argument("--url", default=os.environ.get("RENBODE_URL", "http://127.0.0.1:8787"),
-                        help="address of a Renbode server, or a folder that holds data/ and earth/ (default: %(default)s)")
-    parser.add_argument("--lang", choices=LANGS, help="language (default: from the system, else English)")
-    parser.add_argument("--voice", action="store_true", help="read breaking reports aloud")
-    parser.add_argument("--colors", choices=["true", "256"], help="colour depth (default: from the terminal)")
+    parser = argparse.ArgumentParser(prog="renbode", description="Renbode in a terminal")
+    parser.add_argument("--server", metavar="USER@ADDRESS", help="remember the SSH address of the Renbode server, then start")
+    parser.add_argument("--url", default=os.environ.get("RENBODE_URL"),
+                        help="read from this address (or a folder that holds data/) instead of finding the server")
+    parser.add_argument("--lang", choices=LANGS, help="language (remembered; default: from the system, else English)")
+    parser.add_argument("--voice", action="store_true", help="read breaking reports aloud (remembered; the v key switches it)")
     parser.add_argument("--once", metavar="COLSxROWS", help="draw one frame of that size to standard output and exit")
+    parser.add_argument("--colors", help=argparse.SUPPRESS)  # accepted for old command lines; there are no colours any more
+    parser.add_argument("--version", action="version", version=f"renbode {VERSION}")
     args = parser.parse_args()
-    lang = args.lang or (os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or "en")[:2].lower()
+    config = load_config()
+    servers = [name for name in config.get("servers", []) if isinstance(name, str)]
+    if args.server:
+        if not SERVER_NAME.match(args.server):
+            print(f"renbode: not an SSH address: {args.server}", file=sys.stderr)
+            return 2
+        servers = [args.server] + [name for name in servers if name != args.server]
+        config["servers"] = servers
+        save_config(config)
+    system = (os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or "en")[:2].lower()
+    lang = args.lang or config.get("lang") or system
     if lang not in LANGS:
         lang = "en"
-    terminal = os.environ.get("COLORTERM", "") + os.environ.get("TERM", "")
-    truecolor = args.colors == "true" if args.colors else any(word in terminal for word in ("truecolor", "24bit", "ghostty", "kitty", "direct", "wezterm", "alacritty", "foot"))
-    app = App(Source(args.url), lang, args.voice, truecolor)
     once = None
     if args.once:
         cols, rows = args.once.lower().split("x")
         once = (int(cols), int(rows))
     elif not (sys.stdin.isatty() and sys.stdout.isatty()):
-        print("renbode_tui: needs a terminal (or --once COLSxROWS)", file=sys.stderr)
+        print("renbode: needs a terminal (or --once COLSxROWS)", file=sys.stderr)
         return 2
+    link = Link(args.url, servers)
+    if not once and not args.url and not servers and not Source(f"http://127.0.0.1:{SERVER_PORT}").answers():
+        # First start: ask once where the server is.
+        try:
+            answer = input(TEXT.get(lang, TEXT["en"])["ask_server"]).strip()
+        except (EOFError, KeyboardInterrupt):
+            answer = ""
+        if answer and SERVER_NAME.match(answer):
+            config["servers"] = link.servers = [answer]
+            save_config(config)
+    app = App(link, config, lang, bool(args.voice or config.get("voice")))
+    if args.lang or args.voice:
+        app.remember()
     try:
         run(app, once)
     except KeyboardInterrupt:
         pass
+    finally:
+        link.close()
     return 0
 
 

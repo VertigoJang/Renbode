@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Tests of the terminal version that need neither a terminal nor the network."""
 import json
+import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -12,13 +14,37 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "terminal"))
 import renbode_tui as tui  # noqa: E402
 
+PROGRAM = str(ROOT / "terminal" / "renbode_tui.py")
+
+
+def sample_folder(tmp: str) -> None:
+    now = datetime.now(timezone.utc).isoformat()
+    data = Path(tmp) / "data"
+    data.mkdir()
+    story = {"id": "s1", "title": "Strike reported near the border", "titles": {"ko": "국경 인근 공습 보도"}, "updated": now, "published": now,
+             "countries": ["SD"], "sources": [{"id": "a", "name": "Example News", "type": "wire", "url": "https://example.org/1"}],
+             "report_count": 3, "reports": [], "credibility": {"score": 70, "level": "medium", "factors": {}}, "priority": "high"}
+    (data / "stories.json").write_text(json.dumps({"generated_at": now, "sources_total": 1, "sources_reached": 1, "stories": [story],
+                                                    "countries": {"SD": {"lat": 15, "lon": 30, "n3": "729", "names": {"en": "Sudan", "ko": "수단"}}}}))
+    (data / "alerts.json").write_text(json.dumps({"alerts": [{"story_id": "s1", "title": story["title"], "titles": story["titles"], "time": now,
+                                                              "credibility": 70, "countries": ["SD"], "outlets": 3}]}))
+    (data / "meta.json").write_text(json.dumps({"app": "Renbode"}))
+
+
+def one_frame(tmp: str, size: str, lang: str = "ko") -> str:
+    env = {"PATH": "/usr/bin:/bin", "XDG_CACHE_HOME": tmp, "XDG_CONFIG_HOME": tmp, "HOME": tmp}
+    done = subprocess.run([sys.executable, PROGRAM, "--url", tmp, "--lang", lang, "--once", size], capture_output=True, text=True, env=env, timeout=60)
+    assert done.returncode == 0, done.stderr
+    return done.stdout
+
 
 class TextTests(unittest.TestCase):
     def test_wide_characters_count_two_columns(self):
         self.assertEqual(tui.text_width("속보 A"), 6)
         self.assertEqual(tui.text_width("café"), 4)
         self.assertEqual(tui.clip("미국, 쿠바에 군사 공격", 10), "미국, 쿠…")
-        self.assertLessEqual(tui.text_width(tui.clip("미국, 쿠바에 군사 공격", 10)), 10)
+        self.assertEqual(tui.text_width(tui.pad("속보", 9)), 9)
+        self.assertEqual(tui.pad("7", 3, right=True), "  7")
 
     def test_wrap_keeps_words_and_breaks_long_ones(self):
         lines = tui.wrap("수단 정부는 준군사조직이 국경을 넘어 공격했다고 밝혔다", 20)
@@ -31,52 +57,37 @@ class TextTests(unittest.TestCase):
     def test_every_language_has_every_word(self):
         for code in tui.LANGS:
             self.assertEqual(sorted(tui.TEXT[code]), sorted(tui.TEXT["en"]), code)
-            for key in ("min", "hour", "day", "outlets"):
+            for key in ("min", "hour", "day", "outlets", "more"):
                 self.assertIn("{n}", tui.TEXT[code][key], f"{code}.{key}")
 
 
-class SunTests(unittest.TestCase):
-    def test_sun_is_where_the_calendar_says(self):
-        lat, lon = tui.subsolar(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp())
-        self.assertAlmostEqual(lat, -23.44, delta=0.1)   # December solstice
-        self.assertLess(abs(lon), 2.0)                   # noon at Greenwich, give or take the equation of time
-        lat, _ = tui.subsolar(datetime(2026, 3, 20, 15, 0, tzinfo=timezone.utc).timestamp())
-        self.assertLess(abs(lat), 0.3)                   # March equinox
-        _, lon = tui.subsolar(datetime(2026, 6, 21, 0, 0, tzinfo=timezone.utc).timestamp())
-        self.assertGreater(abs(lon), 175)                # midnight at Greenwich: the sun is over the date line
-
-
 class GlobeTests(unittest.TestCase):
+    def test_coast_data_unpacks(self):
+        lines = tui.load_coast()
+        self.assertGreater(len(lines), 200)
+        self.assertGreater(sum(len(line) for line in lines), 7000)
+        for x, y, z in lines[0][:5]:
+            self.assertAlmostEqual(x * x + y * y + z * z, 1.0, delta=1e-9)
+
     def test_centre_projects_to_the_middle_and_far_side_is_hidden(self):
-        globe = tui.Globe(tui.Earth(None))
+        globe = tui.Globe()
         globe.lon, globe.lat = 127.0, 37.5
-        x, y = globe.project(127.0, 37.5, 80, 60)
-        self.assertAlmostEqual(x, 40, delta=0.01)
-        self.assertAlmostEqual(y, 30, delta=0.01)
-        self.assertIsNone(globe.project(-53.0, -37.5, 80, 60))
-        east = globe.project(137.0, 37.5, 80, 60)
-        north = globe.project(127.0, 47.5, 80, 60)
-        self.assertGreater(east[0], 40)
-        self.assertLess(north[1], 30)
+        col, row = globe.project(127.0, 37.5, 80, 40)
+        self.assertAlmostEqual(col, 40, delta=0.01)
+        self.assertAlmostEqual(row, 20, delta=0.01)
+        self.assertIsNone(globe.project(-53.0, -37.5, 80, 40))
+        self.assertGreater(globe.project(137.0, 37.5, 80, 40)[0], 40)
+        self.assertLess(globe.project(127.0, 47.5, 80, 40)[1], 20)
 
-    def test_render_fills_every_pixel_and_night_is_darker_than_day(self):
-        blob = b"RBE1" + (2).to_bytes(2, "little") + (1).to_bytes(2, "little") + __import__("zlib").compress(bytes([200, 200, 200, 0] * 2))
-        earth = tui.Earth(blob)
-        self.assertTrue(earth.loaded)
-        globe = tui.Globe(earth)
-        noon = datetime(2026, 3, 20, 12, 0, tzinfo=timezone.utc).timestamp()
-        globe.lon, globe.lat = 0.0, 0.0
-        day = globe.render(40, 40, noon)
-        globe.lon = 180.0
-        night = globe.render(40, 40, noon)
-        self.assertEqual(len(day), 1600)
-        middle = 20 * 40 + 20
-        self.assertGreater(sum(day[middle]), 500)
-        self.assertLess(sum(night[middle]), 200)
-
-    def test_broken_picture_is_refused(self):
-        self.assertFalse(tui.Earth(b"nope").loaded)
-        self.assertFalse(tui.Earth(b"RBE1" + (5).to_bytes(2, "little") * 2 + __import__("zlib").compress(b"short")).loaded)
+    def test_render_is_braille_of_the_asked_size_and_changes_when_turned(self):
+        globe = tui.Globe()
+        first = globe.render(40, 20)
+        self.assertEqual(len(first), 20)
+        self.assertTrue(all(len(row) == 40 for row in first))
+        self.assertTrue(all(ch == " " or 0x2800 < ord(ch) <= 0x28FF for row in first for ch in row))
+        self.assertGreater(sum(ch != " " for row in first for ch in row), 80)
+        globe.lon += 90
+        self.assertNotEqual(globe.render(40, 20), first)
 
     def test_aircraft_moves_along_its_heading(self):
         stamp = datetime(2026, 12, 30, 6, 0, tzinfo=timezone.utc)
@@ -87,31 +98,115 @@ class GlobeTests(unittest.TestCase):
         self.assertEqual(tui.move_on(plane, stamp.timestamp() + 60, True), (10.0, 0.0))  # stale data: no guessing
 
 
-class OneFrameTests(unittest.TestCase):
-    def test_one_frame_from_a_folder(self):
-        now = datetime.now(timezone.utc).isoformat()
+class LinkTests(unittest.TestCase):
+    def test_server_names(self):
+        for good in ("user@192.168.0.10", "hyeongi-debian@192.168.35.33", "myserver", "user@host.example:2222", "user@[fe80::1]"):
+            self.assertTrue(tui.SERVER_NAME.match(good), good)
+        for bad in ("-oProxyCommand=evil", "user@host; rm -rf ~", "a b", "", "$(id)"):
+            self.assertFalse(tui.SERVER_NAME.match(bad), bad)
+        self.assertEqual(tui.Link(None, ["ok@host", "-bad", "x y"]).servers, ["ok@host"])
+
+    def test_a_given_folder_is_used_as_it_is(self):
         with tempfile.TemporaryDirectory() as tmp:
-            data = Path(tmp) / "data"
-            data.mkdir()
-            story = {"id": "s1", "title": "Strike reported near the border", "titles": {"ko": "국경 인근 공습 보도"}, "updated": now, "published": now,
-                     "countries": ["SD"], "sources": [{"id": "a", "name": "Example News", "type": "wire", "url": "https://example.org/1"}],
-                     "report_count": 3, "reports": [], "credibility": {"score": 70, "level": "medium", "factors": {}}, "priority": "high"}
-            (data / "stories.json").write_text(json.dumps({"generated_at": now, "sources_total": 1, "sources_reached": 1, "stories": [story],
-                                                            "countries": {"SD": {"lat": 15, "lon": 30, "n3": "729", "names": {"en": "Sudan", "ko": "수단"}}}}))
-            (data / "alerts.json").write_text(json.dumps({"alerts": [{"story_id": "s1", "title": story["title"], "titles": story["titles"], "time": now,
-                                                                      "credibility": 70, "countries": ["SD"], "outlets": 3}]}))
-            env = {"PATH": "/usr/bin:/bin", "XDG_CACHE_HOME": tmp, "HOME": tmp}
-            done = subprocess.run([sys.executable, str(ROOT / "terminal" / "renbode_tui.py"), "--url", tmp, "--lang", "ko", "--colors", "true", "--once", "120x36"],
+            sample_folder(tmp)
+            link = tui.Link(tmp, [])
+            self.assertTrue(link.ready())
+            self.assertTrue(link.source.answers())
+            self.assertEqual(len(link.source.load_all()["stories"]["stories"]), 1)
+            link.close()
+            self.assertTrue(link.ready())
+
+    def test_settings_are_kept(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old = os.environ.get("XDG_CONFIG_HOME")
+            os.environ["XDG_CONFIG_HOME"] = tmp
+            try:
+                self.assertEqual(tui.load_config(), {})
+                tui.save_config({"servers": ["user@host"], "lang": "ko"})
+                self.assertEqual(tui.load_config()["servers"], ["user@host"])
+            finally:
+                if old is None:
+                    del os.environ["XDG_CONFIG_HOME"]
+                else:
+                    os.environ["XDG_CONFIG_HOME"] = old
+
+    def test_server_option_is_remembered(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sample_folder(tmp)
+            env = {"PATH": "/usr/bin:/bin", "XDG_CACHE_HOME": tmp, "XDG_CONFIG_HOME": tmp, "HOME": tmp}
+            done = subprocess.run([sys.executable, PROGRAM, "--server", "user@192.168.0.10", "--url", tmp, "--once", "60x20"],
                                   capture_output=True, text=True, env=env, timeout=60)
             self.assertEqual(done.returncode, 0, done.stderr)
-            rows = done.stdout.rstrip("\n").split("\n")
-            self.assertEqual(len(rows), 36)
-            plain = __import__("re").sub(r"\x1b\[[0-9;]*m", "", done.stdout)
-            self.assertIn("국경 인근 공습 보도", plain)   # the breaking line, in Korean
-            self.assertIn("수단 3", plain)                # the country on the globe with its report count
+            self.assertEqual(json.loads((Path(tmp) / "renbode" / "tui.json").read_text())["servers"], ["user@192.168.0.10"])
+            bad = subprocess.run([sys.executable, PROGRAM, "--server", "-oProxyCommand=x", "--url", tmp, "--once", "60x20"],
+                                 capture_output=True, text=True, env=env, timeout=60)
+            self.assertEqual(bad.returncode, 2)
+
+
+class OneFrameTests(unittest.TestCase):
+    def test_every_size_fills_the_terminal_exactly_and_uses_no_colour(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sample_folder(tmp)
+            for size in ("200x60", "150x46", "120x36", "100x34", "80x30", "80x24", "60x16", "40x10", "30x8", "20x5"):
+                cols, rows = (int(n) for n in size.split("x"))
+                out = one_frame(tmp, size)
+                self.assertIsNone(re.search(r"\x1b\[[0-9;]*[34][0-9][;m]", out), f"{size}: a colour code was written")
+                plain = re.sub(r"\x1b\[[0-9;]*m", "", out).rstrip("\n").split("\n")
+                self.assertEqual(len(plain), rows, size)
+                for row in plain:
+                    self.assertEqual(tui.text_width(row), cols, size)
+
+    def test_big_terminal_shows_globe_numbers_breaking_list_and_detail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sample_folder(tmp)
+            plain = re.sub(r"\x1b\[[0-9;]*m", "", one_frame(tmp, "150x46"))
+            self.assertIn("국경 인근 공습 보도", plain)                 # breaking line, list row and detail title
+            self.assertGreaterEqual(plain.count("국경 인근 공습 보도"), 3)
+            self.assertIn("Strike reported near the border", plain)     # the publisher's own headline in the detail
             self.assertIn("실시간", plain)
-            for row in plain.rstrip("\n").split("\n"):
-                self.assertEqual(tui.text_width(row), 120)
+            self.assertIn("수단", plain)
+            self.assertTrue(any(0x2800 < ord(ch) <= 0x28FF for ch in plain), "no globe was drawn")
+            self.assertIn("╭─ 보도 (1) ", plain)
+
+    def test_small_terminal_drops_the_globe_but_keeps_the_news(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sample_folder(tmp)
+            plain = re.sub(r"\x1b\[[0-9;]*m", "", one_frame(tmp, "60x16"))
+            self.assertFalse(any(0x2800 < ord(ch) <= 0x28FF for ch in plain))
+            self.assertIn("국경 인근 공습 보도", plain)
+
+    def test_keys_change_the_view(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sample_folder(tmp)
+            old = {k: os.environ.get(k) for k in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME")}
+            os.environ.update(XDG_CONFIG_HOME=tmp, XDG_CACHE_HOME=tmp)
+            try:
+                app = tui.App(tui.Link(tmp, []), {}, "ko", False)
+                self.assertTrue(app.load_once())
+                self.assertEqual(app.state, "live")
+                screen = tui.Screen(120, 40)
+                app.key("3")
+                self.assertEqual(app.mode, 2)
+                app.key("tab")
+                self.assertEqual(app.mode, 0)
+                app.key("g")
+                app.draw(screen, 0.0)
+                self.assertEqual(app.only, "globe")
+                app.key("esc")
+                self.assertEqual(app.only, "")
+                app.key("2")
+                app.key("enter")
+                self.assertEqual(app.target, (30, 15))
+                app.key("l")
+                self.assertEqual(app.lang, "de")
+                self.assertEqual(tui.load_config()["lang"], "de")
+                self.assertFalse(app.key("q"))
+            finally:
+                for key, value in old.items():
+                    if value is None:
+                        os.environ.pop(key, None)
+                    else:
+                        os.environ[key] = value
 
 
 if __name__ == "__main__":

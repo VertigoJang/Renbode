@@ -94,7 +94,6 @@ expect "the page changed" '[ "$(docker exec "$box" sh -c "curl -s http://127.0.0
 expect "satellite tile zoom 0 is served" '[ "$(code /tiles/earth/0/0/0.jpeg)" = 200 ]'
 expect "satellite tile zoom 7 is served" '[ "$(code /tiles/earth/7/109/49.jpeg)" = 200 ]'
 expect "night lights picture is served" '[ "$(code /earth/lights.webp)" = 200 ]'
-expect "terminal picture is served" '[ "$(code /earth/terminal.bin)" = 200 ]'
 expect "tiles carry a cache header (new web server config is loaded)" 'docker exec "$box" curl -s -m 10 -D - -o /dev/null http://127.0.0.1:8787/tiles/earth/0/0/0.jpeg | grep -qi "^cache-control: public, max-age=2592000"'
 expect "a missing tile answers 404, not the app page" '[ "$(code /tiles/earth/9/0/0.jpeg)" = 404 ]'
 in_box 'python3 - <<"PY"

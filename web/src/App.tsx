@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import GlobeMap, { type Padding } from "./components/GlobeMap";
 import Info from "./components/Info";
 import { BriefingPanel, Conflicts, Reports, ago, headline, when } from "./components/Panels";
@@ -76,7 +76,11 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("briefing");
   const [country, setCountry] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ code: string; at: number } | null>(null);
-  const [sheet, setSheet] = useState<0 | 1 | 2>(1);
+  // The side panel starts closed: 0 closed, 1 open, 2 tall (the tall state only differs on phones).
+  const [sheet, setSheet] = useState<0 | 1 | 2>(0);
+  const [statsSlot, setStatsSlot] = useState<HTMLElement | null>(null);
+  const [toolsSlot, setToolsSlot] = useState<HTMLElement | null>(null);
+  const [dockHeight, setDockHeight] = useState(64);
   const [padding, setPadding] = useState<Padding>({ top: 60, right: 0, bottom: 0, left: 0 });
   const [notify, setNotify] = useState<"off" | "on" | "denied">(
     typeof Notification !== "undefined" && Notification.permission === "granted" ? "on" : "off",
@@ -97,6 +101,7 @@ export default function App() {
   const lastBrief = useRef<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLElement>(null);
   const voiceWrap = useRef<HTMLDivElement>(null);
   const drag = useRef<{ y: number; moved: boolean } | null>(null);
 
@@ -207,40 +212,47 @@ export default function App() {
     };
   }, [voiceOn, keepAwake]);
 
-  // The globe keeps clear of the panel: measure what the panel and the top bar cover.
+  // The globe keeps clear of what floats over it: measure the top bar, the dock and the open panel.
   useLayoutEffect(() => {
     const panel = panelRef.current;
     const head = headRef.current;
-    if (!panel || !head) return;
+    const dock = dockRef.current;
+    if (!panel || !head || !dock) return;
     let timer = 0;
     const measure = () => {
       const p = panel.getBoundingClientRect();
+      const d = dock.getBoundingClientRect();
       const top = Math.round(head.getBoundingClientRect().bottom) + 8;
       const wide = window.matchMedia("(min-width: 900px)").matches;
       const rtl = document.documentElement.dir === "rtl";
-      const side = Math.round(wide ? (rtl ? p.right : window.innerWidth - p.left) : 0);
+      const open = sheet !== 0;
+      const side = wide && open ? Math.round(rtl ? p.right : window.innerWidth - p.left) : 0;
+      const fromBottom = window.innerHeight - Math.min(d.top, !wide && open ? p.top : d.top);
+      setDockHeight(Math.round(d.height));
       setPadding({
         top,
-        bottom: wide ? 12 : Math.round(Math.min(window.innerHeight - p.top, window.innerHeight * 0.62)),
-        left: wide && rtl ? side : 0,
-        right: wide && !rtl ? side : 0,
+        bottom: Math.round(Math.min(fromBottom + 8, window.innerHeight * 0.66)),
+        left: rtl ? side : 0,
+        right: rtl ? 0 : side,
       });
     };
     const later = () => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(measure, 220);
+      timer = window.setTimeout(measure, 320); // after the panel has finished sliding
     };
     measure();
+    later();
     const observer = new ResizeObserver(later);
     observer.observe(panel);
     observer.observe(head);
+    observer.observe(dock);
     window.addEventListener("resize", later);
     return () => {
       window.clearTimeout(timer);
       observer.disconnect();
       window.removeEventListener("resize", later);
     };
-  }, [lang]);
+  }, [lang, sheet]);
 
   useEffect(() => {
     if (!voiceMenu) return;
@@ -329,28 +341,103 @@ export default function App() {
     </Info>
   );
 
+  const voiceTitle = notify === "on" ? t(lang, "alertsOn") : notify === "denied" ? t(lang, "alertsDenied") : t(lang, "alertsOff");
   return (
-    <div className={`app sheet-${sheet}`}>
+    <div className={`app sheet-${sheet}`} style={{ "--dock-h": `${dockHeight}px`, "--panel-top": `${padding.top}px` } as CSSProperties}>
       <main className="stage">
         {data ? (
           <GlobeMap
             stories={data.stories} aircraft={data.aircraft} lang={lang} selected={country} focus={focus}
             onSelect={pickCountry} padding={padding} info={mapInfo} sample={data.meta.sample}
+            slots={{ stats: statsSlot, tools: toolsSlot }}
           />
         ) : (
           <div className="globe"><div className="stars" aria-hidden="true" /><p className="globe-failed">{error ? t(lang, "loadFailed") : t(lang, "loading")}</p></div>
         )}
       </main>
 
+      {/* Top: a slim bar with the state and the key numbers only. */}
       <div className="head" ref={headRef}>
-        <header className="bar">
+        <header className="telemetry glass">
           <h1>Renbode</h1>
-          <span className={`live${isStale || cut ? " live-off" : ""}`} title={data ? when(data.stories.generated_at, lang) : ""}>
+          <span className={`badge${isStale || cut ? " badge-off" : ""}`} title={data ? when(data.stories.generated_at, lang) : ""}>
             <i aria-hidden="true" />
-            <span>{t(lang, "live")}</span>
+            {t(lang, "live")}
           </span>
           <Clock lang={lang} />
           <span className="spacer" />
+          <div className="tele-stats" ref={setStatsSlot} />
+        </header>
+        {data?.meta.sample && <p className="notice glass">{t(lang, "sample")}</p>}
+        {isStale && !cut && <p className="notice notice-bad glass">{t(lang, "stale")} {when(data.stories.generated_at, lang)}</p>}
+        {cut && <p className="notice notice-bad glass">{t(lang, "newsInterrupted")}</p>}
+        {top && topShown && (
+          <button type="button" className="ticker glass" onClick={() => { openStory(top.story_id); const code = top.countries?.[0]; if (code) setFocus({ code, at: Date.now() }); }}>
+            <b>{t(lang, "breaking")}</b>
+            <span key={top.story_id} className="ticker-text" dir="auto" lang={topShown.translated ? LANG_INFO[lang].bcp47 : "en"}>{topShown.text}</span>
+            <time dateTime={top.time}>{ago(top.time, lang)}</time>
+            {alerts.length > 1 && <span className="ticker-count">{(tick % alerts.length) + 1}/{alerts.length}</span>}
+          </button>
+        )}
+      </div>
+
+      {/* Side: the list and detail panel. Closed at first; a tab, a marker or the breaking line opens it.
+          On a phone it is a sheet that rises from the bottom. */}
+      <aside className="panel glass" ref={panelRef} aria-hidden={sheet === 0}>
+        <button
+          type="button" className="grip" aria-label={t(lang, "resize")}
+          onPointerDown={(e) => {
+            drag.current = { y: e.clientY, moved: false };
+            e.currentTarget.setPointerCapture(e.pointerId); // the finger may leave the handle while dragging
+          }}
+          onPointerUp={(e) => {
+            const from = drag.current;
+            drag.current = null;
+            const dy = from ? e.clientY - from.y : 0;
+            if (dy < -24) setSheet((s) => (s < 2 ? ((s + 1) as 0 | 1 | 2) : s));
+            else if (dy > 24) setSheet((s) => (s > 0 ? ((s - 1) as 0 | 1 | 2) : s));
+            else setSheet((s) => (s === 2 ? 1 : 2));
+          }}
+        >
+          <i aria-hidden="true" />
+        </button>
+        <div className="panel-head">
+          <h2>
+            {t(lang, tab)}
+            {tab === "reports" && data && <span className="tab-count">{data.stories.stories.length}</span>}
+          </h2>
+          {panelInfo}
+          <button type="button" className="icon-btn panel-close" aria-label={t(lang, "close")} title={t(lang, "close")} onClick={() => setSheet(0)}><IconX /></button>
+        </div>
+        <div className="panel-body" role="tabpanel">
+          {!data && <p className="empty">{error ? t(lang, "loadFailed") : t(lang, "loading")}</p>}
+          {data && tab === "briefing" && <BriefingPanel data={data} lang={lang} onOpenStory={openStory} />}
+          {data && tab === "reports" && <Reports data={data} lang={lang} country={country} onClear={() => setCountry(null)} onCountry={pickCountry} />}
+          {data && tab === "conflicts" && (
+            <Conflicts data={data} lang={lang} onOpenStory={openStory} onPick={(c) => setCountry(c.countries.find((code) => data.stories.countries[code]) ?? null)} />
+          )}
+        </div>
+      </aside>
+
+      {/* Bottom: the dock with the views, the map layers and the main actions. */}
+      <footer className="dock glass" ref={dockRef}>
+        <nav className="tabs" role="tablist">
+          {TABS.map((name) => (
+            <button
+              key={name} type="button" role="tab" aria-selected={sheet !== 0 && tab === name}
+              onClick={() => {
+                // The tab of the open view closes the panel; any other tab opens that view.
+                if (sheet !== 0 && tab === name) setSheet(0);
+                else { setTab(name); setSheet((s) => (s === 0 ? 1 : s)); }
+              }}
+            >
+              {t(lang, name)}
+              {name === "reports" && data && <span className="tab-count">{data.stories.stories.length}</span>}
+            </button>
+          ))}
+        </nav>
+        <div className="dock-group dock-map" ref={setToolsSlot} />
+        <div className="dock-group">
           <div className="voice" ref={voiceWrap}>
             <button
               type="button" className={`icon-btn voice-btn voice-${voiceOn ? vState : "off"}`} aria-pressed={voiceOn}
@@ -389,8 +476,7 @@ export default function App() {
           </div>
           <button
             type="button" className={`icon-btn bell bell-${notify}`} onClick={() => void askNotify()} disabled={notify === "on"}
-            aria-label={notify === "on" ? t(lang, "alertsOn") : notify === "denied" ? t(lang, "alertsDenied") : t(lang, "alertsOff")}
-            title={notify === "on" ? t(lang, "alertsOn") : notify === "denied" ? t(lang, "alertsDenied") : t(lang, "alertsOff")}
+            aria-label={voiceTitle} title={voiceTitle}
           >
             <IconBell />
           </button>
@@ -400,62 +486,8 @@ export default function App() {
               {LANGS.map((code) => <option key={code} value={code}>{LANG_INFO[code].name}</option>)}
             </select>
           </label>
-        </header>
-
-        {data?.meta.sample && <p className="notice">{t(lang, "sample")}</p>}
-        {isStale && !cut && <p className="notice notice-bad">{t(lang, "stale")} {when(data.stories.generated_at, lang)}</p>}
-        {cut && <p className="notice notice-bad">{t(lang, "newsInterrupted")}</p>}
-        {top && topShown && (
-          <button type="button" className="ticker" onClick={() => { openStory(top.story_id); const code = top.countries?.[0]; if (code) setFocus({ code, at: Date.now() }); }}>
-            <b>{t(lang, "breaking")}</b>
-            <span key={top.story_id} className="ticker-text" dir="auto" lang={topShown.translated ? LANG_INFO[lang].bcp47 : "en"}>{topShown.text}</span>
-            <time dateTime={top.time}>{ago(top.time, lang)}</time>
-            {alerts.length > 1 && <span className="ticker-count">{(tick % alerts.length) + 1}/{alerts.length}</span>}
-          </button>
-        )}
-      </div>
-
-      <div className="panel" ref={panelRef}>
-        <button
-          type="button" className="grip" aria-label={t(lang, "resize")}
-          onPointerDown={(e) => {
-            drag.current = { y: e.clientY, moved: false };
-            e.currentTarget.setPointerCapture(e.pointerId); // the finger may leave the handle while dragging
-          }}
-          onPointerUp={(e) => {
-            const from = drag.current;
-            drag.current = null;
-            const dy = from ? e.clientY - from.y : 0;
-            if (dy < -24) setSheet((s) => (s < 2 ? ((s + 1) as 0 | 1 | 2) : s));
-            else if (dy > 24) setSheet((s) => (s > 0 ? ((s - 1) as 0 | 1 | 2) : s));
-            else setSheet((s) => (s === 2 ? 1 : s === 1 ? 2 : 1));
-          }}
-        >
-          <i aria-hidden="true" />
-        </button>
-        <div className="tabs-row">
-          <nav className="tabs" role="tablist">
-            {TABS.map((name) => (
-              <button
-                key={name} type="button" role="tab" aria-selected={tab === name}
-                onClick={() => { setTab(name); setSheet((s) => (s === 0 ? 1 : s)); }}
-              >
-                {t(lang, name)}
-                {name === "reports" && data && <span className="tab-count">{data.stories.stories.length}</span>}
-              </button>
-            ))}
-          </nav>
-          {panelInfo}
         </div>
-        <div className="panel-body" role="tabpanel">
-          {!data && <p className="empty">{error ? t(lang, "loadFailed") : t(lang, "loading")}</p>}
-          {data && tab === "briefing" && <BriefingPanel data={data} lang={lang} onOpenStory={openStory} />}
-          {data && tab === "reports" && <Reports data={data} lang={lang} country={country} onClear={() => setCountry(null)} onCountry={pickCountry} />}
-          {data && tab === "conflicts" && (
-            <Conflicts data={data} lang={lang} onOpenStory={openStory} onPick={(c) => setCountry(c.countries.find((code) => data.stories.countries[code]) ?? null)} />
-          )}
-        </div>
-      </div>
+      </footer>
     </div>
   );
 }

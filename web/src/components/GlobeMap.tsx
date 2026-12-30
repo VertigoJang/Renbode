@@ -2,6 +2,7 @@
 // The globe: NASA satellite imagery, the real day and night line with city lights, countries in
 // the news, and military aircraft moving in real time. Everything is served from our own origin.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Feature, FeatureCollection } from "geojson";
@@ -57,6 +58,8 @@ interface Props {
   info: ReactNode;
   /** True for the placeholder data shipped with the code. */
   sample?: boolean;
+  /** Where the numbers (top bar) and the map controls (bottom dock) are placed. */
+  slots: { stats: HTMLElement | null; tools: HTMLElement | null };
 }
 
 interface Hot {
@@ -194,7 +197,7 @@ function remember(key: string, value: boolean): void {
   }
 }
 
-export default function GlobeMap({ stories, aircraft, lang, selected, focus, onSelect, padding, info, sample = false }: Props) {
+export default function GlobeMap({ stories, aircraft, lang, selected, focus, onSelect, padding, info, sample = false, slots }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [ready, setReady] = useState(false);
@@ -285,7 +288,7 @@ export default function GlobeMap({ stories, aircraft, lang, selected, focus, onS
               planes: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
             },
             layers: [
-              { id: "sea", type: "background", paint: { "background-color": "#04101f" } },
+              { id: "sea", type: "background", paint: { "background-color": "#0b111e" } },
               {
                 id: "earth", type: "raster", source: "earth",
                 paint: { "raster-fade-duration": 200, "raster-contrast": 0.12, "raster-saturation": 0.14 },
@@ -293,7 +296,7 @@ export default function GlobeMap({ stories, aircraft, lang, selected, focus, onS
               {
                 id: "hot-fill", type: "fill", source: "land",
                 paint: {
-                  "fill-color": ["match", ["coalesce", ["feature-state", "rank"], 0], 3, "#ff4a2e", 2, "#ffb238", "#9cc7e8"],
+                  "fill-color": ["match", ["coalesce", ["feature-state", "rank"], 0], 3, "#ef4444", 2, "#f59e0b", "#94a3b8"],
                   "fill-opacity": ["case", [">", ["coalesce", ["feature-state", "rank"], 0], 0], 0.2, 0],
                 },
               },
@@ -308,7 +311,7 @@ export default function GlobeMap({ stories, aircraft, lang, selected, focus, onS
               {
                 id: "hot-line", type: "line", source: "outlines",
                 paint: {
-                  "line-color": ["match", ["coalesce", ["feature-state", "rank"], 0], 3, "#ff6a4f", 2, "#ffc45c", "#b9dcf5"],
+                  "line-color": ["match", ["coalesce", ["feature-state", "rank"], 0], 3, "#ef4444", 2, "#f59e0b", "#94a3b8"],
                   "line-opacity": ["case", [">", ["coalesce", ["feature-state", "rank"], 0], 0], 0.9, 0],
                   "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.9, 6, 2],
                 },
@@ -316,11 +319,11 @@ export default function GlobeMap({ stories, aircraft, lang, selected, focus, onS
               {
                 id: "trails", type: "line", source: "trails",
                 layout: { "line-cap": "round", "line-join": "round" },
-                paint: { "line-color": "#8fe9ff", "line-opacity": 0.5, "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.8, 6, 1.8] },
+                paint: { "line-color": "#06b6d4", "line-opacity": 0.5, "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.8, 6, 1.8] },
               },
               {
                 id: "plane-ring", type: "circle", source: "planes", filter: ["==", ["get", "hex"], ""],
-                paint: { "circle-radius": 15, "circle-color": "rgba(143,233,255,0.12)", "circle-stroke-color": "#8fe9ff", "circle-stroke-width": 1.5 },
+                paint: { "circle-radius": 15, "circle-color": "rgba(6,182,212,0.14)", "circle-stroke-color": "#06b6d4", "circle-stroke-width": 1.5 },
               },
               {
                 id: "planes", type: "symbol", source: "planes",
@@ -344,10 +347,10 @@ export default function GlobeMap({ stories, aircraft, lang, selected, focus, onS
       mapRef.current = m;
       // For looking into the map from the browser console: localStorage["renbode.debug"] = "1".
       if (remembered("renbode.debug", false)) (window as unknown as { renbodeMap?: maplibregl.Map }).renbodeMap = m;
-      m.addImage("plane", drawIcon("plane", "#c9f4ff", "#04202b"), { pixelRatio: 2 });
-      m.addImage("plane-ground", drawIcon("plane", "#8c99a8", "#0b1118"), { pixelRatio: 2 });
-      m.addImage("plane-alert", drawIcon("plane", "#ff5a3c", "#2b0803"), { pixelRatio: 2 });
-      m.addImage("heli", drawIcon("heli", "#c9f4ff", "#04202b"), { pixelRatio: 2 });
+      m.addImage("plane", drawIcon("plane", "#22d3ee", "#04202b"), { pixelRatio: 2 });
+      m.addImage("plane-ground", drawIcon("plane", "#94a3b8", "#0b111e"), { pixelRatio: 2 });
+      m.addImage("plane-alert", drawIcon("plane", "#ef4444", "#2b0803"), { pixelRatio: 2 });
+      m.addImage("heli", drawIcon("heli", "#22d3ee", "#04202b"), { pixelRatio: 2 });
 
       // Size the globe to the part of the box that the panel leaves free. On a phone the free
       // part is a low strip, so the globe may run on behind the panel instead of shrinking to it.
@@ -701,23 +704,26 @@ export default function GlobeMap({ stories, aircraft, lang, selected, focus, onS
       <div ref={box} className="globe-canvas" />
       {failed && <p className="globe-failed">{t(lang, "mapFailed")}</p>}
 
-      <div className="hud hud-stats">
-        <div className="stat stat-breaking" data-zero={breaking === 0}>
-          <b>{number(breaking)}</b>
-          <span>{t(lang, "breaking")}</span>
-        </div>
-        <div className="stat">
-          <b>{number(stories.stories.length)}</b>
-          <span>{t(lang, "events")}</span>
-        </div>
-        <button
-          type="button" className={`stat stat-planes${stale ? " stat-lost" : ""}`} aria-expanded={listOpen}
-          onClick={() => setListOpen((open) => !open)}
-        >
-          <b><IconPlane /> {aircraft ? number(planes.length) : "–"}</b>
-          <span>{stale ? t(lang, "signalLost") : t(lang, "aircraft")}</span>
-        </button>
-      </div>
+      {slots.stats && createPortal(
+        <>
+          <div className="stat stat-breaking" data-zero={breaking === 0}>
+            <b>{number(breaking)}</b>
+            <span>{t(lang, "breaking")}</span>
+          </div>
+          <div className="stat">
+            <b>{number(stories.stories.length)}</b>
+            <span>{t(lang, "events")}</span>
+          </div>
+          <button
+            type="button" className={`stat stat-planes${stale ? " stat-lost" : ""}`} aria-expanded={listOpen}
+            onClick={() => setListOpen((open) => !open)}
+          >
+            <b><IconPlane /> {aircraft ? number(planes.length) : "–"}</b>
+            <span>{stale ? t(lang, "signalLost") : t(lang, "aircraft")}</span>
+          </button>
+        </>,
+        slots.stats,
+      )}
 
       {listOpen && (
         <section className="hud planes-list" aria-label={t(lang, "aircraft")}>
@@ -771,18 +777,27 @@ export default function GlobeMap({ stories, aircraft, lang, selected, focus, onS
         </section>
       )}
 
-      <div className="hud hud-tools">
-        {info}
-        <button type="button" className="icon-btn zoom-btn" aria-label={t(lang, "zoomIn")} title={t(lang, "zoomIn")} onClick={() => zoomBy(0.8)}><IconPlus /></button>
-        <button type="button" className="icon-btn zoom-btn" aria-label={t(lang, "zoomOut")} title={t(lang, "zoomOut")} onClick={() => zoomBy(-0.8)}><IconMinus /></button>
-        <button type="button" className="icon-btn" aria-label={t(lang, "resetView")} title={t(lang, "resetView")} onClick={whole}><IconGlobe /></button>
-        <button
-          type="button" className="icon-btn" aria-pressed={rotate} aria-label={t(lang, "rotate")} title={t(lang, "rotate")}
-          onClick={() => { const next = !rotate; setRotate(next); remember("renbode.rotate", next); rotateRef.current.busyUntil = 0; }}
-        >
-          <IconRotate />
-        </button>
-      </div>
+      {slots.tools && createPortal(
+        <>
+          <button
+            type="button" className="icon-btn" aria-pressed={showPlanes} aria-label={t(lang, "aircraftOnMap")} title={t(lang, "aircraftOnMap")}
+            onClick={() => { setShowPlanes(!showPlanes); remember("renbode.planes", !showPlanes); }}
+          >
+            <IconPlane />
+          </button>
+          <button
+            type="button" className="icon-btn" aria-pressed={rotate} aria-label={t(lang, "rotate")} title={t(lang, "rotate")}
+            onClick={() => { const next = !rotate; setRotate(next); remember("renbode.rotate", next); rotateRef.current.busyUntil = 0; }}
+          >
+            <IconRotate />
+          </button>
+          <button type="button" className="icon-btn" aria-label={t(lang, "resetView")} title={t(lang, "resetView")} onClick={whole}><IconGlobe /></button>
+          <button type="button" className="icon-btn zoom-btn" aria-label={t(lang, "zoomIn")} title={t(lang, "zoomIn")} onClick={() => zoomBy(0.8)}><IconPlus /></button>
+          <button type="button" className="icon-btn zoom-btn" aria-label={t(lang, "zoomOut")} title={t(lang, "zoomOut")} onClick={() => zoomBy(-0.8)}><IconMinus /></button>
+          {info}
+        </>,
+        slots.tools,
+      )}
     </div>
   );
 }
