@@ -2,7 +2,8 @@
 // Prints the coast and border lines that the terminal version draws its globe with, as the text
 // block kept in terminal/renbode_tui.py (COAST). Source: Natural Earth 1:110m via world-atlas.
 //   node scripts/make-terminal-lines.mjs > /tmp/coast.b85
-// Format before packing: for each line a 16-bit point count, then per point the change in
+// Format before packing: for each line a 16-bit point count (0: what follows are borders, what
+// came before were coasts), then per point the change in
 // longitude and latitude from the point before, in hundredths of a degree (16-bit, little endian).
 // The bytes are zlib-compressed and written in base85.
 import { createRequire } from "node:module";
@@ -11,8 +12,16 @@ const require = createRequire(import.meta.url);
 const topo = require("topojson-client");
 const world = require("world-atlas/countries-110m.json");
 
+// Coasts first (lines with land on one side only), then an empty line as a divider, then the
+// borders between countries: the terminal draws the two differently.
+const coasts = topo.mesh(world, world.objects.countries, (a, b) => a === b).coordinates;
+const borders = topo.mesh(world, world.objects.countries, (a, b) => a !== b).coordinates;
 const lines = [];
-for (const line of topo.mesh(world, world.objects.countries).coordinates) {
+for (const line of [...coasts, null, ...borders]) {
+  if (line === null) {
+    lines.push([]);
+    continue;
+  }
   let current = [];
   for (let i = 0; i < line.length; i += 1) {
     const p = line[i];

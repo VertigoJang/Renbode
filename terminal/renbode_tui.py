@@ -6,8 +6,10 @@ Type `renbode`. It runs on this computer and reaches the Renbode server by itsel
 answers on this computer it opens an SSH tunnel to the server it was told about once
 (`renbode --server user@address`, kept in ~/.config/renbode/tui.json) and closes it on exit.
 
-Black and white only: it uses the terminal's own two colours with bold, dim and reversed text,
-and Braille dots for the globe. The layout follows the size of the terminal.
+Black and white only: it uses the terminal's own two colours with bold, dim and reversed text.
+The globe is drawn with lines: as a picture with smooth lines where the terminal can show pictures
+(the Kitty graphics protocol: Ghostty, Kitty and others), else with line characters; `--globe dots`
+gives the earlier Braille dots. The layout follows the size of the terminal.
 
 Keys: Tab or 1 2 3 switch between briefing, reports and conflicts; arrows up and down (or j k)
 move; PgUp PgDn scroll the detail; Enter turns the globe to the selected item; arrows left and
@@ -47,7 +49,7 @@ import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 REFRESH_SECONDS = 30
 ALERT_MAX_AGE = 6 * 3600
 STALE_NEWS = 15 * 60
@@ -260,309 +262,258 @@ PRIORITY_MARK = {"high": "●", "medium": "◐", "low": "○"}
 
 # Coasts and borders of the world (Natural Earth 1:110m), packed by web/scripts/make-terminal-lines.mjs.
 COAST = (
-    "c-kzS2Xs|s_P3v#LMo8ZA%Q>=dT-LZAR<`6ioHAb(V5X19mg`3vFq5o;s|0FP<lst?<JIw00}iDKthuHd^zX;u~yb%WpNMpocDeA{<VGL_<7c>"
-    "iiX5f>ITa_Z!OYBJzTNKqn6s59yBD2cm|NgFOfeAze-PMpYOTB56$yE^Ih#SPg!Kt)n>EC_EdY;)-"
-    "<Qc3JaX;DK{A5H&43NN|#yb4<7Wt)Taf<ebjsx39+Pdzye!PWwA5;-"
-    "Dy_XjAG;2XHy!o%BGw!!Y=o_%N73YIpfIULe|=bGAD4{tu|z#^G#zU`;FsEn^R#jdDh_*7x|kXnC}AraGe#db+@P8=i4rDxf|T*GE1CgJ?7Yos"
-    "di?Tu+^@-"
-    "YPIvMa;Jw~V!oxWH<eR%Vwa6s?bU2_EG4$1A;T%K55IaPJFUydZuW%nY_JQ9Y|0y!I@wgFTj6$3S&u@a?yw=pJZ`DGt;=qY`@6Bsus7dY>P#E6"
-    "$O^x=$p879pSsnRZm`JB>YVWE_1WuAtDR*del?2%yHe~Zmf4Ry2e8fynQc3MH0mOM@dsP5#ugm55Bu!JGCQ%>mh3i%2?A{QXQ98E;YHkQH<D<;"
-    "GoJBv%ROZ;7TAxCrgFyStT3KEW-!TQ4x2`qefZ2f_`z3*qcK}-6+V+v$Fs@{Xv74ny_)@wqb)a)%Jrl&krTeaey`@BT}Y(?Z?V_jd}ULbamw-R"
-    "bv&nqA>PhRJ93HbS?P7uVGvK-"
-    "k&|A|i(X8%J?Tp~svXMJ4&fsoVX>q6+Rn_iJ!|a6$L{lUS322Y%(fGso5`of5}{uVJQ|t95kF&t_i)Z@=)m8};$6yokB)pzQ!Zq?m(Z9-"
-    "bY&!Goys@<n+vJKbe|xNHniaHocBYvS<G(#!%1%=ffrfpUtH&Oj#?*@%2lLuA4`3Jo_u5nhLX)ci05*Wxq>6!!73jnkzd&C$E5K#)s{J!>!`=a"
-    ">{Y*XD3^0N)pp@d-f<AG+MYxn<ZoQezd7ZdZ1E-DaI)*2%`xFaU*IwxW1;!Z@K)w|52Lx5tEt6<yiSGhP~r=$vli?9%~g(Kb-"
-    "42fI@`Zm;)k{%-*tZBcOG<$uR6~^Tj4Kmv%&?wYMIabqwn~pJN?D;zUn)iv@?_J!gODy0khfS9qe*68~rB*-pe-sN2L#N){}l~7N2-"
-    "AZ~87@I*yiHz}+?b_A_SLn=k0fpBY78MpEtw=6V$`IF`S04_m#Sy?(+d8uJ~6-"
-    "pyGj(2N_|=M(&47CZfwa;yE`Ry^wsoN_eFe2c!^%!7=eE93aa=Xk~kdC46v@_AM`vF5X%bJ$_*w=Lg!DW$e!mx;XT@9uJ@d0uax&-"
-    "sJbc*+ho<X$6u5T4(eKI0Z2_6cA0YlC(FlIPgO1l}c?>sarX&a)-&*oqlG%R2u@9q!=IB=Eb#*yF#QZ;s3S#2vonOsAVbl~?g2<GI;t-"
-    "?GdF_67dK7BdOz?>?I`-Rb80t9#t+HcQ;^dCz#n(ZW3%R;l-#X_@8jcc)(qpM}3KF^yv;aloi&{io~w&{MwZDh~^LP2-Gpi6NOr<j|EqG-"
-    "m+EyoRG*&j&TtGnI5otWBYC%rq)(%rVbeXe_lzrpRQ@+Kg$o<R@G4nQi&XTqaxKKJ|H<@sp)~ZWbSz#%ybGz;sT8wJZ3u%kIL|D10A<E&u;#XB"
-    "5^)gZqH(Q7DK)0^RrB*<=h|_zxQOxUaa<*~U<81}SXc|8VA8_9mWOx{*L3XZ)U(CQ<0S#`3N)yzOZVtVJSU>>t*oEzN09)TSJBr>os!5{GO-"
-    "90?@y(C#tKSGv=OOyotI(VNb^Ne0)DXKVJGz_q(ax7cj87n(q!8LUD_aojS`m_+Yg%UV1}o`vr5evkT-joE4&%5BdxR5^h2X7W~E-"
-    "R3u0n{&~Y<k^QZyYq>i=x!>nnni2cv!3%l#D13nSF_I|cljvA4&jI|Qsvv6^K%-phD5%i!u!~5W45`-"
-    "L*8exPn*htXo)?In!w9jUTpCiCGIufQ6BVuTXH!q`7g;NFlEb%7SD3b7d-AnA%;5KMGG#V(pHQvPHnK-"
-    "Mb2}I!^vg@N6j<O>nN}bO}U)|9`JWZkxp$^o5f<cImOLZIp6v;Vmt-moqg+4<G6^fd|?yb@w|hLrNkBtCWozNa3zDdo6i|cKdvF0E>wBkLK`q}"
-    "-$P9wV6Ts|-"
-    "y}AAF^P<3pOfA19X4Two%z(&KH?gK4*GY`dJR2D<x+CEfzgy(k1h71F8w*=#SAzwBJ*b2k;htJW}~&);%pjo4+||}hu5&fo0;TjH+qZ(eonD(^"
-    "0l8*;Q?oRxv%=X9l70G_?M-"
-    "Yy4*kUhcB_o_7pmdPu=TGpEZ+sFXuJB^&Xa*MxG_nc66{mFW8+NGP%#5JZN`fIOx9UDZe+HVT@reF|4CD`^+Jm9z4sf6xf+vW^=dQ=xsJbX~ug"
-    "FW{S1=#cWoa?-"
-    ")ycH`<s^Hs>bm@`E|tLl+(q4tN)1xsJPOPfVm4zq`=OSmX^{K{f69o)0Z?zJJi16dLV5levLv7jVS;oa{>;^Id27x^XP_S|aqI7ah2R;5^1`nA"
-    "?0RV_3^DK0^OPT~0gAY34b}N=LcXTP*Q$8<9f$HJJ@>A(4Dv_Zoh7hp^Nx?6wPQ&EkZes6|V<QfdmTx1DdXl+)IY>~Sm`ZOb-qG==MJNh{;Hl@"
-    "`2c6Dn*&8jIGK)?4RkZ?Fpo%we)QoG_CQt<NqmAd$xWiDC!WoQj(`V=MOBgN@$7wh*JF^TLLP&EMdtQt7Q6^nSMbtcOi;w*Pjvu*Hh#23OmOru"
-    "L>I9T>^QT*Giaa}eVrX*42#>zB>1BaJ^%WjgC!>IQ#^mKf(&@3GoaTd{#o42+if7whp7w{bI>G>z=_SC;uB<^I`QxPe^m=8V~Fuq}CZ=8kQzW<"
-    "JbzhY(cSSx#oXGuY@Ew|Il+9Lg^Dy4y=k<4QAl)$?BHUSlosQqQ^4t~_oAlRe|}UdC`z__*c_zec6cQjZ}vri0}^Vhn3+%@Nvhmr<_>&*>$Mq#"
-    "db|f!xJ$*SXPswBQxi`Dc1^J^LKbXZD~yv%H&YsmmRlvMx(^+@1Nh!}uHBc$}mDN^P2P&`ECaeYSeSZ@j^seqj=GY(s+Mh@mBGD6<wfY+IQ50&"
-    "$F`*eTBU4o8tq9cuH!&hqAC*<>7R+~jXw?^)k9jTriKgXLCuDfd(D`(*Pf=S`$G4f)ruC$mP9#a$$@#l{p7&(o}O3P=5#<6g#mA7{UhneS+4cx"
-    "eq@3aa$GHT66~E|-zP81*e%vB)lrq7%dDw<ntQF7@~;aV#Z`|I(T#sq}sd9Loj#n>418LXSusy@S0MNoNP=-"
-    "N|`VBIRzU)ZZzz%0g4!Y8{XHzn}vUp@B=h(E_jXM|*hEg&uQb^o%c4<{VErAw(s4-f4jw-RWP<w+=;qM;tL6@l157mC+1#MN7QTR7M!E$!^S|G"
-    "3y=8AQDK4Z1r)6a+CGBg0}oZ6Eex+(eTXmBt25)Wt{O7a>+84ucGI@%xr$J9k1A&Vsl91v;1qDE%2akTIpfC(~-"
-    "X1KpifnzzAC{^Ry}4wX1c;Aa=RfJpXPBe)5cu*_ms}ViX;@mjVZJ!hn4yvgXhe^@D3a$6@bco3Wg5gHfL{i%E7R2@l;;FDJZ{Qf~~Zr`z4*d7r"
-    "TZhs~x9S)?;|$&Q42oHLD5o04bL^X~Mh`#oier#x&OV#(x`xx|w~I_XqcKg2%?L~YASlSp5ZnRw1J_gdje8*;`(tm(GNB$C59GdN{DOBatytoD"
-    "qnj3tp&x>IEmBNsoJm_&um+2?uBTVV`&#!_Zus*Ix<bx2_0q8}3@9I?!^HO#jj@g$N)GK~qkdd2+r8ehgaliB4GPlerfsTtfxI!Ux%`oBgasIU"
-    "VE{ML<r>MqyVloGpgJ-PIzE{_qj_MV0-ZNn5>Qs6cG%PUyrO?+Vjw;B_!XLs-"
-    "6%U~~<!(T0TfL(amj=X8H4VmLgD}2>sPI0eqdDPSPr!%*6FD)pvDbKjlInMK8XL&K}{mNOs<2FC>fQQ}U9j@_!8-"
-    "2xX&M|>W7Wk2S{lR@+=|M|O=K;EM8(G{-AO1-S-D%G&45Sea7(-"
-    "65ru1Y0ubJ;Y(^=(i7ub^kiS4!rAG^aPLb(H}M=lG@<tdN*y<M4O6QD2C>_}Vsa|M0Kr59I_z=fRh3c7{(VH{Z;w=*lO#~9kOM19X<4_NFkHsV"
-    "pw_@GVLYCE2_Kd;h({d8wMaN2clCXSyR#PhagmOc2w4m@T{`qGPEh~+7|(1h;X72azq^XSA4RQM4W@IFVqn9X*gKHn1Tm?A&qq<4|bX7;;~bB?"
-    "3b=SkxO^1YwargC&{ag#wDcSy)h4|zMKmV3tO9(B46*=2pEc-|u>QH$0@=~BOCz0EH3b5Ht-"
-    "A9_7sde(V9z{@UkhbKJb78983APS6Sk&SEiS9>PekYEp<v_6m9jr&dGd($cPObv^=lGkm+RQofUbS5x?6}ICY0{y8W-"
-    "+0P6I@6O(ZY6;<T2W*l+S40t&i%IH4|TC!m}ZI3nnMir*<&YuHlA{`Xi5VX+LsSK=K<q6Y>~T-<FG?HVk;Vu%;i+smPQnq!Q7e-"
-    "UyFKdw?2y<Mnf_<XIDP639G}})Rgya%6<oM&Tee5F&$}1zBh6a{VA~?kI;wr?aDTu=0^I{hMwH-g|uTB-"
-    "*^cZay75`XKrLHcRQRqT*MV5F_m`QO%7kP#Cnk<{v+~+<Jf2d^L)!S-"
-    "e94_qhtBaQYZ1d32d?!ANouUf4`JN)}|Xv?Z{BtP{LxbqzUsJLlL)eBj>%5Jo__}9~?k;2J)MOX%g9QKUVmxWx@(CW3M04kfsb}Bi*<$ay6Gw>"
-    "1QtSNzQr^*~}$2T%$)=>LU#2ef!gkR<w=e`wIKLH}bk8=*>s=B5EUEG>KMpW0jW@t=ZQznaFUiXABKUiX5^5EBwlz9L#=OGTR~_^C6bF)p-"
-    "u|5g!RPxm+Hk85wlvYP#`<{piYY-ZqgV_T_T!;3>y5jS&=i5j}{d7b`-<a39Cr<Y=bQj`hSdi{(ys0%yICA89}dRqmiRKiP}FFq}t-"
-    "VF^7*jMOHZOln1v7*DbL>CH@{X3~+H>BzAV74P$LkC@LXGgx24m7CByq6b*-<?Qx|YkbRmE21l%VZKjt+IKkYMC#L%g#kw7iyB-yEON>wZ1k&0"
-    "iM1HV7EbsD5x!)#U0CQcxA{+g@iTUK3xDEEHanFJ7IVOh$>eKJJJTEaHywE~c7a#1%vzCYz7wg>a!xscZI=1FPf*|sGzja;JdQb^6n<o~PZF^9"
-    "p>(1%Lm~xk2oQE8*xf(RI@Rn9)2$Wx)N&U&f+H3=n!1q^momvuLtJ^*YCj8m<yXcs-5j1UP>(zDv1z<+sjJMPA+7n3N9@c-"
-    "m%Gg<myNo$>C<lUDHEB<Y6tRzT_`k_?H;nwkv5_zI>X79dAGBD$R+M}lYe$3mC;|_Y-"
-    "_%7tN*YL`<?Gger_x~e1u|4eb7l(xz!)+z!tA?t$DugeZhM9kq<k`-"
-    "Hv3dZ?nR^bmtYWWB~DW<zpH%jeqhzcQZXy<zC}O%U$XZ#`v~B`UKJFUTb-s<5^-"
-    "W3%%2`2JG_=(|F!>u8Y>=_h`Ozql0`V+Q3gKwL6Qwl_H1Ig9kb9TfA*7-"
-    "}$Sbc+UU0*;~BVhurHNANLji?rR3C|Afn2q%N`>|M2%v4<hUz_0S&lB$m4TjYD3|RpjswPB?<w$mRjs(wbgO<a+a+>Q3(oloW5`WiMiUs21Nwo"
-    "&nnG$P({limkcV7Cd3K|MrAGy3Rfn8DWJh-0wHOXM`<2>LOpV4gay+)wW`(DLm*bpY)Vpd)Q}9W0Jbmo_uCEKCuqZc-pT#;Ujk7xR>y<&G?@wy"
-    "lDqM^aI-w^q4t5WYbW^oo81*Fv1kGxW|nSbE@xq(w&w&-"
-    "Fg1tIV=6x6>he_t(fUJ*II0UcQ}#p&he0mEO&`@S!*u$*Px<_#<IsV{@D&J_oyW<^LlewV2MR;b-"
-    "BlV(%Eitmb=vgyYY;%9CJMDg+%V;B`@YG%YE4rzw~;3v^94+n&T#6beVCy5nXGgv%HjfX7akn+~Qs<ZAuf`bKD$WHJi;&WTj21wiUN>);Pv+6="
-    "_@(c9L5;;b1<o((i1_Yi{u?kGj@0Qs~7(hcm;d-"
-    "#dbSjOCyWxts^Mo8_i5n)N)uC&aRcIX=dA@1+Bu5yR80wK>gsjVhbcm75&NEp+F&8QelMW_lrA$l-"
-    "61Y`W8w^R#9n?U}|=Tk?T_qA5?aH{^=9Qj7E4#BLAxG{3r!STCR#FY||Q)Lg4CCk(3fNRHc)tv*8?db7k_W@bE>)`GKs?*hlL%Zq5r-"
-    "&o@_&UBhdY&Ys@GigW{{$Y{(UFb$v_`UH2SYr%FY{+k}@Z%7(tPB;ZK|E<k-nTmo?8@toWSw`j&-"
-    "(n=N_T~5{4)MwZ@%{rry3}qYkgB4N#i~bS50<2AKQS#7Wj<ScH|0%kjWt*V1rjO*em(bB>v<L9CU*_J!i4GXeXxIo%_k<BBGX?!2`lh2k?#c*="
-    "BcMqzOG~#TRThjooH)Q>gq*;9eeO5Z8s8UY=vv6ZWhhnd3~BJCe2bWvz8t=46(HNaSnJ*ob*fWPw9@*Z#y&<rc?r(tMAH3j7%lI^PNp+l;BE@U"
-    "eB7=1`W~hc#ZqKkdZ#9(0NOOyzffHP02M^MP@JdKrm2DpH3p2D}|@!+ui<(0HN89YB$7*<>r0+ku(3Ad@CsK!Mp5+kqptW1Ed=HehD;N{_hKBd"
-    "!*Hv^mSoB#|s8a@sy5P?v55oGO{s_9G$WlYPnIi~|@*3=KGC)D`Y^iEBc~s=yTfGO)P11x0pekzLsvD!B!oHPBSIIFzG~r8dc=kZ%GH^t!D2te"
-    "1rNz9HE(CSTa-8s|EgZ5>uJhCIhnp9Wk-N9yx94Y`QR=)q7rv&P_4feRJS5aQ{<I7ZTwOKC@ho~$*Vtp<+a1oEwLr}M0|Ug)>%b-CX-hA%x4bS"
-    ")<NAIse5T;ur0FPvj_$iVKl#2j9CbIqp*G0R%4vnBrtSxPq+gnn!4|95gS+2B>2_F7W8fdPyloq3LAdCg8}$WY4dPfr4;?`8_Tf`;_u721+R4v"
-    "+8%a81Zl|I_10^g#}q%QU~YJwKSlax0u;;Pv(4N#dx*8{MCe&aqy2e(xlnrtEW<`>ahx_njoL%7L5<&+B==b*;&ixWx9Xw!kuXIHcxjKTQKJrx"
-    "m$$CcfLXJW3q5hnT<EpZ(P79`_6DGto+?c-qrW_c|tf0iBscHsx+|i*?!RGN-uHn|Rt2?sX!ssq<a!L3f%%Hv)Aj@OLw*O&ex9fCK_pEZ-zvF^"
-    ")gG$kT4MIhou*iMO&X)ILYjo?+DCa(eO}4d}qtjNwx9eTq^OsO}Q2e9}?eNCSF@%3-"
-    "k5g#m^!iMzT^tr|fh*U_5OuJBJ5_=KqtYC#PNo<TA_y3DN_Od?I$8uH>fAu5WHO+We&A%k3UDXd{mw|01{x;A@U$XOfFfmy7#H4A-"
-    "@<37PMUw4;p*^Y0l_5%}{WIbNB4ZoSpc1yk3_MEgMUz^BCZVvs+E7)lVD$HS7yLU`ywmGcuV$Ox9=&;XO<z2oN_LB+x%kgY;5YxSabzTzsd{dm"
-    "jL9b@Fm-"
-    "3B6SmV{qurKfXAm{AKFsl5B<6g&Sj$^KU*yhc=>s>^>lDYQhdjl<Qhd+gWb}msf*ira;@jiDr)dQ|KmSraLyDfO%x;$%NKDIZ1^I^tw)Yq8jzs"
-    "a)~ooUHPZlFD*DYFfm>=AlxOMR8YZg!ntTIpJISQ`300an^a5Be0oeRQ%BHh9=?+~Y|n)gbF?-"
-    ">?<0JBsJ*#{q+iAGqzqDfK%#5+Lqz++%ZY;X1PUhKIs$v7UK0<ABe($U0>42HDJ}3m0<G+bH*8IuOTTzGNg{(1CX;@;zEGo-"
-    "&_g0RNyKi)hIPve;j<Hj~18>>2W$o;4h8uC<wIZ??JL&%J;*ZOh*rO>O>4OzQlqohI{lPg-"
-    "c11un7?n?32vmimbqoNyF7&7>ZQyyJ8uY_ku$?a1^{`|HIL_xrPT*=J`KhW<&^O0&o_hRxPuu_bOXmLr}sp2yf{Yswu&T?TT@wnQDm3u+R%tQ9"
-    "If;bN;i>>rkR*cBlvKkYor-DPizY{@|fa>Oz0jK;7h{NBO$D)qEkG$VyrI+8}SuvTYqHq_?&ptUHlH76Xv5c<=NX0)Wr33TGtP$L*lcT#Cd47s"
-    "F}L#6#l<ysmrgy!_776VCQ6m99r1+*kcAq-`=7jxDz9Jd7nsY4=NIO{|7pk0V|0#x0khP5Pd31=J@^4DYr@uQt7GlO)xP+?yh5;%I-GT-yQVmn"
-    "T|-#m9&7^-"
-    "W<ZnDy!Lbpz5c+di?UFK=aLlo6CeA+L15rb=gX*y@TFVf3|5JP?9CZD%fSl#y+OTdbj8qWdGyTKe5+n!Hr5PMKb|M0)=bg99U%@2D^urppVlNp"
-    "v<;7jbaE62>>GwZY57A!KI9j3F*rmXTQ{;)5{>`yYiIAL(U;%QATZRkai-_ceawGroSM{`ocRMAd@j$NAviMpCV>%2E~Q@b;q)&%O*Bb>1Z8yv"
-    "-8267?8>BY%VZ^&k!qkyOQ&X#CnVrfK~BPh2y9k_uGv}3O$fsPDGyVj+SNAHhZ%Ohlv#ZY3nj*EDfI5HxgBBQvH&I|&20e1p{CLa^-"
-    "j4srrH_3D**i`{uEcBdz7-6-"
-    "=?y<mk+~Auo_G!QKL8tnrFZ;Nk_>=efiIbe}+rDU#!M`tZmODJ+Hg{R!X=l0L9Uga{+udg;P9{!_Tj)vGy2F|N*RR~@=ixp+7p9p4M{=7xeYU3"
-    "mAGR?kjd0w<{%E;rWU$|noVEj7O=p??X-L;_cV?16Uv#C{6UPY7JDeR34ex8AF~Bgk*_w_#$J5+QJkQdW)ik6d+szL5@NS!N*pIoBKD-"
-    "eb>Kl<^LF((^w1gy9Szf~uk9f+aHT^GYf%8pgqZKYOk&PaAm02Xwk{c*>Eam3Xh)s4RLK_wt_*<C_qS9+PWsn=V6d1@Mn-NPr_SlCQs?4`D)pl"
-    "pMyWQai8xnZK`;6y=C){a;B?f4t#2wD{P?$N$B!#bXCui-T5sPcE{b4>2D|s8sEQ)3_(Y8$UA|AH^agmWE(5YQ{i)xm8&>gO+-"
-    "sx{V#{^QjgbI@waKZfMiIGb0jjZ+;fAh^~EE7Fqe}~bVk^GzbBygzTL(MBG^fh;Si%E>KElp^}Y)VYzs|&sj9pitJ#Ov%dl|%kX=vl*ugVb1Eo"
-    "=<-wYYFxEAaH6Zv_DO_iFDqf*j<+RcT4@oa!-eujFbM?CiEkVY-4H0;Rfq7PjW4Vb|%oE#zclPE>fTGXw4F8Gm;(7^MId4*Sjvd!Bx>Oz0c3Q-"
-    "7jpw4=&(GmwC?F(c0lPF0omNzVD(TRrX;ySMjx}G-6Ai^9{23!l<9wo{znQ%Y49AEcPL9<0Gq`?Q{n+-"
-    ")WxkN>aF$GViA`mk`ejEc14fc!?Y7!VbIAi8^F3&xAll%BW2oR{?KwFud0fJ>ow-Zw&b(zsWdhOKQ>Pz+=f>Nn|+HVXgbGr>w9w34D6s&E(6%{"
-    "x-"
-    "|w)+UBtY_=VcLLz@Xurn!09p><Z@P|i2cd0+S%%l;)*=TZP!O_PV$W<J6AnmxE&E|*hQoftb;kytubfzA~@mX1I$l<@C_MYd(k>8AWhb#QuZ#^"
-    "D3wZ3ST?Hv?4Cij}jAg^MYmy#CAr4M<&PK0iBOsQ<vfl)kdTkdq90VDXrExv0Lp0d&)qq4+9F0m@~)<>AeAy@c?FyC2z;#=P7U(6*)R_ydsV_4"
-    "u<*5V0=vetdR;t$Soi_4woAo}~NPgvw%?Ma^ZvEReoz%UXc6ZnIB_?=fc#UiF~3H2gRv4>849cJ4m@EcW5qXGRQzxgi@`5=o-Wk&L-"
-    "tovPMUbM_z(IBmp!NbPzU%SvdlF3^f@lIM$&0&|4XChOQ{?wvX&3V4u##~5KmfDi_G$hDZy-AV(X72HeT3!|z$jy;TpQbgpMv}>jE%nbazc|{R"
-    "J`=6-Q1w}RaKhUnDRhqPbqOt)z#iZB52ZDQk+yV-"
-    "9Jeo9{Zn+7%Pn$Y^rT0q^c8>iXBQaDTRzTwZ@0=DJm4%=+nDcs*K<D0RI@GjQFgfBJw9rQe=+DobBz#aNgY^gp)YdS=U8GJesY}0on~8}w_l)w"
-    "`>Jb9h*bJAm6k=n^;Gm1_eAr2E6nBX@~^&UduKbxDxdJM4_o9^7pt>f>wItYXWJ2Im_NAI&wbSMKHwGfHNxliVV<`#!GE&WVVrg%e=~6V$1u+v"
-    "Zs)JOM{C;Epvs0^%4_a%m8bp25?`<t6<$bNdJ}k^Ybf+ehwzO#eCla`uxSl`y^$rh<`+luqWAKQZHdr<vS@!gnMhf*%G#FuiY=K?gYs%cvRFke"
-    "u8cOLh3%+ATb_t?<H1OG+LFuZXfD^(tntLiNZtw(Sa#+(&FC3Pqh}<-"
-    "gB&m^(ub4m@>MF_z&`7F0d?p|5+|C)93RSlZ>BW#ZVTMxU7j~;;6}D5frg~BvD=GP$s7yng$tbFREsS$l_aw1$RKVHk_R;AY8o?=SXzc0Fi7JT"
-    "`hi>g-XL!@KIP}KEoQONW3CFbUJFBhlS>ly2wb-`(rHBty0O<5yg{8^8Ob}H;z?&(?ms-|`p`+tV!aKR7OHSfSZ-"
-    "U^doP8yXPeiO$yic?bH)(T8A>~vFn~m^B%S75NHgxGG1pS<AQEZ9QLEe#Cb5sW#Cn{t#H}9o*HFJX8m8QIk4rpZY7Kv=GD3-"
-    "yj4&x=H_P2Dv<@+Pktr0LM(_mp`Y&OFKU#<5p0UVk5Bi4pvnEXHHDiSp{_HN-de+%yFvI$MRdc>)Scf<4!uNKo!3r6yuofSg#WuU}uKidSrp~("
-    "2iXi#doW?W*vO_j;&URsPW{P+4v6r&J!A!M1Cu~Yx2C>#AEDNtYid81^hrQWo;DKkc%1hW2<~srgA6%!>KsP$&cGKBlGBeC(yJMJRIz`r{!rJ6"
-    "nFVu?`gn8&j>~Sz_ZN(&8gc-_B#<SY)RNIbC=CawSC*9_5PY8t$3X{+??ao@863fMucmW&CVy>MzZE3g;f%>-8{v?t}d(PXMHUu7JfH{_#$!-"
-    "U;+u>~Ta<+RN|KzEn9%YC8*+YJ0gikEC*m4(G;ToT2s;8afV1iWr`kK1`v_ZA)<5Ax>$YL(@s57j`T9=yVN1pZzTeH(cVHW;E^6f)QnzP2QJ>b"
-    "s<jO}BOxXQ1DUtQ}#XLuXGdrO$lo9xRjcY&|?KX<s@O`)PYf<N45Jd;eLj<wlte`2^KWHWorrQCZNOD9?~l(HJ8-"
-    "J7dv&A&sHE^waD*qTi?pcNh1WE+b73+-sYN&i6;?jnQh7+6#34|pqZ17jIRwO7)Q+lX)jhpfjYe_#-Ian@VO<$8v56BjX<eB08HR#f>74-"
-    "n+y?g`TwS8{!r_vp_|+j0euP-Pm$&g4eNQ{q4P&AY?&{uV#=9`B^Uhbi%L(wN9N(zuo$)Tal_jrz0SyD~)XZ}_=S_?SaU;ZCO6npo~;p_j74{>"
-    "*iY8_i_7TU_LuuJkt>u+lSrZAa!>?GpPimv4(tpJ_mU>M#K4Q`5QXvCC7T_grRM&Ut;vIp>+dc8~j>0nU8s|F365&f1SmI+4z09C0wK%;b!1!<"
-    "6Ds<Jje2X-"
-    ")*~$gyzVq91>Rd``F7oOw22hpl<jbl&kg5*ZQxzsX#}KRxLhcR9r!7Mt%HtNqO+R(R4)rjWn~A!3|tEW7Q^JZsU2j;wGH+nh)S^?(ixq&a83fM"
-    "(>75Tpnh$$08ho4Q<2Wq_q3F?8aT{n%nIa54RAP;Udy7)x9JFga8ZmW1v{kayf~1D08jRQj;mOG%&sS&X4E?MWk*j$A}0l{Vx%lQ`{=kpFD98T"
-    "CnG45ePqVVl#0(bVN3+R!@e0Gad(=NF1Bb*tH&vN4-1Fwc_ESy>x;>4U=xRA~zJX-PbtNv9<l^yQpQh~omvO$rt1AT`jOc40Cgnf@FNS0RfG8c"
-    "}H-"
-    "0>>zUHesr03<J1<Y~pCjO8at!7jViL<~YM2%p%`kC^3$Y9b1EX|H&S|VTs)dCURE#7qVEwYTqS}cWSWh)4b_84tf<;=5oMno;IDOf!pO;7x<`u"
-    "b&+rQo8Njk<ZeMu;6e+$%QMdRfIB_mKm5q2Jn0Ai<W`GZ>VJjX-"
-    "Q{dI`=$qdIXn@cT2jM_(pcdMKeosX&UU45d6`rE#kp>DvtK&j<tB1bQHyfJyj4#o8N(GGbfZ(Oc9lDP$z(PbWLFF!$V*;HW3oA6YueI-"
-    "7_K6oQK2?J)i3GHa|K(=Kem6EkM8FkjPn7eIhgHEAdTjH=W~4KOulqE+ruR17=CpavusC8I<vu>!<^XV1gChL1s)0aa{I7qpS3+}?MHj+b0LGc"
-    "hR12kgZzmW3=0`;Gm;p=Mq9GcE*x?I?;Gr{K4j3ElMW=2K*?O_N4B8a9;|jWZ{!CZy9w)U#X*C#Zfy?RiQ`87#D0{98SX@?>_KC4=|KV=7)%>_"
-    "v)d-rr$5DBPs4CZ<|=mBo7!}zWtcGw{Eq&lQkR}oJC;$jCz%MXsK-_GqYFcbA(4h$M!A>LgSIrLJKf0Pyv+!ln|%g)#39$Y%Y){-"
-    "+cIZa;4*uKJ#@2;C^nJpmbu$lj@p!Rn~>)-"
-    ";XW^Q6jN<S3Zpq6>T9{2^n|M{cCY2mv;p(YB;PoSUF$k?!$f|bE%?N)ymMev%wC&w)C*`z28T@GgsnnPV~Z6YbFVu*WU;~g*-"
-    "^W)%EC|^EODci22Z}!lkT$?$85)T6F6iFTZL+i4Q3ePX%IezD(g{~)L=R%)PUL$sFZt*T5P*8YnMnSN9;}l9cjuy8jwQ^`f%PV&)JtMI}@<deA"
-    "`e^Q&m3LcR}pRaO$C9I1N!{kQr*iP8*PCZO+@ALhF&hL5~@vBmxa5nbS5TLJMjWWa;YAnEKSEHp4@$Klp8+_Z+na=WQIW{wmwBJxCDQndkRj6_"
-    "*#{)%F~<6<cjdz*AGG8%|^-"
-    "kPuGy)uu6ZAyibF5F2WBfr8qCV<wYIeNw|38woQ{TAL;$6B}Nm0hKnQHccT^^6F5B?9jzL>v@Y!VYfx@^^7~Lc1!5M#<JN{p7oqt!&NxuA>$~t"
-    "E~m_)Ag^Bh|2?}z5(xCr6pk9CY0p?~ZSuoj-GGB8(tu`^Tc6-"
-    ">UCE>iZAcEEZaSIaOiFpUu3b52mr%(|AvM%`gXeYLj1c!F5umg*s>6hMkUhzzB;5C@%*g8>A0XdA>Dyy6+rpk*i-"
-    "R^IF1**K;qy6f3QedLbhErOwe%OueZv+&OHP<X9a>OkJnQz{6u;JV78?`do>jIdm1pz%CqRky0WI`oI7L$8S@&3rbDnW+_>@jq74G!*<P>}qSM"
-    "3p(S!OGOIlwh;aaqXAI*~vlMu%QgrDJ)L_LSO{9J0t|wxftTjFrZ*&+E|pNTwf~9Y>jc$s$5io}?C!6T^4ro6SZqr`)luH;td|MGS2z@|RE>+G"
-    "94mJQC{nL3i3{p@m+^bn7zZ$jI2?A+lW%X1?1H^#az1dGk|#W1wKvqR8W}u`|Eh5~v-bg>OyahoY-"
-    "u9_N@T)Z+>gxsO8EIMqbv*p_ACMCmy<c{oI%$BKu>WOF8T_wVI<)50@;U+m<xAk~)6RQEZ}%{JhO7lwJF+I+SD`)F^*P#jKjZgi=gXh3sLIgxD"
-    "YQlBBTVJH>0rw<JYl6XmE9vYa?lXKQ1Sd+uf5SCeOr5&h4-7uY*!n6bZ5-"
-    "#MNy*Oezh0Zo=z9(I78p~}>pqh0cfyPwZfxLZnldh)1%g~$HYddy(BPrxk<drOT2%Bw1B%G|O@StO;@{+LH7CGP2&^MlAA`g4c5%gh)%~)UpLC"
-    "rj3KbBkNBs0jjAx~MCJR8u4ASn~iEZ2l?<Y|w%&NFT^(D1Wp6uPdB=t+IX209oiwBlbWH=kQ*z+38a(4pbE-"
-    ")ai48!+|$95bDrUe3ee3`8(r5JMk^aSh|i4fD!5^rJ18gn8uMP9TP^9JL{b?M8*Y*e^U2x|~(cFpYfAgp;}D7W%vI`-"
-    "Um}kuc#b<VJ2Ij#%!9TtX}#kwZ}ZhSHW6Vg9x;^(gm#Zm+eitZV4Z6oigNXUZMIaeEVF$9e*Pj$}~c0KTkweoJgbo})>o2c79k3!2i6ZZr;54!"
-    "cp{cq$!AW0Gk}dN}izNDJD~is4M;5?*5r?a^+WG@Dd<bJlJ=YBOee!naJSVX14a$3ZJR=fTkH31;aAveE&h(16a2MGyPCW&YqHH#^t09uFPpwH"
-    "CP6<<9gCKXkTBo$e+-"
-    "aHm0TsMLZmv$Wph{?`U9wbX54+H;5BdCJA^a+6WFnae(7*kUKDLgzdq++X`0K}+gU?Kl>ABkQ~hg;_q!49Bw5iz)V24tp{C{D^8F3#WZ|hEuf@"
-    "SmWd26wFWFMup?(PJITD9`d$<Y_={5yc>zD!B`tS&1rw9JrhEuwbFJJg^B9U++UFsUz^Tsa~$i<4Y^`BM$v>`WYdx!VTQI5eM7Z0-"
-    "{Bl`5WhK`xyG|7^r(W~o5)V9JYb2H25LdMWfmKCrcDXv(k}`-&l&d_%W6+~%CTHe)F#xS9uZm-q;vz69<>vVIcg^RJmrBfp%bKeqZWC@cZ_-wL"
-    "n?oZ4^UM)147qm6b1IB0d1+UE{%CB5}^^JIB9J*_)}zqKSw?!!WEG=20uZLb8tAj9XL9Re28SAX~-"
-    "|jUE*X<`B+$U^IT|^3)MqmM+)?ufDIlnPz6tW$n73;eK>V_#1iL(Gv6`n4U-48_`~gCX06N;J8;l5o-l?J9(0-"
-    "!3am?Mn0wBo7A+_ZlHUdyvmp1}l<juljF}YKC{)#s7`T?D7Fz696DhD6Cqos!)Kj6mn@bEIS4~g;d!)8Wyj^i=t#kG!Gn}UjrloEVXBLAKcgSw"
-    "6u_L{CIevd!J9c`;<5s%Q@0{i#7kWDMMT<S=Y*&Z(vDPAYcrHx)?{$S8*k#nEF7u$e(JwsYEI)9MyNqX-"
-    "f#Vs&Du=Mo(ad%@)72?q(x}YCjwGH#VNI&CJA2LHfX%5*Z?Z|DA)V+>5)ElVHqFT;!dU(Y9jL}E^_V+Mq0sd%_CT1aT4XE>J@3snW@>z`_=BFe"
-    "+Wnp|>Rcb>h;jVt3a8neRUx`K?Xob@u+?=&eZih=4D(PCcH4%JZNs~kg?RV0fkU<33MZSucBaO~GLlzq6ymuR2E3#*i3Di%yU3FXuhEHCk!4&H"
-    "na^izwJ$5Zh}L9K9)BoiU8n(_u-somv{P=rU0D-WtkwiwdcW~(HaV<atNg{r{8WRZo;8kA<5^~@ORN)mem5G-eO|_{P}NH3n4LLf-"
-    "7v3`${g;B`N^XOvpt0lq1+xcVj_oa%{eavMzhUcAx6EHXbtMSmn&j!cbO~Q>o*?s8=DhPTef&L8T^?JTuGs?Q|cwe)bN@giKi14wj_-"
-    "%l$*f8>e_LgDYjmyG#)jFAjKHRg`vZkA1#Xn+TLt~<iEb`31?g2rv`6i2pG}?l1L48z-"
-    "@M5f4EYa;eI%4cj9SI8c>Ull!r{ec8D?#dpSiRgUk*YMlRE<BC!R=aMT?Zgj3OtLae*pL18sI8uIV+2KA>T^gf%1`M3ge3Es*OAf|#)g$$TWfv"
-    "eo&76-"
-    "7)c43<Tuz^z2i4q%e(6n&BW)Za+=`;e;sLeTBkrGT;k{zIs^Owi1vIE;ppx8{HZip2sY(z5ERnsGdp*PW$Zyd|i&|?@zlThtwP8Tkq3tg$jOO="
-    "yj3QY*r*EL?iNpmT64Ds|%xGA#GTH&0;GFQ9WNnXo`Nqu6c+lf3g!<9-"
-    "8`(}HVJD4+}FWiLPwm<`|B*2a5O{O)?Xiu3PLbd&<O~_ynof*S5R9NY2k-(97G!VC0!P^n|cLZLG1Zey-i#=f-"
-    "KD0GK2Kh*sYzg}5@1AtO`QdcRRv$2h9iDQkJHi=;b#8UKXWi~b3(WU@W0-"
-    "8zahx`W7<y1<4r^^onWIT%OgMiLOw}w2v%3LbS?Wqxy3U!QV*Y*TG9C@nmO*c?_L!d-"
-    "B(obZ(>V5o`J6=7IDnI8Fw@f(y2(RMHqYY*xadN58lXMc=Y`?>SGL-WrH)~TY3#Ql_2aXnyUixRp4;8(kKW5T`h=%4n`Vq4@IgA!n+;wYs_0#*"
-    "%?Qqf+IyhV{w3T`GdyR3y-1`JDO?rzNc1D`WWEzv;@!m3ibk}g2^WX+Q`ywwtq?anPAoHG@8r03$>CvASd)5ZRo75^`!2l0V5&WEoA-"
-    "y)<df{pAvZ*WOyMk(Nl$85vB1I1b9|79iflyB8KCnvoCx18(2X-@)ttPiYd>9C;B+&2%A9bTa(|dIP2^v0^{5A&V{oMkM}>)qAc+$6@E}#O+-"
-    "_vCux@!}T9_sH)KsPz#~ooBGvAr+bdC#M?El>58?N^a-"
-    "*s15A!fPVq8i>m({7;yvMltO(upUSY&hjcn{d(+x4X?f{^(v`3{UKClh|f60t~puSYAwh<IFibaoWzrusCjBb)lEgfOq2tSDbSQb-0#nt`F-"
-    "=OD2YC@O})Z6`e?COqg5BH^>17IjMofhi~s`#{qBQm?K!{P?D%m9M_~2L<fdbPW|W|&aTd?eLOXX@$_I6F`+MU-"
-    "ZXZ)DomKHvO5#&x2nuwt4#^suk(`4*yvd|7+{9I4j|Z%_4&<m|4%gw-gmLnS6uJkT<nO@)!gi>{^$|Eb(??KlwZuHz~CEPN1m5)*3r~sG+jdM6"
-    "-@q&C5iv@ijIdp;)XEgTZbWZCyu@$kE=(g;GHcs9CiYOX-*GH?HFS9KB1d8kXCdio2|x@Uwd*YEb+7ly?{@v)+I-%u-"
-    "fC{doX53<B0{ovOJu>sn5ec9)+XsGmZ`f37G>ShsmWqooU6(yu$r-<tegApcR*LWysoso(rvL%wS@v_JUAhfxrE~md-"
-    "mo>+*WzpA3?ay_iV|VI+hV_LjXj2ozC~A|eWItfB>Ltx~X7tyXQdwfe(_RS+o!8L|<OFhhWZKo}v+1VRFYko%W&>K|TQazQTM_x--lbI!T%`*Z"
-    "k&;mq(ZF^P0K@GLDb@4hKRZD`Ib#1T&hMXE!A9;MRr6@8gTSLP5$A2RthseDBopA$w0u4yV6%qD<L&TAkcv}R>cZp2}I?;bCyKHsXRckp-"
-    "7jrxqIR1c6yCmy2(gSoCd+M|h>Tf(x}dnFxEQ_iVOUulD~mB22~WLedm&Q(?Fd+pO{73!qc>X>X+YW3G%nN#lzg>b<0A7LC+nRY6SO*&drpY`;"
-    "UEl17xN%kp^;ec9u<}V@f<Jt)v^-"
-    "QYO<fDmYylb3yG?0Oepf7#sO@h;$OrNrI;77%CO$TK}n<F~qee4lk(nTGt?!YlUM3wz)F2rX<WUy52Ij=a5Yamty=c+;lG8#e(XZ+U~&gqthk%"
-    "U#J5j5hY0@<z$+NLwQ<<EF388P8e1<ay3^SGg5bfp0u>Fxf*xs<7?SFzUfEK+}Wl5bPC3Upp8G>A|1B0JTQl`7HyW*&j;c4z%I*$ncaCj-"
-    ")0sWqzBIc4#M!WqUi269uiXdgc{Vz9y}s@}<L4d#zZq6uMj*Vk^tTA5;G6X%{>Q5&`^i4%SY!v*DOtNY;16`H4YGG+6U`?aza$$DA#_<&%Oj`?"
-    "@{ye?|9cRJ_%{oSWCG8W2uozQ`rde$6xEA$zy17<LQpE#f))Z$#7w&5u>@fySK%Q9V7EynlTeX9@KbwXt-"
-    "P;2wt5lTkC!dsTrsMbjD<6>E+vx?%PDm9Y$7F&YP>v{SzftN{ODpxh0qiV|_COe;GgS!+b>wC3ki{95QeWfG%M$zP|6MHm^FVvQ$s#Xl6`O>?~"
-    "zi5{p*9oteSIhd+Og>XQU#S~A)Qjut#LqgRT>a=goKAe}WT`7U;yLa1o;cX6EK0Ra<|K*mbH|b}57U+VIjVaJAd7N!W4%m=>p)WyFsH*2^=G4o"
-    "`EA>hc-"
-    "k<BAq3Nd*7Wdh)6%9}HIUmX_A29ZJwh)Uxq~&xXU!wIrI9RC2>;MHzVejMNgY%I$r+WQb|y}&dG=~ktj^rgRXsx|qUpg3wc#`U7Ac*tv{7eW$$"
-    "E~hn!qCU;Y*ERts3~0;v;qBrS!s}8yZ0>Be63+jK}<aJ*nrpq6Hk%-"
-    "Pq~yrdI1G)n>Em)0E$GQTOwm=K49gT~VyjIBscN&HZl^!l87aKILlZT23&t80~q#@zkO{U70|&y7MxF7=m>o#&U^w3P%sGp|`0OrpkP;Dt)U@^"
-    "lz1Gu^u6o`YiFe&S`z)$)MI;(J)d7B3BJLpRqm6)B~HbSsHpGooPp&>#0|@Ls{hNA&T^ZzScMTL>IJHqj*pEvq1N<S$DBqZ5X05jny~Wpf~iRz"
-    "STGSgZ@wX>Ps>M`H#9&n|B9g-fG}p;?u5}Zq_yJG(L}7lTH)bP^OmD?YJQJm_o?$x~D)vto8(&c^Hp*0;g1mbk^tQ<tkSTO4W@+KBvpkEv<1P-"
-    "9h(RSGu<(f$OqYe^XUTpvb93<_B#}eIk8g*^n;WQY_mQ!9FE1p1wRz7k{s_IH_N8$JuTl(ux*zqpyE{O*_<ynZ#l>;70}UhK^~cKGS7=r(AvRr"
-    "$!eN7{MVu!f;|)r%ANs-8S<R_R3DNf2bk3uKG;psz%YAah%i?eo(pc^_?PkLS^1-t<na~(oub+-"
-    "TIs7du#KvHmWg470U_zpc7iHU3y)|^=M7U{eTMex>r-"
-    "FEUf9I=BO9{R17cbn%b)#e^IrzsV4_@ADb1yLiJ&uqFJms^3{rTo@K4Z@|4o~Mx8mU!Ms4nW*>#^*2kQcRH{v~)7ok!qsL@1k?o4(|5U9{6wM6"
-    "{VxN<8T5(+KG?d-itUOPP_r_-VTh)~RD28u!%}?C`UezVlVx@a_p458x3jar&^pSoP98mTz83Xfv7kWl*fkOC3Ir>B}Nk8kh4r-"
-    "+uaYCPY{k6_J$xn1Y2lOYu_l~;;HjQG<=ZgC9nHG_&&7P@&d0f_19@kd=phy;I9$7Twv@&>I6Y0+Y^0B^jB0s4k<r>8Xwc!aKVJ<f{i%00gOn%"
-    "J_q#;bC2g}rf;~KzmO~%+9A5g3(i00Q!U^cI-"
-    "Ld(1-v`S;OqDkg2n$AYO&JWt;>7`HgYw|Rez4|>nw215K!5)pGLi0GUy9pqI7L=(kVeZ<hV@y0xS5D!W`Vh-RKV^)HaTmExq>A#i_*}n1&S?lO"
-    "$zrn#bXaq^sz~ZIO9(ryPTW>UE~_0@p)64lmP$IQoie@Ws;+o;?5HyhzH72Hd;r5S_refAVQn&aR^cp5-"
-    "4&5Zea2C!hcF7;HK*&0;*!R3NKbKI&$<%zX~TZCSIH<fLs+4a4Am7)RkfbcHKj9`x9H@5Zl7YQ)@1&r)*MkUvelU{*`pbrqbO6NPZQ0P*peV7("
-    "v5Bmcl9BeQ9gaRp$w9#R4;$W`p|%*>dyn*Q8LZAEvrCVy2rj)EwOHIHg$N0NIDWv4<Z=O0j2Q0J|kC&ywvcO=v2xyl*XiSS!uMT7k0Zw8-"
-    "IybG^I<;>nvBHdrNNU-^y^>R2|w7PH);ct?yyL=HH3zsP{$0z1+)9^<|~vd@_GhV`)iOauh=nL&;=5GdZRa&e&<o7-"
-    "Hy7BN7<PL=uRl8CjflMLm-BNvmTl#qf?|sn8BRMkp^@#+w)#uterM>xH@5%;U2|5ll&aJ@%T;Yr6SWbyUC8bsf`2y{9PFdctg<=U&d}yy|nl-s"
-    "Pwpn!qXr^G40nZs*tA>c|?^=8&#vy#g^`>6f~!D;h#HvsfYPwFj|5wW!NPrgE<4b8XCj)r-"
-    "^W&T^eoxmKyr$r1D8UX9+VvF>3h)H4hu8Owdz6mTGA?kswi;iMBv3ikcaR&R{OQj5l{(gR%d{OX@6(LdaiP@h;r>i=AOfEw|R>hYGM$kB`JQyk"
-    "y>ZNE>iDvb{{ihsEaXez7pn$N^HDvdlHRTQz&i=rwtk_KeDW5xcfMK{v8q{m67GnX}<0Oryh`(8XvED40fH;Fl-"
-    "9zIh#BsircF8aHl!YVbOHti`<Q(h;QIuyzJ`b#>e&J^g3PO24WEfb+2*4F&XW5d+&HTLQw)+vaYO5><AT`c<@YZ-YhS063afAx%p@PnrDla}aB"
-    "ec&0I$=ab$wNT;g(0BTiZp*x*-{>h;>d(eai=2|URFzI(sZ_R(D4frATc)??sYJ)T_Xy-"
-    "I)#pQnu|m}{r@=l|$<Bd7Ww{?9z_q4yZp%_e@R%zJ-5F0~D%6_0h+_^Jgm5K#X8iJ+DrbXE>Qmj;QlC-pR$pSH%HtZ+fFWE^V@&(Lq!{ifz>{~"
-    "ynu&QC^7W2N^t`rfr|M9*rg#2}8WB$d(@66(&J^?+YTy;r5@*cr)C#TALC<ECdfnL2nMB5{XzW}&J6p|v(33k#@~+U_UC|s@LrgKqS1h4e3f)|"
-    "2!K_j$8&u(1gXJQPma@vbtE)c$*r))%e{*y}x7-n$L?W3a(-6x96{!vPa<?b3?DWdkuSj8ESet}Tl<t$S{R(HRE-"
-    "G71J*imfJ!bowr_>bkRMskjt3InpBm~PXS>hzk^+2l{&#8;kZIemjygD+F6h5LY3uwX&N}L8V4Jm@cu<mt+s#>qgJi)D5Ok-v_x3tu!tzn$=JF"
-    "z~6)-#5!jNhV*+OKumqV-y?%i649OsmM#Rehrb{v)gEBe|p|uI#ku(~zIzZ+bF7O7Qu@kGkx{(`r{UtaE<KYF0JjpDK~nbv9Su<L-"
-    "%gKgsUM{J<e}bZ<x!lez8llXmW8Fz<#rH2TquD4Nlh;ha=ATDS^3%AeE_+HzSpRpzOpjy`)Y*90QnQPF}R+F`_iTe6v8ed=LJi`hOIHYQbQ#J0"
-    "FAYD)wyxue!>S1+HrnObtnU8rwGd>0qQIqh}7U~SImkJ_ei{;TG^?t1e%J*HZG@6#qrni<_8j{3xL&WMxVd8fFa%N(@jYRoQW5XP9WH|t!`1fC"
-    "(4FS(`ZgcHq0pC(OXuOjFkcDhb5BWO<_rqYD5tkPKL{ETE0@wDQ)XHxIRa)>Y0ey46EJuzp~CK+w32Mb7M0nt20sn0kgD5!NK;h@S@q)5)y^nR"
-    ";#NqMf*UQ`^Xd=Apl755wkvoYwc_;>xYxS+31ZDe-f_=GHq^cGjNM{9p^QI+VRYGd!yfAy29bwKvMH{p<~oQZu*$8|~#S)ndmcOKto`bj;Ng!Q"
-    "rI+NwXPOy;=G*98q#8?009L@$itV%&xQ)_l4TE1e1r<7MjdB}F=^r+I)JooBQsOMgWo<_u^{wX!&(!R%K@!kEkf)#Zj#2y{i|lIju307|?sg$C"
-    "{<xR)zxLIQP|;2fk28i-"
-    "9>(y3B6MtI$3oLH+(izOY`OcLnk%FR(_xr4JsL_*xpJ|$hF#_Z5iMe%nPO3Kz}s?ZuWWx393m4djX{+@J?Bbsv0iZ!M=sq9lLZm2m8s7C~Y!go"
-    "cL>6D(-O$89gYf2!2R&=F6qX}U+H(f{RLZl@X!+#aqj<YJ%X4giyxGEgZA64Wj`8_JtPr~WZmvupP+3Ji(Qxv=TX>?kF>~N<=Blc*M%-"
-    "?KWLCIzac^d0<m7~t1?C!L-"
-    "EZR|vG}4GBkcQs38&j%_YhH0auT3R2x;n}zmgY;{;#F0B)@i$Dsa(s{nRgY;dDlP7^|3nhj`uwe@?RMRd$iLIo?se($L5$L`H?a`Pe108%;yC1"
-    "Eo<}^$26B1CUHZ*p)<1y#=c3lDGh%l*6QEMm}Xh5MXFSe3TwLTT{@{OcTvT2BJ{<W5`{RqX{VaFLLcTl>{LoTQ_z@Jv?s)QA*P?6RedTHO1{s8"
-    "qRDZlUOM-Nmc*Gm&RlQD+^<lVwUU-"
-    "9)|18;by4{;H9lAE*{`}3*4!U?%HV>Ub6EFqOyw%kr)ti2HDiey@r{PL`gTAqsa6v<DuzPk=(Iajnh@lA{T(HEhNDC+sFq|@iEzTnWGoE{Coy<"
-    "j{7vQRP|Y*5%I8!^{O&JtuWNz!IyI;cL39heCn20}G;|iiZEh!wb!Eh6*opKdM_nndx#>p)#3Xj|)B7D3(bBo-"
-    "nar!YFSePhT+uXOugnW>G~6Ck$!^C3vfgxsN_5TBA33_I7Hrj7ZBP@}kIyL26$YDQ73pV1^Rv4gM{`5HvGb-_>4edb7C!eicD+^dExDv-"
-    "RH+HI7(%XE^9Dnm3bYV-loH)d2%l1=L|O&BA6tv<?&STQF6f3%Xp4-UwM-f8&~_cvMg6Fix}-"
-    "JwUcZ<0F9ov6mH0gERT!pCol$pB5X2I3XHlIA1T&j0+9gYA7~}d2jnOtetr*5Ji=Q=<KQe}qv?Y<<p2q1-03*1hC^q-"
-    "qdSg7B)rkW#U)oMr&Mc+gnGG83Jy|QHZrBvEz@M=YCiE%3oy>9l;2Q?+!W5K5?kJQNefm~e2e?X;xTsz<aW;eHul6a7oZii=j=Fc>T#7M-"
-    "(1QMyde%ACCouQ*E~u*S+XybnW(2#`jAKe8hH%<atnnOBDAVuif2Rc}bV;{$NOj4T<)`E5h52+E47#WEn06^!>-4>js6-"
-    "7pEOYda=Y+cQuI#RE#!%-Lj-pEa$khPP%<fYrD>RuL4Z%L|F8t)ow`9K1Fl@d!kT&kVT&b~~l+BpCJ9+N9iuI)mwM{E!d1t%7b97CXJ{Z!!>Wa"
-    "<J?xGW|y%T9j3|$#aR!x7Cqk80O2$uA=YVfd=w>D^%Cz_kHPv5IrOFdt;!8ttNd4}?gmUvDvjdvAFiJH@e;mqej`nfJ-"
-    "KECg|$CUP>QlTtTfsU(O%XM5ytkn;?s1WST-mFQKsXyEGE6;BC=Z2;^8QW-"
-    "~37lj|`$x;((;j`L|G5wIl&i0OH^L2lsd!eaTx)$_g%Lt(vBy2>g?{s_7rdvw>{f!)VA~T#ocs8i5y>FR)r;MF$kPkKbmxet|5H43dR=4Kp)sD"
-    "$Ztau5`{}@GrEpYIN3v!7&Bhd~5fOBEo?a9ks8CNb8A2#4)rvuk!w5@uk~gP~`;p5uhIH<7cW+(q`MPpPk2-"
-    "bRSaF@{Nk?kYf<U@3n2EGxsalapzOracds=frk&L7(<^yg)2jU3yEXj45C$u#&{#u7|K;77;-bj79p^NHDJI2z+-RJh_y3>nh{sdWfUagL-QW}"
-    "=o>yPzyxtic<3!4X+XE23yZn#d<mc2TwU7qVcF6-t^)ydXzWh<038p}?N;-"
-    "sfkjn|*zY5jA4mQSNV{oG^Gg+y8tMOPXzmTR7=NTFQaiDIPFdaf#s`gA4%OO&Vhy_(Ekg|b-<xc-YqmF)zuDo-"
-    "+fr@lVBJ?ynng?~$zy3eiwWlG{}Rp@7>vCi{xL)fPQ<fu$m3vN<|e@E-mf<tQHIl=cd1mjO0(-@X1ndM$N+|p*X<7-uVYS6s2U-"
-    "<7|(rT~zR%x&Dw89g?r@U9pb_Z&i?*Tcf?M_UsayQrkCps9zt_@ohM+}|VrOWzKtF=@~{LhIR%EwB<bnz=1$$51kTbcYzk*>cQZ)304>I+>_C%"
-    "O{rRLb_;)Nq#RYi&}2j%m48D3c&Mvq{68?Ho@%ey6+mK|%aW?HH*WdP({Evrgy}8TGa-wKVXmK5(`8D^G}wsi_j)q79!i2xCdFQ9C}cuCHZssO"
-    "4R%HHr4L;W3iw;Z?>l_r08V9@jo~W^uc}#XPIiTBZGZx28@sSBkkt#xQ{0zD*@xZ)&YJ>qq_5DK7`qnRPNf)cUG1oYs>J;U13qcQzK|zgwnsm;"
-    "R}2?a>dK!%k&5k9&y*V&~W@ZT9)VF7?EmhRal>@3d1lv`X)2ndWPW7U?%yqG$EB-c-4^=%5Omf|c!?K;G9?-"
-    ">0)v)(H=z9_hT`8In?S%VjOBy;alPyRlmnDAx#jFr9IXq>cMJw%Fc}TCL*CwbyB}MrK*2eAQyFuIseY*rTars{`NY36^WLSM3*cMm9Um*Dy|L5"
-    "<e@P%et(5CwYIRSPpBWhI&V|TZdJt-TGRGy^>CKno(Wqa8x}gR7Y|Z$tksFqvD-cYkm0&wPlI=vCi2z4`M2#ZFo4KYuc^@%GFIpu(eiEwCVh&1"
-    "laf3ICbAEoot0OR~?C_6E-)U>6O^SL6tEbNTnBRYHFX~%1EY1WMrv^RQaUXm`Jx3%fz7P>*T5%cQlhYl1QczlL?_2$&4i#n?#>-"
-    "g4r2$;i`&tOxD4z)@mnmhL96{v5sXXwrZK)_jzth-tq6n?&|zR)ALPLTkj`f01FjQv69?1eZn?5Xuqr%%~nU6xym&T^U=>EjKAt#&GgRF9GuJa"
-    "xjxs!?!+k96c)=U!M*vjk~yk*z71ldCo*k<{<(hE3kqP86S*xnvtLUT!4Ep-"
-    "(~oy}gelZ@_l*%H?QcCoDmz`J>Ca!OP$Cm6D;k{Fk9vxATA=TBvU;7q(iP3ONoRFqrqh~qwdXq$s8S=^dMdvk9}vTbtkVZ{Wr1<l>B8r}WvMcL"
-    "Vr*x2`y@2W|IS$_l3ejR^|<nNUdGQ3<?XnXSUUxWV=jzJMH9(h&jUsiLeJP9u`yUDFwmXyKPi$trP`z;t0LGGfl1D5$k$mdRgP?CbULdjsDUf?"
-    "z3EB_r80i)G%ECo@^wOm+T>o$%^Ku%pd_ZY9~KnO28DRtzC?MN$$nW!xys+y#p=Ns4WkiR-aQp6SNjx<b?7BZA%ls|_v=b?nsQJhNg|du48hd6"
-    "QH*21YI{D=s_@}$mjwM*pQt^9F(!I12GfZLiRW8w&`#~vI;F8It5K-Aw3@J5MfyhDWDJw#s>^b9c1K?%^Z7{?+NCs#RiOh~;T)7s6e(Yu)RWI-"
-    "WN4eqW@22VQ>sUq^0impx$0i;2gu}v!ubb{xtF_;dyX4<e`6Kvzq5W5T<UYoLihJq`(2VF+Z1$1S%hNW$&mINgOhn%-"
-    ">V^kzN2fiI|iyWgj1?Tsd~|qTav6}9mO<fb{$h9MH!C=*5ihHvQ;fvrx4bwTnBvyWljlmFlD&6u0U&4sZTVV#TvtPb!58+P$uI!bRmLa?urcJA"
-    "Fa0qWVq^WxB0!bw#U`OGB-EEKdm=HH#JuIx?dNyU0wKC=2V-"
-    "`KHW<@dN74PoMjFJJUiQxxoSr^{|c#!kESlIsg`wsmL*E`POcvH2qu<zPtn#TASNud2Y*sBOFZ?xh);}+qOQJWs6g#GrBklhhEd@2$Q~S2W6r5"
-    "5U#SIa72rI|ZJwqyf9-$tCz*ynr|amLCHhc-&V*R5II{J#e$el<U*lA%r}T!_E5nl@<8?ucwNI~0dWcn8uSweIew+*%FojJ@Ay-CpYec7-"
-    "SNss27{)+$(1_Vw(k#C7+~PaT@N`CRUZ6xzVoc~qiKi>is!Gcg%lvMw<4i}Z%UhbGv-(mW=|K%*m)>y(+%-"
-    "K&dqy#v5K>r7BS!NqA7~T>8q7t@RCSDx>P9cRxr4JM!?>s@jCZ(2rrO#3vq;;tK`HK{XvvR>FNdtwStp^|Q}K}wYnt}!3$4*1-"
-    "PS3EV4UMk&R;ivi)GJ@cXiWgV%ZAh<S#W+k$MnBS4x$_CD{p-iEY3u_l;wA*0uJ$x;+aGoeE#%(~7wS67L!F3Z?%-Gt456Aw0rVqsj$X540-"
-    "w!4T8-Pbrm~%5ZY*E=};v$XX4=X6_sG0M|9x30T|p1P7GCE_Zu%C&X#uoj9#}9My2PXdHVqkZhT2w=2OkCDMEK>PxQ_T5{#D)a89H=tXjz!W-"
-    "$6$31#Tg}PtoG*HFL(j_G*g!yXX4%@>dF^MMbSZYgideM}AWD-SE(dQ=%xuYY_HZxwjrRH;W%5R^8%2G6qRjF5$1_ZNHDKsGMbmp0XL^78urO@"
-    "$z<adq5NZa=j>nYWG&W}6jIYeVBL~_tsO=p#-"
-    "#k!`qbXoHih*3f8|KE0&qa_<Nd7KQQ2t9J~v=K30;+o#(mLBJt9>Zp~JG4S!yrwF>s$k}+Qh!$hyVa7~G~CzYwB>`%vGOvddY*W8=(s*rk)Bl;"
-    "AIUQ4L$gPp9!ec%U=;kLG7j%cs?BrGjf&bhvalEFtff@8ooJNrx;v=8D${)9BC07>3Spy?$P8S*=6pd2(qwwD(&zp`JnBplDH7>za<za=>KU~t"
-    "Af5*(Ru<RwJ|~nMP^3Z%_4|PHY8;TnR{@uFl|qFDG@@=mlJA=PO?5EqtLyP^wV<rJj(dojdrmc-OUmRPB{`MkA*E7ArOws#8@5Mp1&#QO=FZbR"
-    "u1sE1GLI>R4hmtUqUo)0epGW_QYtGv^YAq7sn8S(wS;g!CW`Uo=wrfpmAcF)iKj{9J<nV=r$FhX(3F>nrzZva8;Lwa1KuQ%g@ilBb`EuzM_tBH"
-    ">63=P*4!koaYc&=<Q1Y>NQJCEv8{n`Q?0*JtwjX;_NaNpuz-tt&b70q^!0?}arNVbW|6{k<Y^(-HP?7szIP>__o&iBu4yqP>Qr-"
-    "@nU=ZNH#LOvlhS=&Xx!Y9l<5^J^?O2imQu~+l>0dr`tL=vh(ul_f|;DxtAsI$k&NS@o^c;kIOa-w#p}=OvMn^DY3|(A864GO!g+`bHK*?hy-"
-    "GN<sKZPeGLLB9AcB{OW;%6!%cl9i%9Tl>GRRj8|Fy_-oEg-n1zG-cjcJhKTva18SWje~ZeN;XyJyDIhzy@`C((z7Oe2Ioo@!5Iyx*EeS59S&e|"
-    "L(U$@-"
-    "yh@Vnrd{clyFwJO$XnQmjV#G?w~n6fbXY_UGoEze+V^QtPx*%Zw<ETfx_=e$O8vgRo~s=DO)TqDbAIC+ZlIc%P1vQjysYuc@y%9VKn&98G%$DJ"
-    "tri1PHJO7(kP&^%q#avhfKwi~M;eyv-YEU>@-H@~6Is1L{WmI`&Z!g*RnzFE_pQNQ7Y_lPf%r$dx#C1>>}g<8c)-"
-    "L!NqXS9^l`hfyXcY;Hn=FybTXvDXsB+!r*Byo#Cu5(ShIIn)R;&oEELm=C0KC`vdVV~)uzKhYEbM{U&#dtcsRizFpRj-"
-    ";l+_d0mhI^j!P3rL#^_fQsFOb3%TCj*X781=s!uXJ2-XV(LlE^&j^EmZ*-"
-    "BU14n2PbYGkD*fcA4}im02YEpP5NxMq|%I7Do1ej!I82J?HyhY@(OJ94gd+JUvgP?0dR^2%e%+#`k-iG-"
-    "eXdQ$+KmZ)~f_6HXMb<MW&m6zO528ODC6us%fsZOC9I$^3yzWss-wR<{tzvwr4DPdMeR(x07voYG@8cj#{jc9!rH1Tupt9(CGgvUBaM#~bNYbr"
-    "+14HH%VDeN3WQvj}5|e_M+*6MOxwm_j_WNMkzDJWB#&d^=n{MpKumT-Ox8+3aUm>u%4_H)8_kdrNc|_WgwMD=PH>6&mX<9%FHyP%qBtd9KTn_I"
-    "Gnu)2P%~5|~6LQ@N<=T$lZP%Q(&e#`A%yRHW<9wK%8ml&5Hp$X;WaCo}W3U%CF>n9B`4LmXYn;D3zLRQHcI@Etnsu-"
-    "z(8JLfo(nZ){y*ofu~q&d@R$OPBTn$V3nh7rqyenyA;h8NomFw7aS1B`X1EN72j)--"
-    "Nvn*Y3;n(FM7a3)|L+Y6dPG;^G;V@{Q88sMAZ(ilV%^BI9L#71()y<IP{MboL)ec+$-Y@)fFBnHxmC*8+x6p72~$Vm;RP>*}M>YSdZNb{-"
-    "i&u}!U4DbX)nA5yxQK6~M)`7`X=stfv@ysEHnZG<M_Y%&%HQ$XS_x)#D&8|2Os)=t`JD~|&(bI(R3V}@VUty}>DOGxsTN=ViS8DrlTC*wElN9M"
-    "?O0>|=`m1`{H^nyL9^a@{sL7ny3smSC&m|t!(-"
-    "dnY$MqzodWJyknSPEyp68aH<eDD#=kv1nKG&TMc3cPjL_4niwt>TU1>|diIn#Ai>wH&ep$;oo=ai=k9h7OK-"
-    "G4bZ+nN@^HMJl|BUGwcx~TrD(%0JIbHN<tX}6B)RZjTq#dPc!IN@7V-lI@wIcbz(H4eC_1fSNOR-"
-    "J$boTX6z_I_h<)QYG;ZtCyK^_=K=weT!lsQYvpFqCTDOC#3lu)>`G6~tvHYX&;!LNdC7X?X!yooycP#!R_2HOzPm=_HYcu|b;9)OWP@B@OeU_V"
-    "D?0GwyQ6YhPv(=sW*1u)O;i2GRlB2Y0tWF&Rwq++|+|FoU*?Ad>;iB9*(`>DG%JJwPb4xFAz?64_e&gD`k90A>W7lBssRDOD?)(~dt7$ger82Y"
-    "tVAsc)1u56V5%W{6L5vsI5Y#!{@&+*St~(3R^^J0h<*>o3~&o~S;S5iRp=YFVz@9#yuc$#$6T)L%#@4Rfb7bbV^1znejxXMx&2iL$&{uCqx3{f"
-    "s=Kt;{Bq*K|o&)lJ!&!AClw5|yYxD}9Qb?~3bN&Z#g?&=KFbWJH8w=bAL;pxUrnZ(?MPOyA)6kw!2>&DrI%#(VgSF6oMb`B8KELh+t(ogaKH@>"
-    "!01tvrDe{eeTCIGDmEy}@D4X0O`Q&<V13x2Mvcp}z4riiKQ~%|4nt=c2?@yw(@hW>-{3;5N<SfM=gtut)9KEOQL?pfiEQl1enM#})-"
-    "2_w5$@6~<WwQmC$;zP4?OSDdWdoSm*1rIW8A0gE-k6PAZ!D}v2`b4R(_p<>TQ=4-biI2QXta2i*X=sADWhouK-"
-    "=%>{^{;#(QU;^C<B8XEFf7Vv-&%+5JBJzQNmR>bo&^YR0eBrxjOKlzteJ##7RJL8L9mm|&bY8c0SvPc2=XF&(6-"
-    "q?dlvu0sgGr<(u|6p<9ks3Zj*o}E99yMOCy*E|#P(QURy-xXF)x-Y3gN1vx#B7Q0?$x|Q5)Mmal&aZ(SGU$^LFTcu@^mO-"
-    "IyFD63B(nHL>PM2&4F1r{M1HldMveR_PnhcGt$Z^|oj3{{fctFb4"
+    "c-kzScU)I>`~ROH3L*}0%MzTp_ntXQbERcvd)eM~xA$G$?Y(zdwyexDx4HKgHzFvC8vzFhJb#??`~LNL$U_dFbKdXwb-mVgqWEL>?2`IarO1t*"
+    "v(#$T8Gc{MB9B^R3%XFBRI1XKRHEseeM_T}bl?@V!sEW?D(4u<5fiDw_I>vyy<>N((wt62lgDX)WtG**^8>5!fswpxp$Du+3}5dX+^7}FWKdya"
+    "j=9q{ZnZiGO(BYCVz_tr$mCV-^j>3l*(P+SJ#Ul9<z(4{eMWP|?u$~kSng1x$up7F=x~l(>}jjheb=&-N60eIJ>KO}f43o-w&a`{JV%**DK&|A"
+    "vT7$^Yfa8pG$qTP6x*54ZAWM0c->T5kiiB@y_bD1116H~VR!i;M;u7LFH`2bob@Xju$CCUrNlegZ9}%X$b;VL5uY`VoQhL+wZdp#-THFM8=P{l"
+    "xej-~ciEJ2H03>FiRQ<xD^s55m@j$UNkSyGm`n;iIByyk9f_;A#zoHeM=v0qAsjW!EU)B%9cau=<e1|>4kw<PtTC0vZu3XCSmpxj(tz<C2=DAC"
+    "mm0-|bmVIr@xG-FunMP4VF1m@G?7c`&#ipL0D5yd>2#pX<K|h9e%bdnzMH*1$UdvH$q~eG5!p_4pEuixmA2;#*Z6>I&9X0#dB)4>LL6gg#?@TJ"
+    "ITP4wH)_*|gN~qY&XA<*XiXODe3ebsWUF&%$Zh=VDRy`{JG_qXyvR)+W1(Mh#J8E^7nGRe9LM>(FWQ!yyq;$)vd9(Q&T{|9W;4ihFkiUWSw3$P"
+    "RUOA0{N!ycwGLUHs%T9c`|y&TX+{!v+Le3kOeFiwt|;(V(;3W2<`KzyYLaa;(&@tU+`s|bv&(dDwG-V<XAn*J&;k5tHKv=+8gm_Kksnkvq@BrJ"
+    "Yi*|4jN9nI1453I8O4>{N(PY;P58%u9m^uG<`T-u;8#BJlnY!=GBs$h`*hMq%3VmlcRJPodCU*|+c%A3u~!g57rN1gn+eWi<i>f)KQoeb4CYhx"
+    "6>3xH3}=|-cb<2+nO^THAGHBB$XJ_H|9WD`^-VA54|fPl?Z9q3u+CIY*p6y6r6WbwV9mDDl%*6}J7SNc*kmiVd5tx=%BG|l#SNtJvW+OQC3RS|"
+    "p(tU!g<fq3a%{#_n{mP<KCv#l>_H3-xt${ps5}+da@sWZ+J#Nt%r-MvWjrr!te^ZAN0sy5z<%!{)8{>84d?h@=LlOZso3Zm+tJwWw51Kh7{TRS"
+    "z?b%Cd_)}@kem5U@|D!#cFK%rgG=4$w2D(kndxnoTVxs=X-B_`VjnVr|8XPNkwoK&z5dBEf8(6@dp%dvoLf0<IvZ_8mhHKD+v`d9vE6}uWh%3s"
+    "$_D>tlc(M4)t+?_yWHz;FSZVsn#k*xI@G;Z@swjc>nc0)sEJJVv@bfA3#h?om1p=3&igzG474F_Jm&*Ovep*l)0)Xvcu9CpFJ>66iHqpRWRAPu"
+    "O=gqAYpnNvx^flSj^|6ekil$k<qB$ZGX>UW>5f~I-gPklp%agC)IX_76ZZR^8~un(PxymZyVI|&&Rkm(?Pwxt%36x8#?{;YO?rtaMsdU+UEs|Q"
+    "C!Jc<<fWbGl1H)GDAu~!nO@}?Kd=sw^x<mHS>hP(qTG*2=XFYrp(gctX4jLc!$@T^(QLILhpEc5toBEaI)&qoWr2^f&qvJlBL8-bB?eXcgUWgy"
+    "L375E$Vl}a(^zB&hSQG0^xjjE`T+?%OcYD0!+W&gNzQv02OLEY{!1NZP=hWJQFIUXUPL@QD0L^L)`&Rgc8dImJj={8&P;20%<qE^Km_$%;x!)d"
+    "GJms+C;iuBZmKx#s}wue6HZ`*-<ahs9&nR8eaKvEaoAsoB9eShS1k2>MIyT@PI;$s3^C}#otRBSHh2;JiKa$GrjI&^Ypu&Av|>7qNTL}JhG(uT"
+    "@eyT?<+PvEoK)lZwxZOrrZdgfyk;^-Y({my%)O$?LihW&=RIU++R}@wsl^x$7(u4R7FvVJyILgnXP1l3@-b8R-P1l|d#)gr;k4xr4%m+qrf}RC"
+    ")*gJKZgA}vIOJruS%njBw8E!N<vTl49S>fg&@8-@BCiRmr`z3Qsn6MlL#ES`RN@)6WJh!YXRSk#jmfgYQg?dPeHM7i0uNb>DkM>0bE;B<c;YFs"
+    "F4e+*Sz#+qTAlbMNik<FcCRI#v_7Ye!OCtMOAO68Ya#_!W$EJKG3B0iwN;2Aj?R=>onecgjHynE$z)q<sU=2|Wfh8TNSRSIp%&5nyXd!=2=XoV"
+    "jM*kol^E&}OGARLUb5iBhGRKvEW2D{LD+4Vn#hgBQ=Jw|zi%*v65EjDPj2!Hce&QaoU$WV(VXtoCXS=?jx_4eaR(C1B^>l7iah6O|MIARS)X0j"
+    "<wr}+w>s5mK`p-S`))-`_8G@obIkL&eK~9^Hk-x@+c3)%l4wK^4w%jn+mLT-w%LFteP@-gGT(LPyGHoUWLB6&45>__(4It7n@$AJK9)81COX`A"
+    "y=ca1`_hj{>QP{YE8Xi7*LuzZ4_JeT`W-1x;jo=qWJmUfi0^=B46xT$2XWL<)FhS~<T`|UJ<BS7W3IDU;V{<Oi*?p!nNwL}Bi1;@(>7qflUV2="
+    "KCll_l)2T>oHW<t-oZ9cyWa(tc*rLFYz;oMHZvT=3VX8F%X!Ln{OW#}m~9;Y_@`N}G@g%*Vyff$%z7O1fX`WOTP|TBNgVWUHhL)oyp-Rp&h1{!"
+    "emA<)vmUWI+K#{M%w06+LMl9GB6kZr?aL3=Wt*LOnMQOajj!2m9d?_<wIS-5z#TkDf36JiWR@e@<DDEgn!CG=EkEPMB+#7tq|=aGVUuf}XLVlb"
+    "l3#HT`)$q)e>H<?R%eAJ&NYgL^yEpRsK#5JU#ysG0>^F3EmWm3+3qsinv`_jNi?hN$62eh-BN#Yow1y9i5aZ%fW_``VCCO@mU@gMjpnqcYNsoB"
+    "kSK2ABH}sXAAaFq9{20Y?mfx#{%E0v{^gZSwFm8)OFHM=>{e@&=`w$Gr`PhVC*12K-cT2~#{KTJ8J!3^(@qbWL`_;U%f3W&1M|(bI<FbU{VuZ5"
+    "Op{6CYEF3r+d|wlj0^@-i*a=2L+a6niHu|nxjs#i(Uf<nIRB)>xrTal4^c<1CFZ%!ib|F-x#Q1eLx|x@T2SapZ})&t7zbe=sZa0>V(HRhUfBR*"
+    "XiTQBd(62Ox!MTQ=}k`}NTfN<$+IChw0XL`CVTvsGd7?Nv)Nz^{`EtS`vl8;(_Ow}YksiYkB#9w6L{U0%rutm7CFKUPTH0!#xRWQc#KjnVW({<"
+    "u^G!+zi&KqY{p7Qa5g+yhkU^@C;N^S{^|staXj1X&tG1`dN1ZLU*|_Bu-}R7b__o_khM<aZ+r2P_i)y(45rLaIqsEw>1gKJlWktd2TrEKOPOaM"
+    "el_UhJN(_=WZ9ew8__xMzN0PKY#09ad6xP*huq?Nzwx~5Y(};_{Mj5gScPTA@Q*2cWNn_e7oXXk|9BtcIqDnC_rGM>jrKHU7*~_QMHJhd^8Inq"
+    "3yf!zB`z_BO&)i(sZ^&aS5xFD&e^<@%WSqS5wv8H0lG_~Kj*!i0^^8h4A75*HlYd$?6D`2l$mRL%I(Z<ce}%l)+b;_*;eI*C){a?rwq=^DR(%}"
+    "gVy1^Nz~xm=2KI5(169P_Yhxs$RBKJv4<;?m}Dzvcp;BkkEn=YMANSIxs-BNxZfSFE#K)(USI-oTuezNlIq)IL2^vQdGCl=<8){Gc10B?nQtEl"
+    ")16`bm%2oAu=l;m=gIR8cY3|m8Ez{Yk;WWO8N;_dehT^0Q&i_ob{fY)Zx^~+gA-PzHZR6Mk-CHgJ`QjSdG?_Z*AmbB9C4SYe9R($s6>>77Wld+"
+    "ea}YpCY5xn(1b(vHYA<o3i52vKDsk9Vi2Pv>hcRMSVB#PvBUZ1_+`Zg*H>(Gb;UQ{>6hN**Vbd23;E4uo^?(|&F~r*+a&BMlc`UcJz2qJOfilI"
+    "Z0%WEFP*Qg@JloJ%$phO-KMeFd%clQEq9K8*^dRz@PwCAgBvLJE*f$%Re6bJ-b8i&$2D|dhaG80EfSe;G=I!4NUTW|mjQ3HKfKpZ%=alvjU;#2"
+    "4~ZvjN;O*MJQCZH7%rgPDjf7Z3oNk((R`8fcI;TTc+%M(w<eKvV~eeU8pQB$&d%y7l-Z1F!gBLNY}JQdCeeUF#L_5#;n7Fw$7LL{AFUb37IQ;v"
+    "mFpIp@k@Aa+LOSMs;Q|hX~uh0;c2oQ5i!%M?r^35_>;#2p5n`vnPLABFWg}g{k@DCj-gIOb9$2Hn?w-D-?76}?{c+S6~*qVi04El^107Q-m?SU"
+    "Ba(QBd~YFzat^taEMxew`t2!cm8W5x4H-&fmfDmJ)TcGOe4E4mmwCr8Y&tfgAJ;{k_gPwSLqsg8Rf@bna=I6})8{J6JXn6lE}Zbjh#Ity*y|Ef"
+    "n7|(2b-B`lyogq`i#TpCGQGWGb|pVQ?7tN!&F8$Y`Hz3N&?>y+qb%?y%e>kgXS2qJ{Ne|m^?80a-E%(34)?jo2R-FO!qdz%f-Uy34eQMFWe)iQ"
+    "OKi#Sj`p}SY{iTACY^b{?pmWG&ig9oEw1><f{N+xsmSsj;S+cHupgS?9Oqi*6CUzD5Bsx=)j6(nf!Fwlt@+a}PIH}K`JkoV?IrXwg0Jk!d~aZa"
+    "PqEIy6gr9j7%;_=%(odg@h~6Kg4VR5K4W;pJ+8LUA3WttrcvThTG5>VC$A;XOC87$HscEmon~Y1<r<dQg6R(9W$)lQTM<DUiYxli&KQa-%B<-*"
+    "U$ZF_97wf@R8~`sODmd?Vry#AiYFpEaZf~NTG5=sisoEixyF+shVf3I-r1hxG@)xm9lAzDa1S|FkLbxscKJFbZY0|Tdr*tEROdvK$m4_9=XDf?"
+    "xc`8goouNU21qu8XzEj&tWKAeE%a}H_K3yCQJr+!(x00Gwn{@L(vV?Pp=sFri`;FVAG_6GJzz9<R+(C75G{%4XS1E*7VDAkQ0miy@2Ygkd6lA2"
+    "pNpZ)E;OV$U5KU)187NicH4-$^x=qCQJ*Fhco{qF&R&x_Y7ZKd$U&nyVH)dA3iJbyxz`;Y^oZr2@u(eHZJtFIddf|n_oV$O@}${T<Cv}4ZZrq2"
+    "L8egd5l>s2RW{_9^$B`VnGHB#BX(MkENfC~GI=Ht&3=!W?_m?!XDo%*CxR4e(v$<%q9Jw3GL=ncaMUz1ZAwrlYEYYaP8m%!LG8*lhSMH)xe@F!"
+    "mTlH!mDSj91J)VOVk6mXJyx5+Ti(T5oASF&SZRrWxXX2(agK@nZC$>ttPg)%i?{5+uXf^)iLA65pPI@xJMe+MSsyB%ok$~=GbYoJCO|sbw&$#^"
+    "L)GR-Z{{<{u+ahhYz8N6Ol|tJ&PFT?uREO8#<1M(Y%<_qsjT*5_JrC(fB=K*oHyVi1#UN<jmGk~>1=l-bB*V)wJEVCStf)WWT7b>vH^P>z&g|T"
+    "&J?zq#Ad6q#?F-6n$0$6ixr-9o4Y+B<k_Ev_GXryS!ZLaFoIL|V56zbvpt0tg?u7lAxrH;3^8O-Y71HtMf<ShFEfeV4q&$zu-S2J_eu)v7G8Ig"
+    "ahx`pl~!esiF{`)hpa=fJ^9j`ndWN*sC}zx{OP3>IiA(_paByocOv^7O)IV?j;n}c5+{6#eNJS*9f+eI@37bId~4%yZ;xlM<0%vddK0s3%f+E`"
+    "b|tmw&$G7Wq~mzm5tQ4NRkq|ugS~b+&v*%|y_T<y<_04}&7iZl@lBvN*o=ogXJ0$;s%?4OBi3iGt1Joe@Q?2G9gkXQAKG&hcaTD!jd{*h&UL=`"
+    "IolCz@LOm5zT5oV91pqGn+@3NCSP-#bB*RZ5BRBjoo2R|y5CdAb2lBikyP%WCr?p>&SdZ!{b)cvM$#<M4d_Z=-Z0l}<5}%)7uuCT?cZ$|K68gl"
+    "gmd-_+0?>H^!l{N{nd`lwGq&Z8MdVreYk|4G^ZPv5Y12uyo64nMm?HTj@zD<CNPp#EKxu7h&di{x(#^H)81nvGHuQC_ThEfu#e7+2MS&97NYpw"
+    "{=8@_X4{3YZNnorr5D|p9(MW;G@>(;!+VWmKJB=g5<jH}A92(XY_T16`H4W4IP52!bTYAQVW0nU*3lICB6awfT<@aLx#asL8@-LQUQQbxBb5&*"
+    "_Cwk-rLwaRWxE&CkOp*Q7-#&MAN(&vsl{JDK^<C>5;BiZ*ya&-`${FpzL98NW}OeY-oH3%t%x`-Bc3~1>fLnZQ`<0zbRMTF<3imc-<w(OeZ(-G"
+    "Eq+EF-lg1P2XG|`e8yh&8wW9tag^JETX^68ylw_D+{1qu!G9_67Pk67-g2rNoWrrOL%+mW9^qee{o8;e-o{0YU?SDHhc_wleNOoj>#fEHXS&+q"
+    "tg*-q_H&L8S0ejQOd;3xe(f*rcdM^E-}^0by4x&qp|4x)i~i>OzU@w@Tk7k+&q>?!ogG3(RgXDr^=5W?5u1F91EK!#J?FifGoJJ(Q~BHxyzK{k"
+    "<7k@FgIiham&~?1U(=EM8BQ;Tan2#k^D<s?6#wBiGQEnue$H?j@(X$1${8onglow536`76PXFYb<^F0K&wDimUc@rrp%>S24@2n4Xnybop7S35"
+    "=MES7A}gI#`MY0n$ieKh6~8!!A_HU>!`uGjE@zqLRc85u)4bdQ+gP7FjNoHS{MA`L=T`5l<i@W%#bDjP;RQA`fe(n~%23~&Z&ThkEo6i1{hnIf"
+    "%>6|3kAvCce_dcRm-)Fne8*Y-Wi(}8#&3-0I?H{>V&lp7LpS<~S$=4)Yg}f5hpljp>8v$_pdYs&nZuTNz<Cz9(FkUG(oE00%=1ojzwc3(K%0Ef"
+    "To(ydh$F`X1}OcAv;4;yme_<NRwdiU)MvGgIbj65+~+P=`iEzYB9)=6vn9n&;JBIA=U*3Chhgk9if>G&#Mny2U5n3M<V-&{*M%;3y(O-5w}oc="
+    "t_xk^MmM?4Q_ePlxu)^6?U^lP+L6~ScfMtz`mw~^aHqymU^{l%kTp(ZlcP9gYwB|W2kaU4iJjKwGq)J9yp48XQDuL9%Oa;5$6uDX-2xNHv%($L"
+    "=a|P0a8+$~d)$Al!ryl1CyShALl%W=eAw@u=@(|Y%8ed&i#j*FdR_Lq(;q$QEYJD4XWbB1+Eg}Jj~QOT-!@`}t=Qll<e9-XuONw0)F9BX1`^L8"
+    "TGNQW#BeF`Br}vI+(ARGpxpk%(1@d!xiMVxe3zKO2~U~nA^!~f?@=p+Q`QAE&y%4`e9ANKu^MMR?K+Qn&=Z!0_^l}?tWGUbC^j}kVDTgoNi65A"
+    "O;tK_)()YIQG+<*XiBLKDK#;~64ePhe;vw0$1B)x%{gTg@;v7mOFd!@c6->po_2@jZnY{0t-=-yJmXn2Lqr&SpD6OIO@U2VZA-S>k!?0-j};!V"
+    "b*MVWkVL+niKZ=$=|?@9kwQ;OE%U6sD6{?lp}dwHuq)+`VmKMZ5<waXTt;s?Fpx-MsLxo=IfgE@q9L8>L^Ddm?|s~C%guM0#ikLg?OM0GEMyYx"
+    "h^7G-h3eRONAV;X6xoqxq|%%@4yVGwtTKvhuSD-8mfmb}G{yEJl?WR1B-MD7NPaQbbT&DTbB<zzb@;<>MAC}GUJ#<Bg`s!Vk_vmUA@t22<(M@{"
+    ";1XiElRVQo?MU*ygI}$~cGHQXF{|vwCHA1eNap&t(@Z7T>6|i(&m2|B+n-{OKd{8k1a)JT50T0e*7yNYykE)ApXF^wv){`ovpG4Y^Q`eKb%&E&"
+    "=RzO!VHf$9GyTa!R(QaFjAp0@oa|{AnBz`Q__&|?v?u-8-_7)}OMOqc$z9HIi*LK%SN+3Z{lZhuv<@ph;b$IpqjOy4JC5~7r#sJ0Zt)uzxWcV2"
+    "@@-c+GsNwuonl+&S?&^hQsP>l<!1|>>i~i(x52M{)_~jh^r-I|O9Pg9)W1z&olDK~Qw#mt7VPw3Seu5DYfqYz%vz_I;~y^el%JXJYQGi!be;SC"
+    "+Z*}E>%%0$R9|(43w_P+-QjjO+mw$T!g9A+m8nLsG1R{Hc+&6OX1Q;f#+wf31$&cYpq%$*y%$jAFSO-)Zf7*NnauTENjg7N^4LJ}+rWIAkmCz3"
+    "vKFblMLKinz)<#kBj>!2HbgOiZy3hcm5liV4*MY~jHlQq>C59Ju!yE?B$a)X_+6+cerBIA-O<~d8C{7^W;lTDPM{9S{Nf9I=`6l+1=~X(dL(~3"
+    "nAx_bDec+lb)m~OjzNLm#gVWMZ*r;as7EpdP9mM!)MX$o8AOR0^rSvRX-##K4)%-g%2^W#&i*0)7M5A=dD~En+94vW!Hk^V(L*_FH}Z`q&pB3@"
+    ">q%EwhZVLU(8JmgO+(6ULsoX}>Juq(EP5?_ZOv}4p$5%4?4>MrAX`i$g1#KH#Qlz>%!}C`sFE(Q$oZakt})!_S%=V*9X4U1(IErQw>K*+^E(sC"
+    "wLVW<n=I?mlE!>tRc5<3RLTp@cfF_GW-Q%Er9tQjG@vVW85Jm8Au^v-H|=~PnKmZqlK-;_n>^!2Pq^Q`_T{*_)@7#W+~xuE!>+T_*WBQLT<nlg"
+    "dD-IY{${>Exy|J^X1dKeV0TKrk}St^#*0YcB07)|*1t}SqB{Sdj|Ps}Ij;`gsag!AGg0&kb%F%i5kc?Dsx^TDB-5pGUk2HLfQ1FhLqF1JPdb@a"
+    "W&GeZB?DP*wngr>9Z@6_O{>8<C50wY;V3$hYaM<!&zc;y)atxHETg0`@ib$<Ctd4e3tbhYiEKwp(rF*2C5FYWu32QR_j%3;;(5us)TJ#w+3Ogp"
+    "F_Lp3H|;?jHCa4p>Dlotwi}z>WxlISWR~su*X}HEIE4l(iuNM-mU}}USB*;t=ATa@%Q+#M=}$lMtw*`hv>rI9?35>*=|qm&kMz*x2$Zai#*jIn"
+    "McK}<=G5S*wW&sHE}+0Pj#`I<R_E#gd&?Sy$mf{TZOdw#v&%GU6H5p39nWT?xv~ER<*mu~nCIPU1Gbw%RpRLv_Pxf#t}NK)YS%l@8Se0;P1t6T"
+    "{uxiUJ$c{ORG~Q+h0Ja=We#S$LqhF-qZ$0^6=ZrLEs3EAD;>i@lbGrVJ~EP_v=6)OUyfs+Lpf(}TGEwb^Zn5rm-&~G<b|G6riC6ig$pkzJ8>D^"
+    "=}$M>F_M-vp*B4kPDdJ$X+ySqA+1Rc{iZ-Q*z5vly3QT8V52jv@aIsmTHs1Qb9$)d9&n10EHsVx4K$h-^k5`UaT9~X-5aP`(|gx0=trs1yy9N7"
+    "JnbK5naEt{c+_evu?mZwNRbz?+{=li0~c`C>%)9n;Mvz@9~XAMqv%7|`ICn|?pk-d-CwM5k!StU1ZH{Kxgj<Vytb+Ym41^s&a?{ig%2IX8taCc"
+    "jLy^~KCC*;iDMY2?Z+B#p}^im(VHC(ro!Y<`!04YD;!IqZD>bk<sDo@7xtUXPPHrR4P5Z1l}t2+8uX?<jj2f&&e)d>E+m@2Y|Ah%A)U^&VH7QB"
+    "A7Y^*$I_Dip~}^OCRDFv{^i~gX5ZS;nC|qYD^+PtBt00;WwhaE+ft7`cBCntX~z-c7)4Jy(}>n|A)ZK*Xh*RDR%u7=@Lor-*<LJj06K`X9<?W("
+    "7)Se1O9}p8Z~D<Z+(DO7mkPTw(=-D0^8yapo$X%AA(M$^06F#{nU<V2(Cs>~!8})o{!*6Z#<9bIb7r~TXbw1zRgPw#UC9dhTQbm%L)Iq8>)GpI"
+    "(y2!e>d}sx^dyCG6dL3ylR0f~YBGwt)Z>(CG@?6o37oCq@3$a{4Mwxr#uOVxrp;MzOjzgl*qrGO3Tx6fJF>$w;VJ#u+H9~fMJDo#XIyI<^FpQY"
+    "LN+>tOp6S9#UfjUXS4yW*=l3z5YLBR$YMLN%dz}!5`P#Oy3vd6#4nbHykV1hP7Qy4%vo*?nZ^cp`={A%FxQ{m<@&H+7KNN+pUXo{Dd<cA`q=4G"
+    "Go5C8mKaZMy0O~h{^%@!Hj)3|H>3H=WEMJr6OQ7rU081hUmF*8iF`-0!MRTLgx%;#9s1Cc&YW{3zx#`e-0Lp?@J}<SLU$H9B1~8%(2!^C&m61p"
+    "wVfE{S)Xx_Z<_5l2HBIM)Pl%UejN6+pF*5BmXp3+*-yS@7(t?Iww?IcSeCX)iVjd~g%jyad+sKQK2+F%U2b)2sNnwWMyvB~$Cs-w^?Eb?%{5-i"
+    "X)mS^H*yK1XitC@f;zpl>cLt;_uJ$2aNittoil97dSiLWuGFF%4|6uuiekC7N@?vbq|%Ss7W$-{t;P<6Oh6OLe2l{eZuWVrkr{QgexNij^>;tA"
+    "S9r$XBaJxTFRxKQo`Ahib*#&Lz}j5GZLD=N|6?qp=)k2!aVJY$?OZ#treaS$fLionet6O%c-aK<O$;$ac97R~lciqIdb`q`+Ze+o1pMK#N=Ea6"
+    "?>m`V+>IXecYp8)Zw<3zr=7&B20GmU-ZY7wJ{D$v{|(V>>q?ICgKK@<2quQPt9mSOlT)n09D^QIkN3EpNi;y=X6q3A*6pOS${y6^0zTl3^|-9`"
+    "Oyk2Y^nT{~v@_gSG0&eo;Zs3|tD-44(vFsPW;%5#GldSJe>Rwpsm*81^J9AQbdaW_2R~3^HyYJFSF0&Ay^f;}W4&*3(l5eF*N78dNG)#TPt$3_"
+    "Fcw&~vJYLxwH)#an(~kR*l%zC@Q|mSX^w+AZ(|yf!Eu}My6J3j602-XxoO<M8KW4<Wz^wvPMN?BoNxf2d){Ac%o}d?TaUWMWq##JKlc-_;v3I6"
+    "-@AF$?yRvZv+Wq(Tb{pp&J+IWNweJJVIxDGt!u|KQR^Jd#Lx%bW1c^oX=mct-|=9T#suE^0D4l50_QuD>p9~$?lHUa`!6!bTo*fx`XrLbwVg*)"
+    "iDiM+2ogn8-0fsGx!&N31?%{#eK_C<Qs@{ai*nrVMx*%0m7X-2R$LY)cY4x-W^8d3iPWJz7gB{%M{^0Atj;>4*===3c9>G-Nx!i(!wHgh{TNO+"
+    "ZX$u-T;M9#IL|azcT9;sX~0BhdC+MtGsp(~VFUg!NDH<jj;C1Z8CRP|zGvL*pJBeB8wcIvBKz{affn3=s$`H#6LM`xk$c==Z%)~cGOr_pY-9O?"
+    "rd&mTbO3>B)r8m(f&JR?KT!pCq#rpB0xH7Vm}#JdmfMkNf-_&O^S@C^yyFa;5E<%Qi$gu9%nQl2Dh2kVFC}UVmQ?nj>!~o2T|sWVeOlybhS8NV"
+    "v?hYCtg|Ya2CCD9FgLR^WD^OYuDaJ1{@_Ty@r0YbpYMFdVzZrR6hHX2b1e_^ZMS;LX1wW^%HQtKY^xEh<tw2+--(5xW*7H=ifs}by^KPyAdai)"
+    "%MeDA<>;`}T}E5#@+kGWkg;@O5UpszW#KyC)pJbkDSl>T=->WfJnLQS9G`WQmsslkzTtdZh0JKYM|{<dzNX&7Oy@h%f8A!FMKop-i%e#_LHZ_z"
+    "ZVcoWx-o*GtRRIuIp%FlX9$~okDKXDD+cg5C%uoh4B`$F=*h#D`MY&^s#m-C3u!|G-u5o@{L#<7$ziPay)ds+=uLEHG<Q;sWL_nOF+9x2j%KgJ"
+    "Icgk#cTK3-i+=Q?*fz9bL?yqiN$}*CxZS3#^RNe9<^q$6pd<CEIQBwLSKtF0@DWFRf=t`8#5gjIVx6~`<24>~sQGsEn02kjQ>GJ72HQwvBIyjE"
+    "Egfh<KbkR^3~G{i@P~all)Hm7jwFNb1ljfN=7zO)iyf^+Q%ilpG$4vqCexU-{TT;_630W7nM~I(t61SUdef1ssS~=h4cTqmkilk#UR@kp!URs9"
+    "yM5I{-}bmq8A;$)2mgL2%$TK6Y6kbvikd|4IJ!Sj7@wigcPQ~53cZ^+`m(}5jo~HBe9<T#v(!(m%NpBIohBRm><^N4k8;B2DDY7dSYejmdeDcB"
+    ";d7f2%|+|S?7xWm+)UuQ>~xt?JY#hp3DZC|{~eXnkCx1(z+mEHbm;JHagaqm738&SMw!+4*F-WR|CoJvZ#DD^`tTPy#!-bkLeE>{(0ADG(`3*v"
+    "$f86fa2@$}q}Y$hHYwtuIpp|!#9^C8B=S?lF;9_WOhgI|A`(L<=RXxu%&%z3uePSBqCN?<52sdI(vo9laHWa-Wpi#Zl_E+#REgdK_wY|r_?{MF"
+    "&M(Uho-v8LO{R<07-cO67|TLi@QkVaX)|(sfX<w85;;yGmanMEcryKpSYD(7Pm#z2r12qv?%IOAwj`NmJVye3+3P3N<3Sqp7LmM6Y?zL`i~2l9"
+    "1IAJs^0p5u>)1=2@D(C?fm*!G8G~*dc%|=9;RjUs3Q^%i%wyE%X^#2`@!Ul-28B9imV?RmHj;US-M&n*4+SZzFiW1mhm`p;g}%y3yH%dte@$aU"
+    "=nO`)(v}>tMVQANMUgL1>ho0NVG5i~u5HQk<?v^<c!hdAK@BEz*cXXmBBQv3Ek4KzpC*>^?DT~YT@@Q7>&MW7Ry5;gcKRx@+`^H{N|Wu2#Bv+;"
+    "nM@NNqZV&agJ-D4jWh^nt{T#o(`JxkEB4qr{5%+{wXLX5YdVJ4&7cmg!n|j(twMwu@P<LOAjs2?BZXF>+K|XVns7bU7#M0@^%zeLM$m*n%^e$_"
+    "or7Uk^s~?(I}+-czj?;F<~z$nZg9Va?z9@a>_|}a^ZnKmSGm_^VNcJrz}+@yn?dSwJck{{zRF#=(+2DgSz?e0PGPq-nG$}+u+vm_Sm+v8x!pj4"
+    "dBQ@sm=z{=Z+Ev(Sm5&>@iCA3huaLCqj6T@21~p`2!8*Quo@q5AX&a`juVXK0S|_rNZ_*khwKn>Kf`XfQs7_Y`4&0OWS{2(M}Y(W%zo#v*BirZ"
+    "!fqd<8Q+t_Z<Wt+BTe{|L`sOHm_k=`*uk{rHIgYOlI4|aHkbNrq!wAB)7hBW;ge_vv|xZ`cCo;Im8kQ8Evd!GP)mD@hWtb$9wV8@NoEqQd4+gh"
+    "rWQkq;WMImkD5G5Jszt>iucfv*DCM$3evfjWCG;#k&S3Z1{aXZZPW|@&t#f1hG0K*WCTe(LaCkE>my;NJ<vy5aTjN7%x)j0)Zm;xO%3j+)V6H*"
+    "9@3ah0{2sk`@$)-hTI#X$@(EXzL<mFN-ajPDNKjnPhHy6ipeDLUrKGoZpQ~bnm8T~Yo6X4X7@_Ny)&3x?<Rr&5XA$)y+m>|HMxU00v9PrD+UZ^"
+    "REX(%5M;P+qabt+CX(-M#BgDFS`Rvz;Qre(i3DyVjT@=O!_;MLIPunyF*M*>ik%d8w&2<oP6%^0&AF6B##4`*sm(RSa5<%3#~H_wXDpdsQMu3i"
+    "all6@_5$*pK%UoA>Nx5$kqoZos5eq<aQz!8@n&E=A6w=@i$ksdkkj35Ep`~(W05;UmvEEY!?W=aXMK=(deVwuCZZ>)p;p;AoD1kgFb(iPn7@u="
+    "GIhd^m_iGN(t;al!ll%u7wPmOo)OgHrm#lGhKYiED0KvhbY)18!LwtSX+Q4uob&qddglzDMesK+rPN@SXA-rz3&Q!3+bDEMIPI3kFcNu+iwUxA"
+    "qd4FYvV4Xm-bjU4L%7a&Qi};BGL#hVBj6u_Gj-gqmCSxPIo?AQLpkK59P}y9gljm4REE%$NyLPc2e)y?YpKH|;0n%ob$CAs+(m6B|KDD@ide3y"
+    "JR6Cj)|*j@*7A&Ji|OISShkmP!Uw3v3q&$0{Df=6o>Jz0lz1WgJmzi(v)?<(_dX8#94CD_to5gSfO3OW!<FHbP>xq{*vC2JgW-JWP9GrOQDk`^"
+    "1wKe5!JdAENFJrc`zZ9*aDN^Tk#})8+nVK;u%czT$!$L6DVMp&r$Yv|(|Ms2pW`;Sd&u3Maf^}cviJYh%?^RGOQEgF^kNIV&7)pmnZLLqR9Q0J"
+    "?HYIaBH4CjdzkrtoNQlXpC6KA9{U2<#ikKQts80|`>h|*m^^a)m3-q^6*s45G*FwyTttOek-|K;8N+cSIp?QtcY`%KY|wS0crl`T^v89+wFS#<"
+    "9#-;cj-VbfY_<&*rt@#8O=P;?bRtQo3XwFVI)7N3-`!(XHdyR_(^%)VthWo(yq7-=lG}|r;sK92i9L=W*NLn(mg63GPdF?0lXckUzh1;{i(TV3"
+    "OI_nHZVMIm)G+hkfcosT4>{ozi6hr`{A)s()|qKF{<H&A9L&7Xxw?t<#__vpY_`zlZg#up{N9!JHIaMF_Owf_%JR^=d)6bKHQObwbf>@DiWM$*"
+    "i$`7PUmkO|GkjkC+DI0;$6fArgE8zjodfpfyU^b}=vr&BHp~r<;j9DLVs-KjRPMpFCdeSS4y$d2Z8&Cg%1oy!7qZ=Uyun30&Iw-z?%<>osK&RH"
+    "*^PeGWd$F5JO9{~TW!f1NAMgC_>qI|^8v0S)5DAj9kt8DS&w>jBath3k5_0DX3*+VpG&D0q>~*=XAawvGJCPzUX(kTcoIn>g)68=bCMWG66LN7"
+    "^H^~lum`8icbB==V3xB?WJ9>8Zy{gJa&lO=61hLb1c7d!%;$9AY0|lwlg5zm^=L!d@hVL@VxTZxOlJmiE$NJ7rsIeVou~l01Uq4o!K_ywo+gQ>"
+    "L-nY@TdBeW^yDKua<S(e=N_-|sLSoaSEkW`8`<bpbfOQFf=a?&452<}Y{Nr#B1oit<y`Bq*c<%Af&T12KInza@p@J|#kc%8oC&|e6@Kf>#<Ifc"
+    "zV3O0gzPl$=P%!6zWwP_`O_yn?8Bk{dnfxm#MKNYCSn51xs88#jRF?&W00SSc$z)5V@jCFn!rrToIyQ$N6hpY4|)%ayp?85VTlP5`92=;mZRBZ"
+    "H1mDOwO(zW7gUU5rbT{7;AjWR-zPptZs?!Xq!UXG*lSBpvDiy#M4-_e=0>ie)N3khP9KIb&AxP|A2S_5qlkU>W~I+tEUa`ad;K)j_y@6xPFxc)"
+    "k&8L+moD*1&Uj&vyQT{7lfeTl^#Ly6Bm2;eG+IUEhV|)=h&LTVcRsaSsENL8^-#H8?HDR-$}A>v0ar0H$Y(?xv>q${*54h#KASSf!#?7@EHTsh"
+    "_VWQB2s1OyxrZiUf0#%omK$)-3wSr&RlOL;%{=XRW-x@qUPu?J(2bShtZOidwb_gKk=AUWDzjPPR3~u8JNYe8-YIhjHTm6cJj4Y&KqO1(LQF(W"
+    "(n+FPM0Lh<#9(e>78NGZmg{KCv2dO{+eghemxAy-Tty>VL}(5h9LH|+UF$pMT2isfzs>bY3VokLPNFVd`8Swu=4<LOIHJHtZ1UTPQ&wX%TRGv^"
+    "MDPu3?7+V+3wjLG{gNF99{e|K@n;fQOpXB-oI;_qyoUeMmY1t6^fH!NEn<f6M+B9lzzJ-#*nfP21HMGPFs(SBV=kZuzcJM(36jKvXh(YnMjUWs"
+    "FdH7R(T2g)MU&I~WwnSeJm(^Z5agUMqISe7m-3xogcH$cEceTB%JW;R@K+_Hc_K{PwBs}D@Mbt?)hu*yUoqeIY;uL$e5cCT;WspX)~!BmfECu*"
+    "k7;%w&$zIf<~hs;9Ip7=sTO;ybG+9jp>ub?!#H0NB==kJwV6I{E%v#<|M`_wD!Io49I?oI{LZq_Z)n3-FL9k&zUiI8dikmM`JKBRMyBru3MHL+"
+    "jZ5hpW{N(eAv1W2U%8dP!erwcyzDubI?YJm^*5iOqGGSrywdS3G0i-0@r=QH69NVLMc2E&B7uJ@a-CPv-{&go`2|IG4r&gE9YmK9%e}+9R^b=_"
+    "^mEVpid($iJG|Gu&h=4W^D*BrSp6ql<|1{Gop{`TEHK+Zjo%fh{NbA?_F9EmuJee&<kPNjg0jG^=7p)I)1J091@>aA6M5CfEHr{Q+~q32_qfyD"
+    "?hgj@wt-@PF<ZTzk<_U~3=`R4U5Y(!FmY36-B7{Ivkr;0qY-goN}>rpD6tO9t-(eUdD#8Vbd&F!XAe4X)K-jT2y4Q$+8*C>u8Uphm*I@rX1g=b"
+    "@f3u~tFi3&J}%@+c7{G>9fCJc1QQ9X{nGWWbB=eh%2wf<0H!#Uz`LF4VuQ)O)%GRFQ~vHjr@P9t&h$Nh_bI3NivMwn5BrO6dD<mzac?+RyFN_A"
+    "e&nezuei!mgLhaoq$Q8rluZ`+xW72fZ#?2$NAscA@U&O4*#7)sdoHxdaZYoAZ@AFkoaTT1&OHtyiJ|;$Z>Cv`?RI0Gw=vZY{A@*t5q=C4&F{L}"
+    "0Fg{JnpqB}+zh@qfuHQf3j0xPH`dyav-V}FZJ1{@=6l*LVQMj&Wd>7=t(a<sd!22m-#C(29ZRuYS?&;u3}$zFgz7*rHM}F7vhEzt0dKG)1uip~"
+    "<*5-emFqd{#iTNdAng&u-QjoN=cAz-vegMJaJ_Fi%avAVamZDl<fzv$-G_*yIm@ldY%gKI-8gSoj@yZC_GOAy2qsncxyoR=A;>WVGsZiuPNBOE"
+    "W`ADvm{s{JOc37ZeBbs}|8|j|yHMC1`intgX|w0e3FoMvwi?sS^c!KKYd!ClP+QFQ`!KOG&mA7{8?RxruZM^wE1U(no_wF;gai5BSJ>|2a8ecm"
+    "|LI!pajA2R<7pqGBhA@wD_-+5W*WRx;X?j&6c>5IYpw7>3msw#@7a*Itx2X&u+eye8Mn{f=!>TDnWOpIWafKqC0>1rH5M4?Rl5!J$g0$1OE`<1"
+    "#$UGLX9I*5PnJX3W;M2Z#=Qn_D@o=+_*t7nmV|7ud+5ugu+K=Ad&FhdWoJ0i9;6n>P>1nhI<wrN4CP`5F)&=`bb@5d8H0({<JRI&+cVdm>~SPT"
+    "_T_}_S#BcPHm689;%=9QQ{mg(7p_(?lMzh56d0iG`C$dwEG%+Ym>4=-$!iveQ`CoqU_$eN!5f6;o9$*xon@ZKD(io+Z$GcR>h*4Ns<Ykdd2_8s"
+    "(DxRFDgR&=FUV^KUE!RkJmh*K+4p}w^FjMig`O0c%(0LSWe~gt>2x?<5%_uSD6$Q?rgF|!tg|_*y_5rvXRbrpVmu4Hj{n!vc}G`WW?lHX={+}%"
+    "gd{*h2%!W*??@F8EP!Bvv5wfwj5;$;SEpF`6x)mqbu44SI)VryiuB$g5L$pFkdQ)vkdTDzk8@`JU@e!rAl&==z3(~u?ERc`n&5P#wR(u1Dqy41"
+    "IIN*WV9B2W99KH~HJMeK#ukldt02f=!pI|zZd_CXW!mTY{&H>BNlzE$uuHvIqIsC7w7U~!=4%RfD4&gf0^P_<s#dMS_)(AYk&-#39NzZRJb~Ah"
+    "&(rG4Ne$+J<r0+52cB(thIcJ}slo0jKdinSQwB$MQN>!Plj=d4a;a4+d)13#^+mdcOz-V)q!WF;)=y!mr?$+QlE^?}D01b(Xhr2}^gPlgRq3G0"
+    "^oq9Yg-hS*<N8z&YJtC<k7>TX)P0(-_q9kb=_ysp{{KoX)jplnUX|#A&S<GhwNEu#u44cG|E37mX*35tr&;d(*ikiWyYg76?!2XZsuc80?^}xF"
+    "V})^tPpyt=iS}!mR%oUEtrE@CHqFyNRH9mar==>sR7EywiTZdJYK`SXl|(pJrJU9dWl*Pj6>F~!>I)s#Q`)HAvN_^jWpY7{+N=}$R_FA&Dzr=A"
+    "Yl~_;x4uPX+M;z@qIr5<-)XfLX{TOu4X8zDRi;($!Kl&8N@caqYOh!6`}C<!Yo$uGQ*AO2)e(iT+vkOrx6g9tU#UzvNxsx~UB!>OiLILHQ|+aC"
+    "l5cb+`(@|%ZJf{*9MKzG)NkDTwqM=ZtZUh<$DF(Kr7Krg(Wp@*xUx8#2zt6IV-x0~j3xI{9~Q%8S~QeneuJ3DYy{!X2<ztlm1>P+t40$|3TM=b"
+    "a!uh2-OC%A!w<TaRo;zR&y_<4S9q4EMv3IP!gviOo}@~mTD_=HqG#-1^Zq%U5*d3SgpC@-5l!Mdjb)LfkDXp|?$Q%=N<Y^c*P=hvaee5Hr8a%1"
+    "R8~lO*1zjAy(RO)+mmXUk|I9Tl`Qb|<`~NTMl}z?AnN=So6K$vr$pVnV>+Q!pZeCT9mf@9qk6DckyI($wG;DFUQjzuJL94kdv%r17c9lohY4gb"
+    "fJWK*Ycwol9sS%Dr5O5Ap+0O@Pr~ToHDy<_$YlT*)R{a_jf^H2tD}aw1F8!n8B0E+xswoQKNVp9&}$e^Ka2}>t*dMWTt_?u8O=EEpf^+K&N%L-"
+    "6C;`IDfvCRg-GtEO6DuPmBHLk5~JwOZFJ%jlK7A)`f)}#Q^0)$=uV}^6Tt&?V*=-7eg90?D~vz1P0~)~aYASHiR|uAVWW3<?b)ub)azFq@@d=*"
+    ">hxE3tB8*@i)uZ`Ufstw^(B)cdi(UiPMt}fSc>N<s%5kNd?1H9|MV=c|5rk|jdK0m^Kqv=dDES2ZX}wC?rz$ubaI)>NnK5g`eELLT#R>@NpDiQ"
+    "(v`1J0^~8BeoP>QFwW~r+SA<?ICEI7Qlmao2H$I~?pA}o)IeTQ7?qx6YtTCy$jfSzrP9CE5c+VndleqyR^IS$_DX)_tR7<wkCM%Ym(I{HSgIE&"
+    "(W4}C-KG2W*G_{mLe6-11+P~e2h@otG=t~Wl?58+B#vvjmi6l9z4b+<@u5!ZD>dl{mFhjUxVOp@kO3z~oYb9IYW1LAR-GQxT5V7o?dZ)*>PRvv"
+    "+)6I>io-}icc{IyyFT#r$Oe7wzCoM+RJn_?Oi#N*_@I_5hjm_&-9V{obyCl$S$lL;pKGH^Rphw}^E7T!3{R^<m$Ob=bXw~Ln>BzMRjD1To%m(%"
+    "_z-rgFUQ?AX8z=kY|&3@P(DVPlD<$+4rnU18pnR8lMQutPn{xMKiHtoG^!6#o^0zxor0WF6lKa`k4&LFd164=P-jlHs#S~ixf*1t5o3%PPY4QF"
+    "k=WGomDcKI_n?JvP{-WaP_A=&TG@P~CY9-F4y%ajOF!k?N@1Nk@{^L-rzG~OJsb5W)@lgV8ix6&Yh{d!aPsLwR|a4SB)QYJ9nCVYX`ELR`(>1!"
+    "cpjupn}{Nb2Hh7Jph(tg9`lvOtP3|sg#bsLV$_B1^dgsMnalkY@h7J>=5jSN+%JAsy?|WOxr|UQY7mJ)fD5{)8o}LK(iToA=sh*L29d%q^jI65"
+    "@@!?umb=sJSvF1lI*sBDJ<Li?;sf>Kd%sBr@TQLF9c|D@8pC%g<Q--6mh62R8Ul|5Cb72sy`&#C1bD{tx!-$Nn#m$9(lLFlgW9FNs#mF+)u5A_"
+    "<Ug4_>-0}8(K$7#RQvUT;BEi+^$Jq0XpX8)=k-Tz)9X&N*yz>cVFfW|)v`bB$fJnCba1!)^_<ddUQ>~$wCfe`cR{t&J}kX`UgZjPzEq_w>72<z"
+    "Pfq9ZwhDMpUHC|4IwI+B%H&I(l~Lc`P>}Bw!BH7?VKDaJr4scOENFwz+F<wpe(i6AZEg1VfZ{eNYlCbOO0r_ii@j9s_*$JPQxR2~z#5;gS*~I{"
+    "->Dm4xX<@L`dl5^?CEFw(+03cg=|p{2QHnF*LuHStgi&aBxPwL_o@%kr1FFs^t_sM3%yfvlD8;GECX2Kc`l>LjAJNQ+Ju0qJiuM7Qyi1n#skbJ"
+    "l!GkOZz$Hi^x$nmc$_V=Ddcmssy#*AtjoETzSJn|(y5op5{;)fdHgzHj^Fk)lg})=v(Rf+Q>okYIES5rcN-Bjb2A5YRFCtuju5Ir4B%OR@@-CC"
+    "D^v3>_i6VYJwXBkS*1l<uFut|7QLzUG8#lKOLUd%8^bK;!*nfEg}Y&`-m-fBe#J0Lp&V3$eyJX;(<z_I%vK&hs$P}aqjjp$AM~AeYpD)MDpMbx"
+    "P$<=!&Ne|5b9h=;FjGx>R`q&Uv-v{#%+Vxj6ph-<IWn)!YQ3epn&ryodGBBjs|!oA{u1oSd3~lIHJK7kq&>f8v!2irEp$SYd4;k`qc^`(rAoCz"
+    "JG5S(c?YxGvr=g+cK^BcwHurlI+8!AC$Fk6KdOl5-D!9iN0h?LYEg-^(XQcl8pvnvJGJ*@i(ZfvO8Vemv`P~KZJH1WWk;W<T4Sj8YB+(tJvNZU"
+    "azDRElg4P8G>rb(Gj$7PnnoJ^nd?4>JRbHr-SwC5_b~RAKVP-l39$A|9^ncGm%nt%W*`ZQr&w0cOyLJLyHB}E_i`nL<S?3Z>c>E?BcH!Ib<FB0"
+    "y9tbHkV_ACsw<Uxly0O_r{9smon&z%Bgp5dZu2STm6$>@gQ46`fS*yJWOnLvMsg?TbsJrn%~)<`BA0PY1*DNnt3Kob`nuc6sB|-!?VP(|EKvc|"
+    "c$iiNsnQZ|(sb(eI~MCM&t~q{Te@3wDAO;f*HoWlUPX`_=tm0uSf@5miEZ$%W}e>B@AVs1=qpv|4F#C5DpjdTKPra5l<jHi?<#hG`trTvS)zeh"
+    "Fa3@N@q!BYwI&hI07Bw^Xx*<Eeycjaq001=+Bv!AS)G;L7`2+fer1zP6t8HJ0_^qfuqTV0NjQL2DwWOVj(FC@xUOw#Q6~;5gk6fjvSYgy%1JdU"
+    "oZoOn`7~)HiHx9H1wKXoyQFBkutm_KTCG&8PH3(7-|Jm-J)`AnQi%pqsT_`b4>6hjZFa-j&uu@~S&d<3*z${+#1cwRf@C@mEsOK|?}S{6piKGH"
+    "YB-}9MjtZCp;gyX$ZhnZKV#|Z>CO<kcs|Fv7V{OPGKvliB!Uq{Gl2s7Gl(3FpfH*Py271qmJk_10#WqlydI(--Tbr)CD9anqM1U2tBpCtFp@9S"
+    "i*w2%iQZh0WslO`IbhH9Ty^7&N_9vjDtGQ*m1|L7`piiBM#ojAi&~>IYVuRCy?@?MDUngZ8?;)}k?s%Nz{6zGiP3~`BNKVj5=w!>zyxN{i;<oq"
+    "fH{EiFm2X)S^T?_?sdv?U+)!+DDW^1>c@6X;4(%qp0Ny|&Zjv>@|b`zbv{*&Pu@al$2pCoNge3H&**{CIW7mL5J-%Qw9fWh)u~j++&R2Q4=9#>"
+    "I;{oT=To4q+M`9T8SPM+j>+;mraNB68HEr+Kh7zSEh^xgCK1PEpI{m7V3o|@d|Xki)&_0RRxNR2$!E@3I_1<q>#{GZTJvSZg;bU(jD!9TM6p@J"
+    "sq^gA8I^0ND)f;K$+Bn-8qa<$QXz+w%?0JS3sUONI$cJCQ^hhkppHnxT#G)WX2p<CCf(hUnM+4bDT6FV(u>Jl&jq#UxquOQ9<f7?^}G~-zXssB"
+    "02EReH7jg|>O4QRL@(<-?a({^6gRpmYoz48+OH>7q7zD|P629k!hP4)^Ofpy_v7zT5^FS!H1ChjE1O7$AZ^fW!Wc)h#<EYNU6WZMs}aYrSNZhh"
+    "FFejIg!3c?Y$A=Gp0I86dLfe&dXqT}W?o>l<^{$mf{Vu&Mn<zyP1^5@U3-psHa3!LqUNRD?OcS@YPeJdM{z=v)TX~Fj?uL1|EJ&?B_s8tzrQiR"
+    "rb5>-lRTeSkK=Ya^MJc}2QZ7-o&(vhyR8<|%{;4#O!uGab`HsSq~>Ft!^g_!UUlU6x~RXZR$pkV22-g3>$P5``cVH=fZcjTKgrauXVj!k%4M};"
+    "c~DFB2c6ajI-w^O<b6r2)t|T3hxtn237ye<s@22lL5-&HtTOqxVtGM5cwMil8*6+9{E*svRl8h8yruvjs}px?hsJ1uUR9m;%Tnge$uom%v`@9N"
+    "TRM{OHIg!g@{`gzs_wk6G>j2irxYGjAMRI>&y>Vjnf_RtaA$IupJCbDMkGOUsnlS1-%1_0U%9N6WZ9dAs@Ids^C|d274ntBX;LTJW17bhURR@z"
+    "Dx4Fl)B%NYLZdmUTvCZ)Dy=GToidB>mE@EDVx_QBWBjabR1t4GgVX4+?Ri!0Db;ZAt!&a~>d-OW#6*U9z950dnD^56@;Enn#-=~_%hIu9_)t?A"
+    "&vnezFS&^;xl3b7U?S6qW&z!ZAQ<0}lu3IgQl%U&DxPX3a#30IjBUy6!2}*x0dqVxv{?VrZv8_U{7Ee`;`}OAXq8%>ls(Q<i|h3-!4F!h`Fc@v"
+    "^r*UE-kbe;%kz2fDT3c?G+T5;bM?8FX}8v?H$RWqd#=b&`!et0deNj&)M%i4lgwZJ%Rm<O8qT|F)GD>}6ql(ty(pq1?dd}w(mi3?$JOE%jV7HK"
+    "?2NGvB#Mr7C6}?xVhYbO*-xH6)TuLZ4CK7}@Q5;5s#?7$%lK?jGRI{a<8i+~tg{)x1`Q{cRC;lx`-rE<esylQGoz}t(H%!CoC4W}Xp%AJjAgd$"
+    "-0I{0%T%5`G%T`4(m}0Kt>QSRRt2cn`wH;BS8D6DOXgg(o4!)9uB|q^_WozVc734)YGeeei#o1o{#4oT+-PE%!$Rc~%3Z9`)vVVrzSnN;P&VuI"
+    "S3apa(~!zA5*QBH^dOlMca4U*f3;Dw{r+99EQ(d5f691>Pya8=ZoZ76p6N^C8cymmHY%G26*x<Nw8ALSuP|4<)RSswe+*@<cjnSwpQof^8O|4!"
+    "#4EayD8~7p8^aX-=qcV3eXM=1bZpi|Emky^FxjbCB6-cph94=E0~*M3nbO~r^%}`u%_56rpa&!9z<CWK6LXXI=3y>pIw{1H$ZT4S`4<SG&=Z!s"
+    ")djeMp(J7IVkiZyRgBkDt31nNRQgh-vPQ|oF_=xdnn+UV#AMRl{ToM5CX!8y()iS8W25{w*riNTh{onKQ$4Ym!6XuS$ki-ku4Oa8IaHN8t3B$>"
+    "X{EDMWjdsK&k1dD-^gX|hiy?TDdZ4NFOtY1iy<^BgD?isq-f^>+sV>_Zhm^iV7I4z3!N~pdW%mxEX&x{+0T<1&d<!nS=q5kPL1x*`wC&2XH`Ge"
+    "MQzkRJ*^maly$x^3ZuTyAf3+C%6!lL2w^7SOmJ520=-KX@0EVm7R!Hg=Jp+RcW&2tb$6YpJ1LB3B-is81w6<-bYzSZMJ<J8=?<IU_NGF^dDW*{"
+    "=9<pO$Zt^?3w4FwP)9DRADa}#yko{H$zYpuIWF53U>b2DHEPp*p98&ebZ1CBeaUfVwQ-S$5l139<dwbQ6+wlz`uzQv%)zu&Wm=;FPB`18c2p_K"
+    "GyMk?$|<#{Nf{i{6aLwr)dUu(8?j8H+3VXb)Tve*Ri(pf(h|?UWphknRB4O0s*CUHIHZouR}`-u85A1so;_2-lK;z~R)SZMT`@w*-ww|VOC+AL"
+    "PPsKcU6ZS69i5tDRc_g#<Z#;%5>L9TN=8@BAk>vDyG1%utr(xF#rbm_@ViHfCxaM5U4KcXMeT^EJ-F_bKmt~oB=F6lVd3V1JLBne<H9${Zii#u"
+    "eWiMJm`Wy1O2PiAh-^%$jbQ7+o5REW_i68ccC%v1Ac8P@A8Lq@{&VT3o~MpLG#{V5JoG=#D?O;rSmxe37vqgsezjcVS)^z_ubdfjS|7@8n+X1!"
+    "y6(ld$^qj21o%XeR9B4-*{lVMVwnn9<AkC{?bHd`q^O0K6eBJ4rp;5h6WF2tL~#Q<)s9AWAcP_+^a8coqGkVk9_nPiK+|6>>(-{7>O+vu>{hGO"
+    "jY@P#$CSy}8pJu@IS@h5z^lRk(^(nM@1UwQNxgiEpUa<PZ)sd1BiJQ!-1B6%?<1Dy^`K{&tChrlP30H9iJ`&Wn}Zp{^-QOW>y3Gyf12V{^aHxq"
+    "f96w4<AnNn&aqVRg!7VH^^Jm9#cdR%CY9@3y{dVNWo_iO=b=mBcESkdj=&T`d4oKRl{4BM&PHfUCz&QC@Q<*|F7zdZ;UsxCKZ0FKB$9sw!kEBz"
+    "o#BkWr90O;d9_8|sC1`91}|N>I-)Z<^z*u<9YY8>$6+iL8p&df<$HzmldHGJ*|9W2tIQG7BI6V`>71(6rX@bR2r$vfJ`FnJineW0xc@?4_-rR5"
+    "CpeoT-%}fQ?zO3qbWSOoBRZ|4KG(Jys!f$TsaMpdiHvGl9Bwq9B!+vpI)O3`A(a9yD3Nqt3<PM$1nLyec6}MxuCD^G6JT1PtL&G#z%Fy8&^m^n"
+    "^bj%TpLKnqNvrgcPU|=RWFOKBwaO-870#Qf_l$Loj>>#dXH=nLRlCQxTqjkpWv(!WaM-EY5v*0Qt77L=uO1wC%{&BSd@NLeG9_}>tIcd8=*U^w"
+    "Sz;Mft2WzHtR6Hdn@Y8FMd_rhCqAokRcVi_^O@B7T=%R_yL!-t5Z-KE6!Y6ayfRqEogpW5IpI|Jv)1Za21_M%@aa}(Vo9TrzC@EoM>^AiE(Exe"
+    "wN7|WXSJ%ePqCD1n^t=Ev_?NEloe{$ElOuWctrSdHS3~mj?t#?^&lq|#@AY}h3ddYCu^S38s}Q?(N?wT@9NJEr|1Vbpsu{BuKYvioFRHfMu0BX"
+    "1^4L`vmh*#%lSXG^D}b2#<(sYg%O}W4g4YUISR=Qtl|2=54_DD4Pk>Ol7H#Ed^Wr^tQ-5)pc=L4h(6UqRcM9IxRy|*YJI0o{_R*UaGx4|8g*Ff"
+    ")q@hXX|>kqxTGEWmnyVWX*7jbglu&ZP_3HuwX;K;bWBBT_L?&vJKIVXj(LWx`rN4hD4j2r#ghu-tioBNvs$GDr*z+>5MsHPX(6_6qTG2b{b<K5"
+    "PAH#7U2~};p2S`aAkvd7ZRW>rI~NG2z#V4h0`9>K%Jn>FHH8p{@&(}(dUqbAH%*G<_{I3JUQ{XBHL6p}qrH34$5WvcF19WTL~$+A#5wbGuX<4G"
+    "-&wXl8RylPa5@kKpKUjJtrAZ@c4tqe(rbmz|GN(twFW}V6v8R@0@-w+ox8D%HPYYzQ{D?V%ii~Tr;K-Sr&O7Yt%BbVWlnXe@*a7kbIa13r-s=x"
+    "YAk?El4ytdLCjT?ORVke!TjA%w|o?m;dNFAdSiaLBElIMd2?WeBD_~Ks>de1uP9!R9vo_HA2_1%&dS@POjc_$`xJC)OG<d>HuIeuJ)l^oAIuDU"
+    "xa}$i`?THC=HoCnZy^KOt{a@lT0}hKXmF0JsjiRu<og>n%3Li`7#-)E&^dG_f*0L!@EEadj+@h3<TdA~uEE&OEu(>#y5sPD4WvTb+iYvWQpJ!I"
+    "-R*)=8<uOjv7Q1ukQ!x-rLNTaY^Dzl>U8P*dOZH|mNG3;Hh)r{?|Lcq-4;>&S$lL!N3~4$J6+HO*F|iWW+$y_E9=yUP@amL*I-PZGwMYc*T<H%"
+    "jqpBsC`K4cW@&s)T&~vw=4v-xs@SQ&AxO2(n@%wIt1>tzn`+xOm?9DgVZXNOR@sbbgI*$>V8S!;y=YdD{o3eSj_n#b7XMKktkM}BR}y~=I}_Ke"
+    "h1#y;I;v7FQ;Do*ZS*v<&5{?opGC^x3k`Ro+DL|wfq5Qpaj$-mw_3Nxz^{3i$(~)BP8MD1$FJz-$s1$VS`zdxB$15e2F;svFU_v0j5g|LXmM-~"
+    "A1Q*JuBSw?OJ}t~QT(L+GXLF@|8Ydt%eYI|uv3Nnq<GH7uZw$#eOk?Zbm#A?R=tL3tL|XFj;Ky`I;=&`4ms$v;1_)R&xy3&F-A6yBdXo<=q<AE"
+    "`$r{XS-)!cdmVG?)IL>PE~c%Yd+%CZhfGO*C%Q}*oFo-NRdPY>Qnl%XI|pL8f?KitXgdlLW8x2UH~IXQMqR;R+SA{Y%|RaJtn%DvVO7L48p|<v"
+    "LvGb!RqAV9&b#_O8`Pggs?&cfyAU?{7LjoJCf^)8K~Yq+ZQwpl;Av$M!H=m=M3`#&wf;?E;10&Io}JEeNba^OtWu9Lni)Jn3O7@)={~W(oEtm="
+    "{e#bvZ_q*&vP!S&f<DncMNm=jV8{^_>qnn?4&V#t_Zq4C&s~p(_T?@Ha})bD+q2&d8p3i}FWiqjPqf*#w6Uzv75+Z=@I>(aOeBn96f(@~6H|p&"
+    "YdkGF>6+|^x`z>TbVWVXS%g<|L09snB6v&F_{6yprP`$wvJ09c(>#Me2Ft4q<f7{J2m_q<VXnY`>kmj>`9v#J?%m{XSgjd6qfvaUDJ)ZaS2*S?"
+    "m$WV^Q5Q6gJSY53q8}MFsE7A?VNL}xU-)#w>C0ed(59h0!R1WE?k?L_m+W4JVSakAQBSP%Tc}ojp?CF}8uYC0AxH)vxR!HVpZm0}kXl_q2SO=U"
+    "43!0Iql^k}v^7i4&GhWu0oNkxwN6D8YmO7c^ZKPF8W(MkE@-JIOLzHPq}i3+XZyUKIGxcv$RPh2E!lEC7iC=NH|a??_wlS%Z(iy3$CPbaq@{XG"
+    "nG}2fc02XDihQO~s#$!e1{vcemWOoKy-SPrgYMRT&DSQq?n#JfHfx1)*smZ*^qr1qi8gAk4(Z-Yb<Zt2ths*obmFN?x7hs}!P`p2^0j@H&P(o9"
+    "8O|>KjFpPzDUIT{O5j-~aZo+!%CA_asr*u1`CJ1j*94=#b(tTvN$*fD>9l^5y)kx{+J?9yX0ldEystLBs{|T#Ioo|3p5>>%*CaM+r4G0rc^Ss@"
+    "T&+C5QKFx8?`4jO9?LimVmIzg)~i1ax{4pvi-)*}M`_aC+`}mD<Tma=n#fFs@um84$P<Y-VB4);<D?!Uf!mnDeazK)ed(?)^C>M+0@=Kz+gYKx"
+    "e5ap0f%l$n<A82vo1SEyp5dH^VPuo@PRO~I0I_uAtVR>%4Er?W8~Y@979|=*keS$1Y<s0fQtUe&<2|+VsGk5QWJHJ}R_d_!>V7P@@t@8MVvKZQ"
+    "I?+UbkE~;`)ajR<HpX@*gJ~Sq9DZ~bk8PW~ifT<`w|+^be&x*dh>XqAU3ruj+*#I}?F!PS8~B$B*{2a~)j&RGi|+6_-C3o2H(~n}dJxJ?hA_lk"
+    "V6kL#l~+TJDj=I?jqtzcDB81MW4VQk%BBk~vOA`S&ydV7YSqDgr11!G^e35N#4?$k>cB$%n_{K%=ghw(bmFWgkwY#u%B8m_+7d~yy@T{5k3pCI"
+    "J`FnRYMnW(3Vh3A8oivb)ysLwcLAn^rm`;mquANZrb(k&q$Jm9OEr}q3}%lK$zl@S`6G8yqABk4>CH7HGL(*_Fco8Z1?fT&<*wz#u{>)@qB(qC"
+    "R*>^rrw54S_m&WGSJ($K;{6Cr=d>BG`JHBUnj1W$O5JX|Hnd-l>zqooLjP1e%X~Z1cAu-3$&}N|^qTla&0w*@c<$0OYVY)m&ew@%w`#RqA=plg"
+    "k7aJiKPLSxVS}c+!go}UFrI8|f0Xqa<2mcv>aUzxXH+nAtZ&t2*gi4akJc%nE#A~N`xVX*a;esXWHXQ&O((#k<YQ0T!vskoBDr(oJ`HpC;%>n)"
+    "WpT>?o*h`M_C(W{I^{8!AZb*{YO`vc@J$M3DpgO)Rp_0Y`Kp6a%KSUqG@tJ;^>TMA*JsZ6#m!1xpl0W$H*2f*DTWW#;`xgMs#A%3$wPQS8N8_|"
+    "zE+!T^TKwu%HD{h&b~<{;JSQQT4YmRc))w@p-d--^D1PdlOT+T@Ivf=l6Lt9q0@e2W%}MYOK0Wy?ooStZSTTxpD~zg(X`zJ4k;7sZVxI*Bt}#+"
+    "4LXd)>ckH^?|rfH0BxSK*d6xu?ham|fS;dxRHX~PIU$QwcOYhB-mVJuVm8<MOxoVGt-79cwnz0!c~@P1Lb<~@VLGL)%JYp-&0dxD^`vT}I<ZW#"
+    ")O$6VN(AOVv%N^Uu9n!ncS3{Q_mfQ)m9n|p(Ws$mc6yq>JDwv^i;`FAly>NQt<rLRr5deN7}iN1P`y4^3g4)w^GT}J+0}%;yce-Kxykp?NGa|H"
+    "`%yK{IdAh`(`v?FDw9fe=55u<azEA+Zt-MJvcEkSW!&co`ulDR%b2z}%d?MDmQ5Wr4R8!yh^Gs^nM|pM(9N}`tNgo<pf@#Y(pjIB_V=E$K{JSR"
+    "&Cke@riaCHLDsiqkdE#3xzF9Ww*N0Oc1=>PdJ{_zE~=2V8sQy;X$Q9FE17PwDM@P-!?((3t}{<h=mCYZ(Cc_}`q^ACi42lBVcUE?HPOLov$i3k"
+    "K{;$x0g()iI-d3jo%omwx}6vjIOP=6TiK>?{v7>syX#2CNFCR?b|%GgIJ_}sml{-|I8LZWOFWxyYTqd(am;&z{?2SQmd}dN7m{D`Pp(RzDnK;%"
+    "g-lPeUb$N7#4(OKujMR7Z9Lc6)XLJ=GeaLso8mW^Z4o&gb5C%A;(0?yC2iHebzV!A$5$$Mujd7gbzV~v2{iadtsL@=f}x%?DxdbG6UKm;>w|qL"
+    "*HNu>WhjOtk-twYq7UKZlItB(rdNqJX&mI~tRzxg^BW!<7QBxz?30P*#mJupo0UUP&ls3@%ygV`WpG}R9CRjY0(*ROWHPfO>ym7*im^{i+#}zP"
+    "Ws(*s=)RRxI;Dd$?aeX_JJgP&m)^hwDsaNfUfoEE8f1GTXNRv%n&4??n~v3~8*P$o)1k5Rx--=&T&ZExlABbl-Kx`Kr@!v=)2Yrm&xf_mbAxGw"
+    "G9={2lo*DPNf_Zw2_&XYb~bG)quHauoKy<GZT(rWi+c$YE>)b{WOFdv*F20?+1apDR#_Qq?ToY0_ozwTSnaIQ&aOd~>42vXY;#%c#b?q|+2nJ-"
+    "%Lp)qYK1Z<yk~NQw)u97NM20p5HxC|C0z#5tOVlN=JTlpB6zECO`sQ>Wm6P;E5jK@IQ@v>UlFaz3ACe-HrXd)UdmM8GMMh)e~@IKwI#4Scs}fy"
+    "SH)2r_H$_%yOhHT<?)HSu}lGXtF3WzwrNY>=>KF}f))pV9#QBgcn>mt&qsxS`;QVrvOBcStLy*v7#5MlMDF2c+Zh+=N(>X?zmB(=S&i>*3vqh7"
+    "WVCmCiULk<uTeOWtd4#y3VsoQI|9dK-|J<ZR!{QX!L~8JAY_g1XQyX9y0JxlSSh;$hB1&3f^@o6ugncrgdKAC-VQ}kt`LrDuxr1z!?@NnFZpb6"
+    "LTpzKYGUA7&G0U=B>20qgW6<TK<x8cE&Hruh#)rZmOu|D^HgaX>6rg!B)y5|fylon*<{c*ru3o2Z<<QAs78${Ri)~+L6O8p%?cVxDvVTy6ZCJz"
+    "G^F1C={*?rM6gwnPP(`Ghi!<dQ8IPDX*Ni$BB)mawVp*e>}=*JqA{1?5#LOd;AD*usv?&L&8hwW92+`@"
 )
 
 
@@ -686,27 +637,38 @@ class Screen:
             parts.append(ch)
         return "".join(parts) + "\x1b[0m"
 
-    def flush(self, out) -> None:
+    def changes(self) -> str:
+        """What to write so that the terminal shows the grid: the rows that differ from what it has."""
         chunks = []
         for y in range(self.height):
             text = self.row_text(y)
             if text != self.sent[y]:
                 chunks.append(f"\x1b[{y + 1};1H{text}")
                 self.sent[y] = text
-        if chunks:
-            out.write("".join(chunks))
+        return "".join(chunks)
+
+    def flush(self, out) -> None:
+        text = self.changes()
+        if text:
+            out.write(text)
             out.flush()
 
 
 # ---- the globe -----------------------------------------------------------------------------------
-def load_coast() -> list[list[tuple[float, float, float]]]:
-    """The packed lines as lists of points on the unit sphere (x east at 90°E, y north, z at 0°E 0°N)."""
+def load_coast() -> tuple[list[list[tuple[float, float, float]]], list[list[tuple[float, float, float]]]]:
+    """The packed lines as lists of points on the unit sphere (x east at 90°E, y north, z at 0°E 0°N):
+    first the coasts, then the borders between countries."""
     raw = zlib.decompress(base64.b85decode("".join(COAST)))
-    lines = []
+    coasts: list[list[tuple[float, float, float]]] = []
+    borders: list[list[tuple[float, float, float]]] = []
+    lines = coasts
     offset = 0
     while offset < len(raw):
         (count,) = struct.unpack_from("<H", raw, offset)
         offset += 2
+        if count == 0:   # the divider: borders from here on
+            lines = borders
+            continue
         lon = lat = 0
         points: list[tuple[float, float]] = []
         for _ in range(count):
@@ -723,7 +685,7 @@ def load_coast() -> list[list[tuple[float, float, float]]]:
                     points.append((before[0] + (here[0] - before[0]) * share, before[1] + (here[1] - before[1]) * share))
             points.append(here)
         lines.append([sphere(lon, lat) for lon, lat in points])
-    return lines
+    return coasts, borders
 
 
 def sphere(lon: float, lat: float) -> tuple[float, float, float]:
@@ -732,18 +694,23 @@ def sphere(lon: float, lat: float) -> tuple[float, float, float]:
 
 # Which bit of a Braille character each of its 2 x 4 dots is.
 DOT_BIT = ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))
+# Line characters by the sides of the cell a line leaves through: north 1, east 2, south 4, west 8.
+LINE_CHAR = " ╵╶╰╷│╭├╴╯─┴╮┤┬┼"
+NORTH, EAST, SOUTH, WEST = 1, 2, 4, 8
 
 
 class Globe:
-    """The Earth drawn with lines of Braille dots: its outline, coasts and borders."""
+    """The Earth drawn with lines: its outline, coasts and borders. Three ways to show them:
+    a picture with smooth lines (terminals that can show pictures), line characters, or Braille dots."""
 
     def __init__(self):
         self.lon, self.lat, self.zoom = 38.0, 22.0, 1.0
-        self.lines = load_coast()
+        self.coasts, self.borders = load_coast()
+        self.cell = (1.0, 2.0)   # width and height of one character; in pixels when the terminal tells them
 
     def radius(self, cols: int, rows: int) -> float:
-        """In dots. A character holds 2 x 4 dots and is twice as tall as wide, so dots are square."""
-        return self.zoom * 0.47 * min(cols * 2, rows * 4)
+        """In the unit of `cell`. With the default cell a character is twice as tall as wide."""
+        return self.zoom * 0.47 * min(cols * self.cell[0], rows * self.cell[1])
 
     def _turn(self) -> tuple[float, float, float, float]:
         return math.sin(self.lon * RAD), math.cos(self.lon * RAD), math.sin(self.lat * RAD), math.cos(self.lat * RAD)
@@ -757,15 +724,38 @@ class Globe:
         if y * sin_lat + z1 * cos_lat < 0.05:
             return None
         radius = self.radius(cols, rows)
-        return cols / 2 + x1 * radius / 2, rows / 2 - (y * cos_lat - z1 * sin_lat) * radius / 4
+        return cols / 2 + x1 * radius / self.cell[0], rows / 2 - (y * cos_lat - z1 * sin_lat) * radius / self.cell[1]
+
+    def paths(self, cols: int, rows: int, borders: bool = True) -> list[tuple[int, list[tuple[float, float]]]]:
+        """Everything to draw, as (kind, line of points) in the unit of `cell` (x to the right, y
+        down, from the top left corner of the area). Kind 0 is the edge of the globe, 1 a coast,
+        2 a border between countries; only what is on the near side."""
+        radius = self.radius(cols, rows)
+        cx, cy = cols * self.cell[0] / 2, rows * self.cell[1] / 2
+        sin_lon, cos_lon, sin_lat, cos_lat = self._turn()
+        steps = max(48, int(radius * 1.6))
+        found = [(0, [(cx + radius * math.cos(2 * math.pi * n / steps), cy + radius * math.sin(2 * math.pi * n / steps)) for n in range(steps + 1)])]
+        for kind, lines in ((1, self.coasts), (2, self.borders if borders else [])):
+            for points in lines:
+                run: list[tuple[float, float]] = []
+                for x, y, z in points:
+                    x1 = x * cos_lon - z * sin_lon
+                    z1 = x * sin_lon + z * cos_lon
+                    if y * sin_lat + z1 * cos_lat <= 0:   # behind the edge: the line stops here
+                        if len(run) > 1:
+                            found.append((kind, run))
+                        run = []
+                        continue
+                    run.append((cx + x1 * radius, cy - (y * cos_lat - z1 * sin_lat) * radius))
+                if len(run) > 1:
+                    found.append((kind, run))
+        return found
 
     def render(self, cols: int, rows: int) -> list[str]:
         """Rows of Braille characters, `cols` wide."""
         width, height = cols * 2, rows * 4
         dots = bytearray(width * height)
-        radius = self.radius(cols, rows)
-        cx, cy = width / 2, height / 2
-        sin_lon, cos_lon, sin_lat, cos_lat = self._turn()
+        to_x, to_y = 2 / self.cell[0], 4 / self.cell[1]
 
         def line(x0: int, y0: int, x1: int, y1: int) -> None:
             dx, dy = abs(x1 - x0), -abs(y1 - y0)
@@ -784,27 +774,13 @@ class Globe:
                     err += dx
                     y0 += sy
 
-        # The edge of the globe.
-        steps = max(24, int(radius * 6.3))
-        for n in range(steps):
-            angle = 2 * math.pi * n / steps
-            px, py = int(cx + radius * math.cos(angle)), int(cy + radius * math.sin(angle))
-            if 0 <= px < width and 0 <= py < height:
-                dots[py * width + px] = 1
-        # Coasts and borders on the near side.
-        for points in self.lines:
+        for _kind, path in self.paths(cols, rows):
             before = None
-            for x, y, z in points:
-                x1 = x * cos_lon - z * sin_lon
-                z1 = x * sin_lon + z * cos_lon
-                if y * sin_lat + z1 * cos_lat <= 0:
-                    before = None
-                    continue
-                here = (int(cx + x1 * radius), int(cy - (y * cos_lat - z1 * sin_lat) * radius))
-                if before is not None and (abs(here[0] - before[0]) < width and abs(here[1] - before[1]) < height):
-                    if (before[0] >= 0 or here[0] >= 0) and (before[0] < width or here[0] < width) and \
-                            (before[1] >= 0 or here[1] >= 0) and (before[1] < height or here[1] < height):
-                        line(before[0], before[1], here[0], here[1])
+            for x, y in path:
+                here = (int(x * to_x), int(y * to_y))
+                if before is not None and (before[0] >= 0 or here[0] >= 0) and (before[0] < width or here[0] < width) and \
+                        (before[1] >= 0 or here[1] >= 0) and (before[1] < height or here[1] < height):
+                    line(before[0], before[1], here[0], here[1])
                 before = here
         out = []
         for row in range(rows):
@@ -821,6 +797,174 @@ class Globe:
                 chars.append(chr(0x2800 + bits) if bits else " ")
             out.append("".join(chars))
         return out
+
+    def render_lines(self, cols: int, rows: int) -> list[str]:
+        """Rows of line characters (─ │ ╭ ╮ ╰ ╯ …), `cols` wide: every character shows through
+        which of its sides the lines pass, so neighbouring characters join into unbroken strokes."""
+        sides = bytearray(cols * rows)
+        to_x, to_y = 1 / self.cell[0], 1 / self.cell[1]
+
+        def leave(col: int, row: int, side: int) -> None:
+            if 0 <= col < cols and 0 <= row < rows:
+                sides[row * cols + col] |= side
+
+        def cross(x0: float, y0: float, x1: float, y1: float, depth: int = 0) -> None:
+            """Marks the sides crossed on the way from one point to the next."""
+            c0, r0, c1, r1 = math.floor(x0), math.floor(y0), math.floor(x1), math.floor(y1)
+            if c0 == c1 and r0 == r1:
+                return
+            if abs(c1 - c0) + abs(r1 - r0) > 1 and depth < 12:   # more than one side at once: halve the step
+                xm, ym = (x0 + x1) / 2, (y0 + y1) / 2
+                cross(x0, y0, xm, ym, depth + 1)
+                cross(xm, ym, x1, y1, depth + 1)
+                return
+            if c1 != c0:
+                step = 1 if c1 > c0 else -1
+                leave(c0, r0, EAST if step > 0 else WEST)
+                leave(c0 + step, r0, WEST if step > 0 else EAST)
+                c0 += step
+            if r1 != r0:
+                step = 1 if r1 > r0 else -1
+                leave(c0, r0, SOUTH if step > 0 else NORTH)
+                leave(c0, r0 + step, NORTH if step > 0 else SOUTH)
+
+        # Borders only when zoomed in: at the size of the whole globe they would fill it with junctions.
+        for _kind, path in self.paths(cols, rows, borders=self.radius(cols, rows) / self.cell[0] >= 70):
+            before = None
+            for x, y in path:
+                here = (x * to_x, y * to_y)
+                if before is not None and (before[0] >= 0 or here[0] >= 0) and (before[0] < cols or here[0] < cols) and \
+                        (before[1] >= 0 or here[1] >= 0) and (before[1] < rows or here[1] < rows):
+                    cross(before[0], before[1], here[0], here[1])
+                before = here
+        return ["".join(LINE_CHAR[sides[row * cols + col]] for col in range(cols)) for row in range(rows)]
+
+    def picture(self, cols: int, rows: int, scale: float = 1.0) -> tuple[int, int, bytearray]:
+        """The same lines as a picture: width, height and one byte per pixel (how much of the pixel
+        a line covers). `cell` must hold the size of a character in pixels; `scale` shrinks the picture."""
+        width, height = max(1, int(cols * self.cell[0] * scale)), max(1, int(rows * self.cell[1] * scale))
+        cover = bytearray(width * height)
+        fine = max(1.0, min(self.cell[0] * scale / 9.0, 2.5))   # thicker lines where a character has many pixels
+        large = self.radius(cols, rows) * scale > 220   # on a small globe the map's points are already closer than a pixel
+        for kind, path in self.paths(cols, rows):
+            points = [(x * scale, y * scale) for x, y in path]
+            if kind and large:               # coasts and borders: round off the corners of the coarse map data
+                points = smooth(points)
+            thick, most = ((1.7, 255), (1.3, 255), (1.0, 120))[kind]   # borders are thinner and fainter than coasts
+            before = points[0]
+            last = len(points) - 1
+            for place, here in enumerate(points):
+                # A step shorter than a pixel adds nothing: wait for the next point (the last one is always drawn).
+                if place and (place == last or abs(here[0] - before[0]) + abs(here[1] - before[1]) >= 1.0):
+                    stroke(cover, width, height, before[0], before[1], here[0], here[1], thick * fine, most)
+                    before = here
+        return width, height, cover
+
+
+def smooth(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Cuts every corner of a line once (Chaikin), which turns a chain of straight pieces into a curve."""
+    if len(points) < 3:
+        return points
+    out = [points[0]]
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        out.append((x0 * 0.75 + x1 * 0.25, y0 * 0.75 + y1 * 0.25))
+        out.append((x0 * 0.25 + x1 * 0.75, y0 * 0.25 + y1 * 0.75))
+    out.append(points[-1])
+    return out
+
+
+def stroke(cover: bytearray, width: int, height: int, x0: float, y0: float, x1: float, y1: float, thick: float, most: int = 255) -> None:
+    """Draws one straight piece with soft edges: every pixel gets the share of it the line covers
+    (`most` where it is fully covered)."""
+    dx, dy = x1 - x0, y1 - y0
+    half = thick / 2
+    if abs(dx) >= abs(dy):
+        if x0 > x1:
+            x0, y0, x1, y1 = x1, y1, x0, y0
+        slope = dy / dx if dx else 0.0
+        reach = half * math.sqrt(1 + slope * slope)   # the line's height where a column cuts it
+        first, last = max(0, int(x0)), min(width - 1, math.ceil(x1) - 1)
+        y = y0 + slope * (first + 0.5 - x0)
+        for px in range(first, last + 1):
+            low = int(y - reach - 0.5)
+            for py in range(max(0, low), min(height - 1, low + int(reach * 2) + 2) + 1):
+                share = reach + 0.5 - abs(py + 0.5 - y)
+                if share > 0:
+                    value = most if share >= 1 else int(share * most)
+                    at = py * width + px
+                    if value > cover[at]:
+                        cover[at] = value
+            y += slope
+    else:
+        if y0 > y1:
+            x0, y0, x1, y1 = x1, y1, x0, y0
+        slope = dx / dy
+        reach = half * math.sqrt(1 + slope * slope)
+        first, last = max(0, int(y0)), min(height - 1, math.ceil(y1) - 1)
+        x = x0 + slope * (first + 0.5 - y0)
+        for py in range(first, last + 1):
+            low = int(x - reach - 0.5)
+            base = py * width
+            for px in range(max(0, low), min(width - 1, low + int(reach * 2) + 2) + 1):
+                share = reach + 0.5 - abs(px + 0.5 - x)
+                if share > 0:
+                    value = most if share >= 1 else int(share * most)
+                    if value > cover[base + px]:
+                        cover[base + px] = value
+            x += slope
+
+
+PICTURE_ID = 7717   # the number this program gives its one picture in the terminal
+
+
+def picture_commands(x: int, y: int, cols: int, rows: int, width: int, height: int, cover: bytearray) -> str:
+    """What to write to a terminal that speaks the Kitty graphics protocol (Kitty, Ghostty, …) to
+    show the picture at a character position, stretched over cols x rows characters and under
+    the text. White where a line is, see-through elsewhere. An earlier picture is replaced."""
+    pixels = bytearray(b"\xff\xff\xff\x00" * (width * height))
+    pixels[3::4] = cover
+    data = base64.b64encode(zlib.compress(bytes(pixels), 1)).decode("ascii")
+    head = f"a=T,f=32,o=z,i={PICTURE_ID},p=1,s={width},v={height},c={cols},r={rows},z=-1,C=1,q=2"
+    parts = [f"\x1b[{y + 1};{x + 1}H"]
+    for start in range(0, len(data), 4096):
+        more = 1 if start + 4096 < len(data) else 0
+        parts.append(f"\x1b_G{head + ',' if start == 0 else ''}m={more};{data[start:start + 4096]}\x1b\\")
+    return "".join(parts)
+
+
+PICTURE_OFF = f"\x1b_Ga=d,d=I,i={PICTURE_ID},q=2\x1b\\"
+
+
+def cell_pixels(out) -> tuple[float, float] | None:
+    """The size of one character in pixels, when the terminal tells the size of its window."""
+    try:
+        import fcntl
+        import termios
+        rows, cols, x_pixels, y_pixels = struct.unpack("HHHH", fcntl.ioctl(out.fileno(), termios.TIOCGWINSZ, b"\0" * 8))
+    except (ImportError, OSError, ValueError, AttributeError, struct.error):
+        return None
+    if not (rows and cols and x_pixels and y_pixels):
+        return None
+    return x_pixels / cols, y_pixels / rows
+
+
+def picture_cell(fd: int, out, wait: float = 0.5) -> tuple[float, float] | None:
+    """The size of one character in pixels when this terminal can show pictures, else None.
+    Asks the terminal (a picture question, then a question every terminal answers) and waits
+    for the answers; the terminal must not echo and must hand over single keys."""
+    cell = cell_pixels(out)
+    if cell is None:
+        return None
+    out.write("\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[c")
+    out.flush()
+    answer = b""
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline and not re.search(rb"\x1b\[\?[0-9;]*c", answer):
+        ready, _, _ = select.select([fd], [], [], max(0.0, deadline - time.monotonic()))
+        if not ready:
+            break
+        answer += os.read(fd, 256)
+    return cell if b"_Gi=31;OK" in answer else None
 
 
 def move_on(plane: dict, now: float, frozen: bool) -> tuple[float, float]:
@@ -1228,6 +1372,9 @@ class App:
         self.show_server = bool(config.get("show_server"))
         self.voice_kind = str(config.get("voice_kind") or "auto")   # auto, a server voice's id, or device
         self.no_sound_until = 0.0       # until then the Voice row says that the selected item has no reading yet
+        self.globe_want = str(config.get("globe") or "auto")   # auto, picture, lines or dots
+        self.picture_cell: tuple[float, float] | None = None    # a character's size in pixels, when the terminal shows pictures
+        self.picture: tuple[int, int, int, int] | None = None   # where this frame wants the globe's picture (x, y, columns, rows)
         self.mode = 1                   # 0 briefing, 1 reports, 2 conflicts
         self.pick = [0, 0, 0]           # selected row of the reports and conflicts lists
         self.list_top = [0, 0, 0]
@@ -1268,7 +1415,7 @@ class App:
 
     def remember(self) -> None:
         self.config.update({"lang": self.lang, "voice": self.voice.on, "planes": self.show_planes, "rotate": self.rotate,
-                            "voice_kind": self.voice_kind})
+                            "voice_kind": self.voice_kind, "globe": self.globe_want})
         save_config(self.config)
 
     # -- alerts --
@@ -1483,11 +1630,25 @@ class App:
         return []
 
     # -- drawing: the globe --
+    def globe_kind(self) -> str:
+        """How the globe is drawn now: as a picture where the terminal can show one, else with line
+        characters; Braille dots only when asked for."""
+        if self.globe_want in ("lines", "dots"):
+            return self.globe_want
+        return "picture" if self.picture_cell else "lines"
+
     def draw_globe(self, screen: Screen, x0: int, y0: int, cols: int, rows: int, now: float, labels: bool) -> None:
         if cols < 4 or rows < 2:
             return
-        for row, text in enumerate(self.globe.render(cols, rows)):
-            screen.put(x0, y0 + row, text, NORMAL)
+        kind = self.globe_kind()
+        if kind == "picture":
+            # The lines are a picture under the text; the characters of the area stay empty except for marks and names.
+            self.globe.cell = self.picture_cell or (1.0, 2.0)
+            self.picture = (x0, y0, cols, rows)
+        else:
+            self.globe.cell = (1.0, 2.0)
+            for row, text in enumerate(self.globe.render_lines(cols, rows) if kind == "lines" else self.globe.render(cols, rows)):
+                screen.put(x0, y0 + row, text, NORMAL)
         data = self.data
         if not data:
             return
@@ -1506,7 +1667,7 @@ class App:
                     ahead = self.globe.project(lon + math.sin(heading * RAD) * 0.5 / max(0.2, math.cos(lat * RAD)),
                                                lat + math.cos(heading * RAD) * 0.5, cols, rows)
                     if ahead:
-                        angle = math.degrees(math.atan2(ahead[0] - here[0], -(ahead[1] - here[1]) * 2)) % 360
+                        angle = math.degrees(math.atan2(ahead[0] - here[0], -(ahead[1] - here[1]) * self.globe.cell[1] / self.globe.cell[0])) % 360
                         glyph = ARROWS[int((angle + 22.5) // 45) % 8]
                 screen.put(x0 + int(here[0]), y0 + int(here[1]), glyph, BOLD_REVERSE if plane.get("emergency") else DIM if frozen else BOLD)
         hot: dict[str, list] = {}
@@ -1776,6 +1937,7 @@ class App:
         """Lays the parts out for the size of the terminal."""
         screen.clear()
         self.single = False
+        self.picture = None
         width, height = screen.width, screen.height
         if width < 30 or height < 8:
             screen.put(0, 0, clip(f"Renbode: {self.t(self.state)}", width), BOLD)
@@ -1983,8 +2145,11 @@ def run(app: App, once: tuple[int, int] | None) -> None:
     signal.signal(signal.SIGWINCH, lambda *_: resized.set())
     threading.Thread(target=app.poll, daemon=True).start()
     out.write("\x1b[?1049h\x1b[?25l\x1b[?7l")
+    shown = None   # the picture of the globe the terminal has now: where, how big, and the globe's position
     try:
         tty.setcbreak(fd)
+        if app.globe_want in ("auto", "picture"):
+            app.picture_cell = picture_cell(fd, out)
         size = shutil.get_terminal_size()
         screen = Screen(size.columns, size.lines)
         last = time.monotonic()
@@ -1996,6 +2161,10 @@ def run(app: App, once: tuple[int, int] | None) -> None:
                 screen = Screen(size.columns, size.lines)
                 out.write("\x1b[2J")
                 drawn_second = -1
+                if app.picture_cell:   # a character may have another size now; clearing the screen took the picture away
+                    app.picture_cell = cell_pixels(out) or app.picture_cell
+                    out.write(PICTURE_OFF)
+                    shown = None
             moving = bool(app.target) or (app.rotate and time.time() >= app.hold_until)
             ready, _, _ = select.select([fd], [], [], 0.12 if moving else 0.25)
             dirty = False
@@ -2016,13 +2185,29 @@ def run(app: App, once: tuple[int, int] | None) -> None:
                 drawn_second = int(now)
                 with app.lock:
                     app.draw(screen, now)
+                    globe = app.globe
+                    wanted = None if app.picture is None else (app.picture, round(globe.lon, 2), round(globe.lat, 2), round(globe.zoom, 3), globe.cell)
+                    drawing = ""
+                    if wanted != shown:
+                        if app.picture is None:
+                            drawing = PICTURE_OFF
+                        else:
+                            x, y, cols, rows = app.picture
+                            # No more pixels than are worth sending many times a second; the terminal stretches the rest.
+                            scale = min(1.0, 1400 / (cols * globe.cell[0]), 1400 / (rows * globe.cell[1]))
+                            drawing = picture_commands(x, y, cols, rows, *globe.picture(cols, rows, scale))
+                        shown = wanted
                 if app.bell:
                     app.bell = False
                     out.write("\a")
-                screen.flush(out)
+                text = screen.changes()
+                if drawing or text:
+                    # Picture and text change in one step where the terminal can do that (others ignore the request).
+                    out.write("\x1b[?2026h" + drawing + text + "\x1b[?2026l")
+                    out.flush()
     finally:
         termios.tcsetattr(fd, termios.TCSADRAIN, saved)
-        out.write("\x1b[?7h\x1b[?25h\x1b[?1049l")
+        out.write((PICTURE_OFF if app.picture_cell else "") + "\x1b[?7h\x1b[?25h\x1b[?1049l")
         out.flush()
         app.link.close()
 
@@ -2218,6 +2403,9 @@ def main() -> int:
     parser.add_argument("--lang", choices=LANGS, help="language (remembered; default: from the system, else English)")
     parser.add_argument("--voice", action="store_true", help="read breaking reports aloud (remembered; the v key switches it)")
     parser.add_argument("--show-server", action="store_true", help="show the server's address on the screen (hidden otherwise)")
+    parser.add_argument("--globe", choices=("auto", "picture", "lines", "dots"),
+                        help="how the globe is drawn (remembered): auto = a picture with smooth lines where the terminal can show "
+                             "pictures (Kitty graphics: Ghostty, Kitty, …), else line characters; lines = line characters; dots = Braille dots")
     parser.add_argument("--once", metavar="COLSxROWS", help="draw one frame of that size to standard output and exit")
     parser.add_argument("--colors", help=argparse.SUPPRESS)  # accepted for old command lines; there are no colours any more
     parser.add_argument("--version", action="version", version=f"renbode {VERSION}")
@@ -2270,7 +2458,9 @@ def main() -> int:
         return check_sound(link, lang, config)
     app = App(link, config, lang, bool(args.voice or config.get("voice")))
     app.show_server = app.show_server or args.show_server
-    if args.lang or args.voice:
+    if args.globe:
+        app.globe_want = args.globe
+    if args.lang or args.voice or args.globe:
         app.remember()
     try:
         run(app, once)

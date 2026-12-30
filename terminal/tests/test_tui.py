@@ -64,10 +64,11 @@ class TextTests(unittest.TestCase):
 
 class GlobeTests(unittest.TestCase):
     def test_coast_data_unpacks(self):
-        lines = tui.load_coast()
-        self.assertGreater(len(lines), 200)
-        self.assertGreater(sum(len(line) for line in lines), 7000)
-        for x, y, z in lines[0][:5]:
+        coasts, borders = tui.load_coast()
+        self.assertGreater(len(coasts), 100)
+        self.assertGreater(len(borders), 100)
+        self.assertGreater(sum(len(line) for line in coasts) + sum(len(line) for line in borders), 7000)
+        for x, y, z in coasts[0][:5] + borders[0][:5]:
             self.assertAlmostEqual(x * x + y * y + z * z, 1.0, delta=1e-9)
 
     def test_centre_projects_to_the_middle_and_far_side_is_hidden(self):
@@ -89,6 +90,130 @@ class GlobeTests(unittest.TestCase):
         self.assertGreater(sum(ch != " " for row in first for ch in row), 80)
         globe.lon += 90
         self.assertNotEqual(globe.render(40, 20), first)
+
+    def test_line_characters_join_into_unbroken_strokes(self):
+        globe = tui.Globe()
+        for cols, rows in ((64, 30), (40, 20), (23, 9)):
+            grid = globe.render_lines(cols, rows)
+            self.assertEqual((len(grid), {len(row) for row in grid}), (rows, {cols}))
+            self.assertTrue(all(ch in tui.LINE_CHAR for row in grid for ch in row))
+            self.assertFalse(any(0x2800 <= ord(ch) <= 0x28FF for row in grid for ch in row))   # no dots
+            sides = [[tui.LINE_CHAR.index(ch) for ch in row] for row in grid]
+            for r in range(rows):
+                for c in range(cols):
+                    # A stroke that leaves a character through one side enters its neighbour through the facing side.
+                    if c + 1 < cols:
+                        self.assertEqual(bool(sides[r][c] & tui.EAST), bool(sides[r][c + 1] & tui.WEST), (cols, rows, r, c))
+                    if r + 1 < rows:
+                        self.assertEqual(bool(sides[r][c] & tui.SOUTH), bool(sides[r + 1][c] & tui.NORTH), (cols, rows, r, c))
+        whole = globe.render_lines(64, 30)
+        self.assertGreater(sum(ch != " " for row in whole for ch in row), 150)
+        self.assertEqual(whole[0].strip()[0] + whole[0].strip()[-1], "╭╮")      # the round edge of the globe
+        self.assertEqual(whole[-1].strip()[0] + whole[-1].strip()[-1], "╰╯")
+        globe.lon += 90
+        self.assertNotEqual(globe.render_lines(64, 30), whole)
+        # Country borders join only when zoomed in, so that the whole globe stays a few clear strokes.
+        globe.lon, globe.lat = 15.0, 50.0
+        far = sum(ch != " " for row in globe.render_lines(64, 30) for ch in row)
+        self.assertEqual(far, sum(ch != " " for row in ["".join(tui.LINE_CHAR[0] if False else ch for ch in row) for row in globe.render_lines(64, 30)] for ch in row))
+        with_borders = len([1 for kind, _ in globe.paths(64, 30) if kind == 2])
+        without = len([1 for kind, _ in globe.paths(64, 30, borders=False) if kind == 2])
+        self.assertGreater(with_borders, 0)
+        self.assertEqual(without, 0)
+
+    def test_a_straight_stroke_covers_its_pixels_softly(self):
+        cover = bytearray(20 * 9)
+        tui.stroke(cover, 20, 9, 2.0, 4.5, 18.0, 4.5, 1.0)          # a level line through the middle of row 4
+        self.assertEqual([cover[4 * 20 + x] for x in (1, 2, 10, 17, 18)], [0, 255, 255, 255, 0])
+        self.assertEqual(max(cover[3 * 20 + x] for x in range(20)), 0)
+        cover = bytearray(20 * 9)
+        tui.stroke(cover, 20, 9, 2.0, 5.0, 18.0, 5.0, 1.0)          # on the line between two rows: half of each
+        self.assertEqual((cover[4 * 20 + 10], cover[5 * 20 + 10]), (127, 127))
+        cover = bytearray(20 * 9)
+        tui.stroke(cover, 20, 9, 10.5, -5.0, 10.5, 30.0, 1.0, most=120)   # upright, beyond both edges, fainter
+        self.assertEqual([cover[y * 20 + 10] for y in (0, 4, 8)], [120, 120, 120])
+        self.assertEqual(cover[4 * 20 + 9], 0)
+
+    def test_the_picture_has_the_same_lines_at_the_size_of_the_characters(self):
+        globe = tui.Globe()
+        globe.cell = (8.0, 16.0)
+        width, height, cover = globe.picture(40, 20)
+        self.assertEqual((width, height, len(cover)), (320, 320, 320 * 320))
+        drawn = sum(1 for value in cover if value)
+        self.assertGreater(drawn, 2500)
+        self.assertLess(drawn, 320 * 320 // 6)                          # lines, not areas
+        self.assertEqual(max(cover), 255)
+        self.assertEqual(cover[160 * 320 + 2], 0)                       # outside the globe nothing is drawn
+        # A place sits at the same spot in the picture as its mark in the text.
+        col, row = globe.project(globe.lon, globe.lat, 40, 20)
+        self.assertEqual((round(col * 8), round(row * 16)), (160, 160))
+        col, row = globe.project(globe.lon + 60, globe.lat, 40, 20)
+        self.assertTrue(0 < col * 8 < 320 and 0 < row * 16 < 320)
+        half_width, half_height, half = globe.picture(40, 20, 0.5)
+        self.assertEqual((half_width, half_height), (160, 160))
+        self.assertGreater(sum(1 for value in half if value), 1000)
+        globe.lon += 40
+        self.assertNotEqual(globe.picture(40, 20)[2], cover)
+
+    def test_picture_commands_carry_the_picture_whole(self):
+        import base64
+        import zlib
+        cover = bytearray(range(256)) * 300                              # 320 x 240
+        text = tui.picture_commands(4, 2, 40, 15, 320, 240, cover)
+        self.assertTrue(text.startswith("\x1b[3;5H\x1b_Ga=T,f=32,o=z,"))   # the cursor goes to row 3, column 5 first
+        parts = re.findall("\x1b_G([^;]*);([^\x1b]*)\x1b\\\\", text)
+        self.assertGreater(len(parts), 0)
+        head = dict(pair.split("=") for pair in parts[0][0].split(","))
+        self.assertEqual({key: head[key] for key in ("s", "v", "c", "r", "z", "q", "C", "i")},
+                         {"s": "320", "v": "240", "c": "40", "r": "15", "z": "-1", "q": "2", "C": "1", "i": str(tui.PICTURE_ID)})
+        self.assertTrue(all(len(data) <= 4096 for _, data in parts))
+        self.assertEqual([keys.split(",")[-1] for keys, _ in parts], ["m=1"] * (len(parts) - 1) + ["m=0"])
+        pixels = zlib.decompress(base64.b64decode("".join(data for _, data in parts)))
+        self.assertEqual(len(pixels), 320 * 240 * 4)
+        self.assertEqual(pixels[3::4], bytes(cover))                     # how much a pixel is covered is how see-through it is
+        self.assertEqual(set(pixels[0::4]) | set(pixels[1::4]) | set(pixels[2::4]), {255})   # white only
+        self.assertIn(f"i={tui.PICTURE_ID}", tui.PICTURE_OFF)
+
+    def test_the_terminal_is_asked_whether_it_shows_pictures(self):
+        import fcntl
+        import pty
+        import struct
+        import termios
+        import threading
+        import tty
+
+        def ask(reply, pixels=(1200, 800)):
+            master, slave = pty.openpty()
+            try:
+                fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, *pixels))
+                tty.setcbreak(slave)
+                asked = []
+
+                def terminal():
+                    try:
+                        asked.append(os.read(master, 256))
+                        if reply:
+                            os.write(master, reply)
+                    except OSError:   # nothing was asked and the terminal was closed
+                        pass
+
+                thread = threading.Thread(target=terminal, daemon=True)
+                thread.start()
+                with os.fdopen(os.dup(slave), "w") as out:
+                    found = tui.picture_cell(slave, out, wait=1.0)
+                thread.join(2)
+                return found, b"".join(asked)
+            finally:
+                os.close(master)
+                os.close(slave)
+
+        found, asked = ask(b"\x1b_Gi=31;OK\x1b\\\x1b[?62;4c")
+        self.assertEqual(found, (10.0, 20.0))                            # 1200 x 800 pixels for 120 x 40 characters
+        self.assertIn(b"\x1b_Gi=31,", asked)
+        self.assertTrue(asked.endswith(b"\x1b[c"))
+        self.assertIsNone(ask(b"\x1b[?62;4c")[0])                        # answers, but knows no pictures
+        self.assertIsNone(ask(b"")[0])                                   # answers nothing at all
+        self.assertIsNone(ask(b"\x1b_Gi=31;OK\x1b\\\x1b[?62c", pixels=(0, 0))[0])   # does not tell its size in pixels
 
     def test_aircraft_moves_along_its_heading(self):
         stamp = datetime(2026, 12, 30, 6, 0, tzinfo=timezone.utc)
@@ -505,7 +630,9 @@ class OneFrameTests(unittest.TestCase):
             self.assertIn("Strike reported near the border", plain)     # the publisher's own headline in the detail
             self.assertIn("실시간", plain)
             self.assertIn("수단", plain)
-            self.assertTrue(any(0x2800 < ord(ch) <= 0x28FF for ch in plain), "no globe was drawn")
+            self.assertFalse(any(0x2800 <= ord(ch) <= 0x28FF for ch in plain), "the globe is drawn with lines, not dots")
+            top = plain.split("\n")[1:10]
+            self.assertTrue(any(ch in "╯╰┬┴┼" for row in top for ch in row[2:60]), "no globe was drawn")
             self.assertIn("╭─ 보도 (1) ", plain)
 
     def test_small_terminal_drops_the_globe_but_keeps_the_news(self):
