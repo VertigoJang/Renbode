@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -227,6 +228,188 @@ class ServerVoiceTests(unittest.TestCase):
         self.assertFalse(app.voice._play(app.link.source, "audio/alerts/missing.f1.ko.mp3"))
         app.voice.players = [("false", [], ("mp3", "wav"))]   # a player that fails: the caller reads the text instead
         self.assertFalse(app.voice._play(app.link.source, "audio/alerts/a.f1.ko.mp3"))
+
+
+    def test_a_voice_can_be_tried_at_any_time(self):
+        tests = [{"id": "f1", "languages": ["ko", "en"], "test": {"ko": "audio/test/t.f1.ko.mp3", "en": "audio/test/t.f1.en.mp3"}},
+                 {"id": "m1", "languages": ["ko", "en"], "test": {"ko": "audio/test/t.m1.ko.mp3"}},
+                 {"id": "gemini", "languages": ["ko"]}]
+        spoken = {"audio": {"gemini": {"ko": "audio/alerts/a.gemini.ko.wav"}}}
+
+        def app(kind="auto", alerts=(), **more):
+            made = self.app(kind=kind, **more)
+            made.data = {"voices": tests, "alerts": list(alerts)}
+            return made
+
+        self.assertTrue(app().voice.can_play("audio/test/t.f1.ko.mp3"))
+        self.assertFalse(app().voice.can_play("audio/other/t.f1.ko.mp3"))
+        self.assertEqual(app().trial_sound(), "audio/test/t.f1.ko.mp3")               # no alert is needed
+        self.assertEqual(app(kind="m1").trial_sound(), "audio/test/t.m1.ko.mp3")
+        self.assertEqual(app(kind="gemini", alerts=[spoken]).trial_sound(), "audio/alerts/a.gemini.ko.wav")  # no sentence yet: an alert in that voice
+        self.assertEqual(app(kind="gemini").trial_sound(), "audio/test/t.f1.ko.mp3")  # else another server voice
+        self.assertEqual(app(kind="m1", lang="en").trial_sound(), "audio/test/t.f1.en.mp3")
+        self.assertIsNone(app(kind="device").trial_sound())
+        self.assertIsNone(app(players=False).trial_sound())
+        # Switching the voice on, or choosing another one, is heard at once in that voice.
+        one = app()
+        heard = []
+        one.voice.play = lambda source, path, instead: heard.append((path, [lang for _, lang in instead]))
+        one.key("v")
+        self.assertTrue(one.voice.on)
+        one.key("s")
+        one.key("s")
+        self.assertEqual(heard, [("audio/test/t.f1.ko.mp3", ["ko"]), ("audio/test/t.f1.ko.mp3", ["ko"]), ("audio/test/t.m1.ko.mp3", ["ko"])])
+        self.assertEqual(one.voice_kind, "m1")
+
+    def test_why_a_file_was_not_heard_is_kept(self):
+        app = self.app()
+        folder = Path(self.tmp.name) / "data" / "audio" / "test"
+        folder.mkdir(parents=True)
+        (folder / "t.f1.ko.mp3").write_bytes(b"x" * 2000)
+        self.assertTrue(app.voice._play(app.link.source, "audio/test/t.f1.ko.mp3"))
+        self.assertIsNone(app.voice.problem)
+        self.assertFalse(app.voice._play(app.link.source, "audio/test/missing.f1.ko.mp3"))
+        self.assertEqual(app.voice.problem, ("fetch", ""))
+        app.voice.players = [("false", [], ("mp3", "wav"))]
+        self.assertFalse(app.voice._play(app.link.source, "audio/test/t.f1.ko.mp3"))
+        self.assertEqual(app.voice.problem, ("play", "false"))
+        app.voice.on = True
+        app.data = {**app.link.source.load_all(), "voices": self.VOICES}
+        self.assertIn("false 재생 실패", " ".join(str(value) for _, value, _ in app.telemetry(time.time())))
+        app.voice.players = [("false", [], ("mp3", "wav")), ("true", [], ("mp3", "wav"))]   # the next program is tried
+        self.assertTrue(app.voice._play(app.link.source, "audio/test/t.f1.ko.mp3"))
+        self.assertIsNone(app.voice.problem)
+
+
+class SoundCheckTests(unittest.TestCase):
+    MP3 = b"ID3" + b"\x00" * 3000
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        sample_folder(self.tmp.name)
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        self.log = self.root / "played.log"
+        self.old_path = os.environ.get("PATH", "")
+        os.environ["PATH"] = str(self.bin)
+        self.addCleanup(os.environ.__setitem__, "PATH", self.old_path)
+        os.environ["XDG_CACHE_HOME"] = str(self.root / "cache")
+        self.addCleanup(os.environ.pop, "XDG_CACHE_HOME", None)
+
+    def player(self, name, code=0, says=""):
+        file = self.bin / name
+        file.write_text(f"#!{sys.executable}\nimport sys\nopen({str(self.log)!r}, 'a').write({name!r} + ' ' + sys.argv[-1].rsplit('.', 1)[-1] + '\\n')\n"
+                        f"print({says!r}, file=sys.stderr)\nsys.exit({code})\n")
+        file.chmod(0o755)
+
+    def server(self, voices, alerts=(), files=()):
+        (self.root / "data" / "alerts.json").write_text(json.dumps({"voices": voices, "alerts": list(alerts)}))
+        for path in files:
+            target = self.root / "data" / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b"RIFF\x00\x00\x00\x00WAVE" + b"\x00" * 3000 if path.endswith(".wav") else self.MP3)
+
+    def check(self, lang="ko", servers=(), url=True, config=None):
+        import io
+        out = io.StringIO()
+        link = tui.Link(self.tmp.name if url else None, list(servers))
+        code = tui.check_sound(link, lang, config or {}, out)
+        return code, out.getvalue()
+
+    def test_every_voice_is_played_once_and_the_result_is_said(self):
+        self.player("mpv")
+        self.server([{"id": "f1", "languages": ["ko"], "test": {"ko": "audio/test/t.f1.ko.mp3"}},
+                     {"id": "m1", "languages": ["ko"]},
+                     {"id": "gemini", "languages": ["ko"], "test": {"ko": "audio/test/t.gemini.ko.wav"}}],
+                    alerts=[{"story_id": "s1", "audio": {"m1": {"ko": "audio/alerts/a.m1.ko.mp3"}}}],
+                    files=["audio/test/t.f1.ko.mp3", "audio/alerts/a.m1.ko.mp3", "audio/test/t.gemini.ko.wav"])
+        code, text = self.check(config={"voice": True, "voice_kind": "m1"})
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.log.read_text().split(), ["mpv", "mp3", "mpv", "mp3", "mpv", "wav"])
+        self.assertIn("f1(ko), m1(ko), gemini(ko)", text)
+        self.assertIn("f1: 시험 문장; m1: 속보 (시험 문장은 아직 없음); gemini: 시험 문장; alerts 1/1", text)
+        self.assertIn("3003바이트 받음 (mp3)", text)
+        self.assertIn("종료 코드 0", text)
+        self.assertIn("목소리 3개 중 3개를 재생", text)
+        self.assertIn("음성 켜짐 · 고른 목소리: m1 · 언어 ko", text)
+        self.assertEqual(list((self.root / "cache" / "renbode" / "sound").iterdir()), [])  # nothing is left behind
+
+    def test_a_player_that_fails_is_named_and_the_next_one_is_tried(self):
+        self.player("mpv", code=2, says="audio device not found")
+        self.player("ffplay")
+        self.server([{"id": "f1", "languages": ["en"], "test": {"en": "audio/test/t.f1.en.mp3"}}], files=["audio/test/t.f1.en.mp3"])
+        code, text = self.check(lang="en")
+        self.assertEqual(code, 0, text)
+        self.assertIn("mpv: ended with 2", text)
+        self.assertIn("audio device not found", text)
+        self.assertIn("ffplay: ended with 0", text)
+        (self.bin / "ffplay").unlink()
+        code, text = self.check(lang="en")
+        self.assertEqual(code, 1)
+        self.assertIn("0 of 1 voices were played", text)
+
+    def test_what_is_missing_is_said_plainly(self):
+        self.server([])
+        code, text = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("서버가 ko 언어의 목소리를 제공하지 않습니다", text)
+        self.server([{"id": "f1", "languages": ["ko"]}])
+        code, text = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("f1: 파일이 아직 없음", text)
+        self.assertIn("아직 ko 음성 파일을 만들지 않았습니다", text)
+        self.server([{"id": "f1", "languages": ["ko"], "test": {"ko": "audio/test/t.f1.ko.mp3"}}], files=["audio/test/t.f1.ko.mp3"])
+        code, text = self.check()   # no player program in PATH
+        self.assertEqual(code, 1)
+        self.assertIn("재생할 프로그램이 없습니다", text)
+        self.player("mpv")
+        (self.root / "data" / "audio" / "test" / "t.f1.ko.mp3").write_text("<html>not found</html>" * 40)
+        code, text = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("소리 파일이 아님", text)
+        self.assertFalse(self.log.exists())   # what is not a sound file is not handed to a player
+
+    def test_a_server_that_is_not_reached_is_said_without_its_address(self):
+        link = tui.Link(None, ["someone@198.51.100.7"])
+        link.error = "someone@198.51.100.7: Permission denied (publickey)"
+        import io
+        out = io.StringIO()
+        self.assertEqual(tui.check_sound(link, "ko", {}, out), 1)
+        self.assertIn("연결하지 못함", out.getvalue())
+        self.assertNotIn("198.51.100.7", out.getvalue())
+        self.assertNotIn("someone", out.getvalue())
+
+    def test_a_player_that_ends_at_once_has_played_nothing(self):
+        import io
+        import wave
+        raw = io.BytesIO()
+        with wave.open(raw, "wb") as handle:
+            handle.setnchannels(1)
+            handle.setsampwidth(2)
+            handle.setframerate(8000)
+            handle.writeframes(b"\x00\x00" * 8000 * 6)   # six seconds
+        self.assertAlmostEqual(tui.sound_seconds(raw.getvalue()), 6.0)
+        self.assertIsNone(tui.sound_seconds(b"x" * 3000))
+        self.player("mpv")   # says it worked, a moment after it started
+        tried = tui.play_bytes(tui.found_players(), raw.getvalue(), "wav")
+        self.assertEqual([(name, code, good) for name, code, _, _, good in tried], [("mpv", 0, False)])
+        self.assertEqual(tried[0][2], tui.EARLY)
+        self.server([{"id": "gemini", "languages": ["ko"], "test": {"ko": "audio/test/t.gemini.ko.wav"}}])
+        target = self.root / "data" / "audio" / "test" / "t.gemini.ko.wav"
+        target.parent.mkdir(parents=True)
+        target.write_bytes(raw.getvalue())
+        code, text = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("소리 길이가 6.0초이므로 재생하지 않은 것입니다", text)
+        self.assertIn("목소리 1개 중 0개를 재생", text)
+
+    def test_what_kind_of_file(self):
+        self.assertEqual(tui.sound_kind(b"RIFF\x00\x00\x00\x00WAVEfmt "), "wav")
+        self.assertEqual(tui.sound_kind(b"ID3\x04"), "mp3")
+        self.assertEqual(tui.sound_kind(b"\xff\xfb\x90\x00"), "mp3")
+        self.assertEqual(tui.sound_kind(b"<html>"), "")
 
 
 class OneFrameTests(unittest.TestCase):

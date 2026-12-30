@@ -301,17 +301,29 @@ class StageTests(Case):
         old.parent.mkdir(parents=True)
         old.write_bytes(b"x" * 2000)
         os.utime(old, (time.time() - 3600, time.time() - 3600))
+        gone = self.out / "audio" / "test" / "0000.x9.ko.mp3"  # the sentence of a voice that is no longer offered
+        gone.parent.mkdir(parents=True)
+        gone.write_bytes(b"x" * 2000)
+        os.utime(gone, (time.time() - 3600, time.time() - 3600))
         report = stage_speech(self.settings(), None, NOW, State(state_dir), fetch=lambda r, timeout=0: spoken_reply())
-        self.assertEqual(report["made"], 7)  # a: ko x3, en x2; b: en x2 (b has no Korean headline yet)
+        # alerts: a ko x3, en x2; b en x2 (b has no Korean headline yet). Sentences for trying a voice: ko x3, en x2, de x2.
+        self.assertEqual(report["made"], 14)
         self.assertEqual([call["jobs"] for call in self.engine_calls()],
-                         [[["F1", "ko"], ["M1", "ko"]], [["F1", "en"], ["M1", "en"], ["F1", "en"], ["M1", "en"]]])  # Korean first, then the rest
+                         [[["F1", "ko"], ["M1", "ko"], ["F1", "ko"], ["M1", "ko"]],  # Korean first: the alert, then the test sentence
+                          [["F1", "en"], ["M1", "en"], ["F1", "en"], ["M1", "en"], ["F1", "en"], ["M1", "en"], ["F1", "de"], ["M1", "de"]]])
         self.assertEqual(report["voices"], ["f1", "m1", "gemini"])
-        self.assertEqual(report["removed"], 1)
+        self.assertEqual(report["removed"], 2)
         self.assertFalse(old.exists())
+        self.assertFalse(gone.exists())
         self.assertFalse((state_dir / "speech.request").exists())
         doc = json.loads((self.out / "alerts.json").read_text())
-        self.assertEqual(doc["voices"], [{"id": "f1", "languages": ["ko", "en", "de"]}, {"id": "m1", "languages": ["ko", "en", "de"]},
-                                         {"id": "gemini", "languages": ["ko"]}])
+        self.assertEqual([(v["id"], v["languages"], sorted(v["test"])) for v in doc["voices"]],
+                         [("f1", ["ko", "en", "de"], ["de", "en", "ko"]), ("m1", ["ko", "en", "de"], ["de", "en", "ko"]), ("gemini", ["ko"], ["ko"])])
+        for voice in doc["voices"]:
+            for path in voice["test"].values():
+                self.assertRegex(path, r"^audio/test/[0-9a-f]{16}\.[a-z0-9]+\.[a-z]{2}\.(mp3|wav)$")
+                self.assertTrue((self.out / path).is_file(), path)
+        self.assertIn("음성 시험", (self.out / doc["voices"][0]["test"]["ko"]).read_bytes().decode("utf-8", "replace"))
         first = doc["alerts"][0]["audio"]
         self.assertEqual(sorted(first), ["f1", "gemini", "m1"])
         self.assertEqual(sorted(first["f1"]), ["en", "ko"])
@@ -341,11 +353,36 @@ class StageTests(Case):
         (state_dir / "speech.request").write_text("x")
         self.write_alerts([alert("a", 2)])
         report = stage_speech(self.settings(), None, NOW, State(state_dir))
-        self.assertEqual((report["made"], report["left"]), (2, 2))
+        self.assertEqual((report["made"], report["left"]), (6, 4))  # made: the alert and the test sentence in ko, the sentence in de
         self.assertTrue((state_dir / "speech.request").exists())
         report = stage_speech(self.settings(), None, NOW, State(state_dir))  # nothing new this time: stop asking
         self.assertEqual(report["made"], 0)
         self.assertFalse((state_dir / "speech.request").exists())
+
+    def test_a_voice_can_be_tried_when_there_is_no_alert(self):
+        state_dir = self.root / "state"
+        state_dir.mkdir()
+        self.write_config(gemini=False, languages=("ko", "en"))
+        self.write_alerts([])
+        self.assertEqual([(job.voice.id, job.lang) for job in speech.test_jobs(self.out, self.voices())],
+                         [("f1", "ko"), ("m1", "ko"), ("f1", "en"), ("m1", "en")])
+        report = stage_speech(self.settings(), None, NOW, State(state_dir))
+        self.assertEqual((report["made"], report["left"]), (4, 0))
+        doc = json.loads((self.out / "alerts.json").read_text())
+        self.assertEqual(sorted(doc["voices"][1]["test"]), ["en", "ko"])
+        self.assertEqual(speech.test_jobs(self.out, self.voices()), [])
+        self.assertEqual(stage_speech(self.settings(), None, NOW, State(state_dir))["made"], 0)
+
+    def test_news_stage_asks_for_the_test_sentences_too(self):
+        state_dir = self.root / "state"
+        now = datetime(2026, 12, 29, 9, 0, tzinfo=timezone.utc)
+        self.write_config(gemini=False, languages=("ko",))
+        stage_news(self.settings(llm_api_key=""), FIXTURES, now, State(state_dir))
+        self.assertTrue((state_dir / "speech.request").exists())
+        stage_speech(self.settings(llm_api_key=""), None, now, State(state_dir))
+        stage_news(self.settings(llm_api_key=""), FIXTURES, now, State(state_dir))
+        doc = json.loads((self.out / "alerts.json").read_text())
+        self.assertEqual([sorted(v.get("test", {})) for v in doc["voices"]], [["ko"], ["ko"]])  # the news stage keeps naming them
 
     def test_news_stage_lists_voices_and_asks_for_speech(self):
         state_dir = self.root / "state"

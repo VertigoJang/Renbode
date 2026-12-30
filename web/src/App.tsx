@@ -7,7 +7,7 @@ import { loadAll, dataUrl } from "./data";
 import { LANGS, LANG_INFO, initialLang, t, type Lang } from "./i18n";
 import { IconBell, IconVoice, IconVoiceOff, IconX } from "./icons";
 import type { Alert, AppData, ServerVoice } from "./types";
-import { announce, engineMissing, hasVoice, onVoiceState, setVoice, voiceState, voiceSupported, type Line, type VoiceState } from "./voice";
+import { announce, engineMissing, hasVoice, onVoiceState, setVoice, voiceState, voiceSupported, type Line, type Outcome, type VoiceState } from "./voice";
 
 type Tab = "briefing" | "reports" | "conflicts";
 const TABS: Tab[] = ["briefing", "reports", "conflicts"];
@@ -106,6 +106,7 @@ export default function App() {
   const [voiceBrief, setVoiceBrief] = useState(() => load("renbode.voiceBrief") !== "0");
   const [keepAwake, setKeepAwake] = useState(() => load("renbode.awake") === "1");
   const [voiceKind, setVoiceKind] = useState(() => load("renbode.voiceKind") ?? "auto");
+  const [testNote, setTestNote] = useState<Outcome | null>(null);
   const [voiceMenu, setVoiceMenu] = useState(false);
   const [vState, setVState] = useState<VoiceState>(voiceState());
   const [tick, setTick] = useState(0);
@@ -311,23 +312,36 @@ export default function App() {
     save("renbode.voice", on ? "1" : "0");
     setVoice(on, true);
     if (!on) return;
-    announce([{ text: t(lang, "voiceReady"), bcp47: LANG_INFO[lang].bcp47 }]);
+    // Heard at once in the voice that will read the alerts, when the server has one.
+    announce([{ text: t(lang, "voiceReady"), bcp47: LANG_INFO[lang].bcp47 }], trialSound(voiceKind));
     const latest = data?.alerts[0];
     if (latest && Date.now() - Date.parse(latest.time) < ALERT_MAX_AGE_MS) {
       announce(alertLines(latest, lang), serverSound(latest, lang, voiceKind, data?.voices ?? []).url);
     }
   };
+  const serverVoices = (data?.voices ?? []).filter((v) => v.languages.includes(lang));
+  /** A sound file for trying a voice: the chosen voice's fixed sentence, else the newest alert the
+   *  server has spoken, else another server voice's sentence. Nothing when the device's voice is chosen. */
+  const trialSound = (kind: string): string | undefined => {
+    if (kind === "device" || serverVoices.length === 0) return undefined;
+    const wanted = serverVoices.find((v) => v.id === kind) ?? serverVoices[0];
+    const own = wanted.test?.[lang];
+    if (own) return dataUrl(own);
+    const spoken = (data?.alerts ?? []).map((a) => serverSound(a, lang, kind, data?.voices ?? []).url).find(Boolean);
+    if (spoken) return spoken;
+    const other = serverVoices.map((v) => v.test?.[lang]).find(Boolean);
+    return other ? dataUrl(other) : undefined;
+  };
   const chooseVoice = (kind: string) => {
     setVoiceKind(kind);
     save("renbode.voiceKind", kind);
+    setTestNote(null);
   };
-  /** A test in the chosen voice: the newest alert the server has spoken, else a sentence in the device's voice. */
+  /** A test in the chosen voice. Says afterwards what was played, so silence can be told from a fault. */
   const testVoice = () => {
-    const spoken = (data?.alerts ?? []).find((a) => serverSound(a, lang, voiceKind, data?.voices ?? []).url);
-    if (spoken) announce(alertLines(spoken, lang), serverSound(spoken, lang, voiceKind, data?.voices ?? []).url);
-    else announce([{ text: `${t(lang, "breaking")}. ${t(lang, "voiceSample")}`, bcp47: LANG_INFO[lang].bcp47 }]);
+    setTestNote(null);
+    announce([{ text: `${t(lang, "breaking")}. ${t(lang, "voiceSample")}`, bcp47: LANG_INFO[lang].bcp47 }], trialSound(voiceKind), setTestNote);
   };
-  const serverVoices = (data?.voices ?? []).filter((v) => v.languages.includes(lang));
   const usesDevice = voiceKind === "device" || serverVoices.length === 0;
   const voiceName = (id: string) =>
     id === "f1" ? t(lang, "voiceFemale") : id === "m1" ? t(lang, "voiceMale") : id === "gemini" ? t(lang, "voiceGemini") : id;
@@ -525,6 +539,11 @@ export default function App() {
                 >
                   {t(lang, "voiceTest")}
                 </button>
+                {voiceOn && testNote && (
+                  <p className={testNote === "file" || testNote === "device" ? "voice-note" : "warn"} role="status">
+                    {t(lang, testNote === "file" ? "testPlayed" : testNote === "device" ? "testDevice" : testNote === "failed" ? "testFailed" : "testSilent")}
+                  </p>
+                )}
               </div>
             )}
           </div>

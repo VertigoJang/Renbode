@@ -16,9 +16,13 @@ const supported = typeof window !== "undefined" && "speechSynthesis" in window;
 let enabled = false;
 let armed = false; // true once the browser has let us speak in this page
 let state: VoiceState = "off";
+/** What an announcement did: the server's file was played, the device's voice read it, the
+ *  file could not be played and nothing else could speak, or there was nothing to speak with. */
+export type Outcome = "file" | "device" | "failed" | "silent";
 interface Item {
   lines: Line[];
   audio?: string; // address of a sound file that says the same as the lines
+  done?: (outcome: Outcome) => void;
 }
 let queue: Item[] = [];
 let stopPlaying: (() => void) | null = null;
@@ -101,14 +105,14 @@ function sentences(text: string): string[] {
   return text.match(/[^.!?。！？؟]+[.!?。！？؟]*/g)?.map((s) => s.trim()).filter(Boolean) ?? [text];
 }
 
-function speakLine(line: Line): Promise<"done" | "blocked" | "no-voice"> {
+function speakLine(line: Line): Promise<"done" | "blocked" | "no-voice" | "unheard"> {
   return new Promise((resolve) => {
     const voice = pickVoice(line.bcp47);
     if (voice === null) return resolve("no-voice");
     const parts = sentences(line.text);
     let settled = false;
     let started = false;
-    const finish = (result: "done" | "blocked" | "no-voice") => {
+    const finish = (result: "done" | "blocked" | "no-voice" | "unheard") => {
       if (settled) return;
       settled = true;
       window.clearTimeout(guard);
@@ -116,7 +120,7 @@ function speakLine(line: Line): Promise<"done" | "blocked" | "no-voice"> {
       resolve(result);
     };
     // A browser that silently refuses to speak never fires an event; do not wait forever.
-    const guard = window.setTimeout(() => finish("done"), 4000 + line.text.length * 140);
+    const guard = window.setTimeout(() => finish(started ? "done" : "unheard"), 4000 + line.text.length * 140);
     // Nothing started and the browser lists no voice at all: it has no speech engine.
     const probe = window.setTimeout(() => {
       if (!started && window.speechSynthesis.getVoices().length === 0) {
@@ -197,6 +201,7 @@ async function pump(): Promise<void> {
           setState("ready");
         }
       }
+      let outcome: Outcome = spoken ? "file" : item.audio ? "failed" : "silent";
       if (!blocked && !spoken) {
         if (!supported) setState("no-voice");
         for (const line of supported ? item.lines : []) {
@@ -205,8 +210,11 @@ async function pump(): Promise<void> {
             blocked = true;
             break;
           }
-          if (result === "no-voice") setState("no-voice");
-          else setState("ready");
+          if (result === "no-voice" || result === "unheard") setState("no-voice");
+          else {
+            setState("ready");
+            outcome = "device";
+          }
         }
       }
       if (blocked) {
@@ -215,6 +223,7 @@ async function pump(): Promise<void> {
         return; // the item stays queued; the next tap on the page starts it again
       }
       queue.shift();
+      item.done?.(outcome);
     }
   } finally {
     speaking = false;
@@ -230,9 +239,9 @@ function onFirstTouch(): void {
 
 /** Queue one announcement: the server's sound file when given, else the lines in the device's
  *  voice, in order, each in its own language. */
-export function announce(lines: Line[], audio?: string): void {
+export function announce(lines: Line[], audio?: string, done?: (outcome: Outcome) => void): void {
   if (!enabled) return;
-  queue.push({ lines: lines.filter((l) => l.text.trim()), audio });
+  queue.push({ lines: lines.filter((l) => l.text.trim()), audio, done });
   if (queue.length > 6) queue = queue.slice(-6); // after a long absence only the latest matter
   void pump();
 }

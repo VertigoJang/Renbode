@@ -14,13 +14,17 @@ move; PgUp PgDn scroll the detail; Enter turns the globe to the selected item; a
 right turn the globe; + and - zoom, 0 whole globe; g globe only; l language; v voice; a aircraft;
 r rotation; o open the link; q quit.
 
-Spoken alerts use the first of spd-say, espeak-ng, espeak or say that is installed; without one
-the terminal bell rings instead. Needs Python 3.10 or newer and nothing else.
+Spoken alerts: a sound file the server made is played with the first of mpv, ffplay, pw-play,
+paplay or mpg123 that works; otherwise the text is read by the first of spd-say, espeak-ng,
+espeak or say that is installed; without any of them the terminal bell rings instead.
+`renbode sound` plays every server voice once and says where it stops when nothing is heard.
+Needs Python 3.10 or newer and nothing else.
 """
 from __future__ import annotations
 
 import argparse
 import base64
+import io
 import json
 import math
 import os
@@ -38,11 +42,12 @@ import time
 import unicodedata
 import urllib.error
 import urllib.request
+import wave
 import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.5.1"
+VERSION = "0.6.0"
 REFRESH_SECONDS = 30
 ALERT_MAX_AGE = 6 * 3600
 STALE_NEWS = 15 * 60
@@ -72,6 +77,7 @@ TEXT = {
         "no_server": "No server is set. Run: renbode --server user@address",
         "ssh_failed": "The server could not be reached over SSH:",
         "kind_auto": "auto", "kind_f1": "female", "kind_m1": "male", "kind_gemini": "Gemini", "kind_device": "device", "no_player": "no player program",
+        "sound_fetch": "sound file not received", "sound_play": "{name} could not play it",
         "help": "Tab 1 2 3 view  ↑↓ move  PgUp PgDn scroll  Enter go  ←→ turn  +/- zoom  g globe  l language  v voice  s speaker  a aircraft  r rotate  o open  q quit",
     },
     "ko": {
@@ -89,6 +95,7 @@ TEXT = {
         "no_server": "서버가 지정되지 않았습니다. 실행: renbode --server 사용자@주소",
         "ssh_failed": "SSH로 서버에 닿지 못했습니다:",
         "kind_auto": "자동", "kind_f1": "여성", "kind_m1": "남성", "kind_gemini": "Gemini", "kind_device": "기기", "no_player": "재생 프로그램 없음",
+        "sound_fetch": "음성 파일을 받지 못함", "sound_play": "{name} 재생 실패",
         "help": "Tab 1 2 3 화면  ↑↓ 이동  PgUp PgDn 넘기기  Enter 이동  ←→ 돌리기  +/- 확대  g 지구본  l 언어  v 음성  s 목소리  a 군용기  r 회전  o 열기  q 종료",
     },
     "de": {
@@ -106,6 +113,7 @@ TEXT = {
         "no_server": "Kein Server festgelegt. Starten mit: renbode --server user@adresse",
         "ssh_failed": "Der Server war über SSH nicht erreichbar:",
         "kind_auto": "automatisch", "kind_f1": "weiblich", "kind_m1": "männlich", "kind_gemini": "Gemini", "kind_device": "Gerät", "no_player": "kein Abspielprogramm",
+        "sound_fetch": "Tondatei nicht erhalten", "sound_play": "{name} konnte sie nicht abspielen",
         "help": "Tab 1 2 3 Ansicht  ↑↓ bewegen  Bild↑↓ blättern  Enter hin  ←→ drehen  +/- Zoom  g Globus  l Sprache  v Stimme  s Sprecher  a Flugzeuge  r Drehung  o öffnen  q Ende",
     },
     "ja": {
@@ -123,6 +131,7 @@ TEXT = {
         "no_server": "サーバーが設定されていません。実行: renbode --server user@address",
         "ssh_failed": "SSHでサーバーに接続できませんでした:",
         "kind_auto": "自動", "kind_f1": "女性", "kind_m1": "男性", "kind_gemini": "Gemini", "kind_device": "端末", "no_player": "再生プログラムなし",
+        "sound_fetch": "音声ファイルを取得できず", "sound_play": "{name} で再生できず",
         "help": "Tab 1 2 3 画面  ↑↓ 移動  PgUp PgDn 送り  Enter 移動  ←→ 回す  +/- 拡大  g 地球儀  l 言語  v 音声  s 話者  a 軍用機  r 回転  o 開く  q 終了",
     },
     "fr": {
@@ -140,6 +149,7 @@ TEXT = {
         "no_server": "Aucun serveur défini. Lancez : renbode --server user@adresse",
         "ssh_failed": "Le serveur n'a pas pu être joint par SSH :",
         "kind_auto": "auto", "kind_f1": "féminine", "kind_m1": "masculine", "kind_gemini": "Gemini", "kind_device": "appareil", "no_player": "aucun lecteur audio",
+        "sound_fetch": "fichier son non reçu", "sound_play": "{name} n'a pas pu le lire",
         "help": "Tab 1 2 3 vue  ↑↓ bouger  PgUp PgDn défiler  Entrée aller  ←→ tourner  +/- zoom  g globe  l langue  v voix  s locuteur  a aéronefs  r rotation  o ouvrir  q quitter",
     },
     "zh": {
@@ -157,6 +167,7 @@ TEXT = {
         "no_server": "尚未设置服务器。运行：renbode --server user@address",
         "ssh_failed": "无法通过 SSH 连接服务器：",
         "kind_auto": "自动", "kind_f1": "女声", "kind_m1": "男声", "kind_gemini": "Gemini", "kind_device": "本机", "no_player": "没有播放程序",
+        "sound_fetch": "未收到声音文件", "sound_play": "{name} 无法播放",
         "help": "Tab 1 2 3 画面  ↑↓ 移动  PgUp PgDn 翻页  Enter 前往  ←→ 转动  +/- 缩放  g 地球  l 语言  v 语音  s 发音人  a 军机  r 旋转  o 打开  q 退出",
     },
     "ru": {
@@ -174,6 +185,7 @@ TEXT = {
         "no_server": "Сервер не задан. Запустите: renbode --server user@address",
         "ssh_failed": "Не удалось связаться с сервером по SSH:",
         "kind_auto": "авто", "kind_f1": "женский", "kind_m1": "мужской", "kind_gemini": "Gemini", "kind_device": "устройство", "no_player": "нет программы воспроизведения",
+        "sound_fetch": "звуковой файл не получен", "sound_play": "{name} не смог воспроизвести",
         "help": "Tab 1 2 3 вид  ↑↓ движение  PgUp PgDn листать  Enter перейти  ←→ повернуть  +/- масштаб  g шар  l язык  v голос  s диктор  a авиация  r вращение  o открыть  q выход",
     },
     "es": {
@@ -191,6 +203,7 @@ TEXT = {
         "no_server": "No hay servidor definido. Ejecute: renbode --server user@direccion",
         "ssh_failed": "No se pudo llegar al servidor por SSH:",
         "kind_auto": "auto", "kind_f1": "femenina", "kind_m1": "masculina", "kind_gemini": "Gemini", "kind_device": "dispositivo", "no_player": "sin reproductor",
+        "sound_fetch": "archivo de sonido no recibido", "sound_play": "{name} no pudo reproducirlo",
         "help": "Tab 1 2 3 vista  ↑↓ mover  PgUp PgDn pasar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  s locutor  a aeronaves  r rotación  o abrir  q salir",
     },
     "pt": {
@@ -208,6 +221,7 @@ TEXT = {
         "no_server": "Nenhum servidor definido. Execute: renbode --server user@endereco",
         "ssh_failed": "Não foi possível alcançar o servidor por SSH:",
         "kind_auto": "auto", "kind_f1": "feminina", "kind_m1": "masculina", "kind_gemini": "Gemini", "kind_device": "dispositivo", "no_player": "sem reprodutor",
+        "sound_fetch": "ficheiro de som não recebido", "sound_play": "{name} não conseguiu reproduzir",
         "help": "Tab 1 2 3 tela  ↑↓ mover  PgUp PgDn rolar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  s locutor  a aeronaves  r rotação  o abrir  q sair",
     },
     "ar": {
@@ -225,6 +239,7 @@ TEXT = {
         "no_server": "لم يُحدَّد خادم. شغّل: renbode --server user@address",
         "ssh_failed": "تعذّر الوصول إلى الخادم عبر SSH:",
         "kind_auto": "تلقائي", "kind_f1": "أنثوي", "kind_m1": "ذكوري", "kind_gemini": "Gemini", "kind_device": "الجهاز", "no_player": "لا يوجد برنامج تشغيل",
+        "sound_fetch": "لم يصل ملف الصوت", "sound_play": "تعذّر التشغيل بواسطة {name}",
         "help": "Tab 1 2 3 view  ↑↓ move  PgUp PgDn scroll  Enter go  ←→ turn  +/- zoom  g globe  l language  v voice  s القارئ  a aircraft  r rotate  o open  q quit",
     },
 }
@@ -976,15 +991,103 @@ def parse_time(text: str | None) -> float:
 ESPEAK_VOICE = {"zh": "cmn", "pt": "pt-br"}
 
 
-SOUND_PATH = re.compile(r"^audio/alerts/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(mp3|wav)$")
+SOUND_PATH = re.compile(r"^audio/(?:alerts|test)/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(mp3|wav)$")
+# Programs that can play a sound file, in the order they are tried. The options keep a player from
+# opening a window, waiting for keys, or staying open at the end whatever its own settings say.
 PLAYERS = (
-    ("mpv", ["--no-video", "--really-quiet", "--no-terminal"], ("mp3", "wav")),
-    ("ffplay", ["-nodisp", "-autoexit", "-loglevel", "quiet"], ("mp3", "wav")),
+    ("mpv", ["--no-video", "--no-input-terminal", "--msg-level=all=error", "--force-window=no", "--audio-display=no",
+             "--keep-open=no", "--loop-file=no", "--idle=no"], ("mp3", "wav")),
+    ("ffplay", ["-nodisp", "-autoexit", "-loglevel", "error"], ("mp3", "wav")),
     ("pw-play", [], ("mp3", "wav")),
     ("paplay", [], ("mp3", "wav")),
     ("mpg123", ["-q"], ("mp3",)),
     ("aplay", ["-q"], ("wav",)),
 )
+
+
+def found_players() -> list[tuple]:
+    return [(name, options, kinds) for name, options, kinds in PLAYERS if shutil.which(name)]
+
+
+def sound_seconds(data: bytes) -> float | None:
+    """How long a WAV or MP3 file plays, or None when that cannot be read from it."""
+    try:
+        if data[:4] == b"RIFF":
+            with wave.open(io.BytesIO(data)) as handle:
+                return handle.getnframes() / handle.getframerate()
+        at = 0
+        if data[:3] == b"ID3" and len(data) > 10:
+            at = 10 + ((data[6] & 0x7F) << 21 | (data[7] & 0x7F) << 14 | (data[8] & 0x7F) << 7 | (data[9] & 0x7F))
+        end = min(len(data) - 4, at + 4096)
+        while at < end and not (data[at] == 0xFF and data[at + 1] & 0xE0 == 0xE0):
+            at += 1
+        if at >= end:
+            return None
+        version, layer = (data[at + 1] >> 3) & 3, (data[at + 1] >> 1) & 3   # 3: MPEG-1, 2: MPEG-2, 0: MPEG-2.5; layer 1: III
+        rate_place, bits_place = (data[at + 2] >> 2) & 3, data[at + 2] >> 4
+        if version == 1 or layer != 1 or rate_place == 3 or bits_place in (0, 15):
+            return None
+        rate = {3: (44100, 48000, 32000), 2: (22050, 24000, 16000), 0: (11025, 12000, 8000)}[version][rate_place]
+        kbits = ((32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320) if version == 3
+                 else (8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160))[bits_place - 1]
+        mono = data[at + 3] >> 6 == 3
+        tag = at + 4 + ((17 if mono else 32) if version == 3 else (9 if mono else 17))
+        if data[tag:tag + 4] in (b"Xing", b"Info") and data[tag + 7] & 1:   # the encoder wrote how many frames there are
+            frames = int.from_bytes(data[tag + 8:tag + 12], "big")
+            if frames:
+                return frames * (1152 if version == 3 else 576) / rate
+        return (len(data) - at) * 8 / (kbits * 1000)
+    except (IndexError, ValueError, EOFError, wave.Error, ZeroDivisionError):
+        return None
+
+
+EARLY = "ended at once: nothing was played"
+
+
+def play_bytes(players: list[tuple], data: bytes, ending: str, timeout: float = 90) -> list[tuple[str, int | None, str, float, bool]]:
+    """Plays a sound with the first program that manages it. Returns what every program tried did:
+    (name, exit code or None when it did not start or did not end, the last line it said, seconds,
+    whether it played the sound). A program that reports success but ends long before the sound
+    is over has played nothing (some do that when they find no sound output), so the next is tried."""
+    tried: list[tuple[str, int | None, str, float, bool]] = []
+    length = sound_seconds(data)
+    folder = cache_dir() / "sound"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        file = folder / f"alert-{os.getpid()}.{ending}"
+        file.write_bytes(data)
+    except OSError as exc:
+        return [("", None, f"{type(exc).__name__}: {exc}"[:160], 0.0, False)]
+    try:
+        for name, options, kinds in players:
+            if ending not in kinds:
+                continue
+            started = time.monotonic()
+            try:
+                done = subprocess.run([name, *options, str(file)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,  # noqa: S603
+                                      stderr=subprocess.STDOUT, timeout=timeout, check=False)
+                seconds = time.monotonic() - started
+                said = done.stdout.decode("utf-8", "replace").strip().splitlines()
+                early = done.returncode == 0 and length is not None and length >= 1 and seconds < length * 0.5
+                tried.append((name, done.returncode, EARLY if early else (said[-1] if said else "")[:160], seconds, done.returncode == 0 and not early))
+                if tried[-1][4]:
+                    break
+            except subprocess.TimeoutExpired:
+                tried.append((name, None, "did not end", time.monotonic() - started, False))
+            except OSError as exc:
+                tried.append((name, None, f"{type(exc).__name__}: {exc}"[:160], time.monotonic() - started, False))
+    finally:
+        file.unlink(missing_ok=True)
+    return tried
+
+
+def hide(text: str, servers: list[str]) -> str:
+    """The text without the server's address or account name."""
+    for name in servers:
+        parts = {name} | set(re.split(r"[@:\[\]]", name))
+        for part in sorted((p for p in parts if len(p) >= 3), key=len, reverse=True):
+            text = text.replace(part, "•••")
+    return text
 
 
 class Voice:
@@ -993,9 +1096,10 @@ class Voice:
 
     def __init__(self):
         self.engine = next((name for name in ("spd-say", "espeak-ng", "espeak", "say") if shutil.which(name)), None)
-        self.players = [(name, options, kinds) for name, options, kinds in PLAYERS if shutil.which(name)]
+        self.players = found_players()
         self.jobs: queue.Queue[tuple] = queue.Queue()
         self.on = False
+        self.problem: tuple[str, str] | None = None   # why the last sound file was not heard: ("fetch" or "play", program)
         threading.Thread(target=self._work, daemon=True).start()
 
     def can_play(self, path: str) -> bool:
@@ -1027,22 +1131,19 @@ class Voice:
     def _play(self, source: "Source", path: str) -> bool:
         if not self.can_play(path):
             return False
-        ending = path.rsplit(".", 1)[-1]
-        name, options, _ = next(player for player in self.players if ending in player[2])
-        folder = cache_dir() / "sound"
         try:
             data = source.read(f"data/{path}", timeout=20)
-            if len(data) < 500:
-                return False
-            folder.mkdir(parents=True, exist_ok=True)
-            file = folder / f"alert.{ending}"
-            file.write_bytes(data)
-            done = subprocess.run([name, *options, str(file)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                  stderr=subprocess.DEVNULL, timeout=90, check=False)
-            file.unlink(missing_ok=True)
-            return done.returncode == 0
-        except (OSError, ValueError, subprocess.SubprocessError, urllib.error.URLError):
+        except (OSError, ValueError, urllib.error.URLError):
+            data = b""
+        if len(data) < 500:
+            self.problem = ("fetch", "")
             return False
+        tried = play_bytes(self.players, data, path.rsplit(".", 1)[-1])
+        if tried and tried[-1][4]:
+            self.problem = None
+            return True
+        self.problem = ("play", tried[-1][0] if tried else "")
+        return False
 
     def _work(self) -> None:
         while True:
@@ -1141,13 +1242,7 @@ class App:
         return "localhost"
 
     def private(self, text: str) -> str:
-        if self.show_server:
-            return text
-        for name in self.link.servers:
-            parts = {name} | set(re.split(r"[@:\[\]]", name))
-            for part in sorted((p for p in parts if len(p) >= 3), key=len, reverse=True):
-                text = text.replace(part, "•••")
-        return text
+        return text if self.show_server else hide(text, self.link.servers)
 
     # -- which voice says an alert --
     def offered(self, data: dict | None = None) -> list[str]:
@@ -1173,17 +1268,40 @@ class App:
         kind = self.voice_kind if self.voice_kind in offered or self.voice_kind in ("auto", "device") else "auto"
         return TEXT[self.lang].get(f"kind_{kind}", kind)
 
+    def trial_sound(self) -> str | None:
+        """A sound file for hearing the chosen voice now: its fixed sentence, else the newest alert
+        the server has spoken, else another server voice's sentence."""
+        offered = self.offered()
+        if self.voice_kind == "device" or not offered or not self.voice.players:
+            return None
+        tests = {v.get("id"): (v.get("test") or {}).get(self.lang) for v in (self.data or {}).get("voices") or [] if isinstance(v, dict)}
+        wanted = self.voice_kind if self.voice_kind in offered else offered[0]
+        own = tests.get(wanted)
+        if isinstance(own, str) and self.voice.can_play(own):
+            return own
+        for alert in (self.data or {}).get("alerts", []):
+            path = self.sound_for(alert)[0]
+            if path:
+                return path
+        return next((path for path in (tests.get(voice) for voice in offered) if isinstance(path, str) and self.voice.can_play(path)), None)
+
+    def try_voice(self) -> None:
+        """Lets the chosen voice be heard at once."""
+        words = (f"{self.t('voice')} {self.t('on')}", self.lang)
+        sound = self.trial_sound()
+        if sound and self.link.source is not None:
+            self.voice.play(self.link.source, sound, [words])
+        else:
+            self.voice.say(*words)
+
     def next_kind(self) -> None:
         kinds = ["auto"] + self.offered() + ["device"]
         here = kinds.index(self.voice_kind) if self.voice_kind in kinds else 0
         self.voice_kind = kinds[(here + 1) % len(kinds)]
+        self.voice.problem = None
         self.remember()
-        if self.voice.on:  # let the new choice be heard at once
-            spoken = next((a for a in (self.data or {}).get("alerts", []) if self.sound_for(a)[0]), None)
-            if spoken:
-                self.voice.play(self.link.source, self.sound_for(spoken)[0], [])
-            elif self.voice_kind == "device":
-                self.voice.say(f"{self.t('voice')} {self.t('on')}", self.lang)
+        if self.voice.on:
+            self.try_voice()
 
     def handle_news(self, data: dict) -> None:
         """New breaking reports: say them, ring, and turn the globe to where they happened."""
@@ -1359,6 +1477,9 @@ class App:
             voice += f" · {self.kind_text() if uses_server or self.voice_kind == 'device' else TEXT[self.lang]['kind_device']}"
             if not uses_server and not self.voice.engine:
                 voice += f" ({self.t('no_player') if self.offered() and self.voice_kind != 'device' else self.t('no_engine')})"
+            elif uses_server and self.voice.problem:
+                kind, program = self.voice.problem
+                voice += f" ({self.t('sound_fetch') if kind == 'fetch' else self.t('sound_play').format(name=program or '?')})"
         east = f"{abs(self.globe.lon):.0f}°{'E' if self.globe.lon >= 0 else 'W'}"
         north = f"{abs(self.globe.lat):.0f}°{'N' if self.globe.lat >= 0 else 'S'}"
         rows += [
@@ -1670,8 +1791,9 @@ class App:
             self.remember()
         elif name == "v":
             self.voice.on = not self.voice.on
+            self.voice.problem = None
             if self.voice.on:
-                self.voice.say(f"{self.t('voice')} {self.t('on')}", self.lang)
+                self.try_voice()
             self.remember()
         elif name == "s":
             self.next_kind()
@@ -1830,10 +1952,167 @@ def show_web(link: Link, lang: str) -> int:
     return 0
 
 
+# What `renbode sound` prints. English and Korean; other languages read the English.
+CHECK_TEXT = {
+    "en": {
+        "title": "sound check", "server": "server", "voices": "voices", "files": "files", "players": "players", "play": "play",
+        "output": "output", "settings": "settings", "result": "RESULT",
+        "no_way": "not reached", "none": "none",
+        "no_voices": "the server offers no voice for the language {lang}. Server voices are installed on the server with deploy/install-voice.sh; Chinese has none.",
+        "no_files": "the server has made no sound file for {lang} yet. A few minutes after the server is updated they are there; try again then.",
+        "no_players": "this computer has no program that plays a sound file. Install one, for example:  sudo pacman -S mpv   (Debian, Ubuntu: sudo apt install mpv)",
+        "sentence": "test sentence", "alert": "an alert (no test sentence yet)", "missing": "no file yet",
+        "got": "received {n} bytes ({kind})", "not_got": "NOT received: {why}", "odd": "not a sound file",
+        "ended": "{name}: ended with {code} after {secs:.1f} s", "no_end": "{name}: {why}",
+        "early": "the sound is {secs:.1f} s long, so NOTHING was played",
+        "muted": "the sound output is MUTED", "zero": "the volume is 0",
+        "all_ok": "{n} of {m} voices were played and the player reported no error. If you heard them, sound works: in renbode press v, then s to change the voice. "
+                  "If you heard nothing, the cause is this computer's sound output: see the line 'output' (volume, mute, which device).",
+        "some_bad": "{n} of {m} voices were played. The lines above say what failed.",
+        "voice_on": "voice on", "voice_off": "voice off (the v key switches it on)", "kind": "voice chosen: {kind}", "language": "language {lang}",
+    },
+    "ko": {
+        "title": "소리 점검", "server": "서버", "voices": "목소리", "files": "파일", "players": "재생기", "play": "재생",
+        "output": "출력", "settings": "설정", "result": "결과",
+        "no_way": "연결하지 못함", "none": "없음",
+        "no_voices": "서버가 {lang} 언어의 목소리를 제공하지 않습니다. 서버 목소리는 서버에서 deploy/install-voice.sh 로 설치하며, 중국어는 없습니다.",
+        "no_files": "서버가 아직 {lang} 음성 파일을 만들지 않았습니다. 서버를 갱신하고 몇 분 뒤에 생깁니다. 그때 다시 실행하세요.",
+        "no_players": "이 컴퓨터에 소리 파일을 재생할 프로그램이 없습니다. 하나 설치하세요. 예:  sudo pacman -S mpv   (Debian, Ubuntu: sudo apt install mpv)",
+        "sentence": "시험 문장", "alert": "속보 (시험 문장은 아직 없음)", "missing": "파일이 아직 없음",
+        "got": "{n}바이트 받음 ({kind})", "not_got": "받지 못함: {why}", "odd": "소리 파일이 아님",
+        "ended": "{name}: {secs:.1f}초 뒤 종료 코드 {code}", "no_end": "{name}: {why}",
+        "early": "소리 길이가 {secs:.1f}초이므로 재생하지 않은 것입니다",
+        "muted": "소리 출력이 음소거 상태입니다", "zero": "음량이 0입니다",
+        "all_ok": "목소리 {m}개 중 {n}개를 재생했고 재생기가 오류를 내지 않았습니다. 들렸다면 소리는 정상입니다: renbode 에서 v 를 누르고, s 로 목소리를 바꾸세요. "
+                  "아무것도 들리지 않았다면 원인은 이 컴퓨터의 소리 출력입니다: 위 '출력' 줄(음량, 음소거, 출력 장치)을 보세요.",
+        "some_bad": "목소리 {m}개 중 {n}개를 재생했습니다. 무엇이 실패했는지는 위 줄에 있습니다.",
+        "voice_on": "음성 켜짐", "voice_off": "음성 꺼짐 (v 키로 켭니다)", "kind": "고른 목소리: {kind}", "language": "언어 {lang}",
+    },
+}
+
+
+def sound_kind(data: bytes) -> str:
+    """mp3, wav, or an empty text for anything else."""
+    if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+        return "wav"
+    if data[:3] == b"ID3" or (len(data) > 2 and data[0] == 0xFF and data[1] & 0xE0 == 0xE0):
+        return "mp3"
+    return ""
+
+
+def output_state() -> list[str]:
+    """What this computer says about its sound output, when it has a program to ask."""
+    found = []
+    for command in (["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], ["pactl", "get-default-sink"], ["pactl", "get-sink-mute", "@DEFAULT_SINK@"]):
+        if not shutil.which(command[0]):
+            continue
+        try:
+            done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, timeout=5, check=False)  # noqa: S603
+        except (OSError, subprocess.SubprocessError):
+            continue
+        text = (done.stdout or done.stderr).decode("utf-8", "replace").strip().splitlines()
+        if text:
+            found.append(f"{' '.join(command[:2])}: {text[0][:120]}")
+    return found
+
+
+def check_sound(link: Link, lang: str, config: dict, out=None) -> int:
+    """`renbode sound`: plays every server voice once and says step by step what worked, so that
+    "no sound" can be told apart: the server, the way there, the player, or the sound output."""
+    out = out or sys.stdout
+    say = CHECK_TEXT.get(lang, CHECK_TEXT["en"])
+    names = TEXT.get(lang, TEXT["en"])
+
+    def row(label: str, text: str) -> None:
+        print(f"{say[label]:<9} {text}", file=out, flush=True)
+
+    print(f"renbode {VERSION} · {say['title']}", file=out, flush=True)
+    kind = str(config.get("voice_kind") or "auto")
+    row("settings", f"{say['voice_on'] if config.get('voice') else say['voice_off']} · {say['kind'].format(kind=kind)} · {say['language'].format(lang=lang)}")
+    source = link.source
+    try:
+        if source is None:
+            row("server", f"{say['no_way']}: {hide(link.error or names['no_server'], link.servers)}")
+            return 1
+        row("server", "SSH" if link.tunnel is not None else ("URL" if link.fixed else "localhost"))
+        try:
+            doc = source.json("data/alerts.json")
+        except (OSError, ValueError, urllib.error.URLError) as exc:
+            row("voices", f"{say['no_way']}: alerts.json: {type(exc).__name__}")
+            return 1
+        voices = [v for v in (doc.get("voices") or []) if isinstance(v, dict) and isinstance(v.get("id"), str)] if isinstance(doc, dict) else []
+        row("voices", ", ".join(f"{v['id']}({','.join(v.get('languages') or [])})" for v in voices) or say["none"])
+        offered = [v for v in voices if lang in (v.get("languages") or [])]
+        if not offered:
+            row("result", say["no_voices"].format(lang=lang))
+            return 1
+        alerts = [a for a in doc.get("alerts", []) if isinstance(a, dict)]
+        chosen: list[tuple[str, str, str]] = []   # voice, path, what it is
+        listed = []
+        for voice in offered:
+            path = (voice.get("test") or {}).get(lang)
+            what = say["sentence"]
+            if not (isinstance(path, str) and SOUND_PATH.match(path)):
+                path = next((p for p in (((a.get("audio") or {}).get(voice["id"]) or {}).get(lang) for a in alerts)
+                             if isinstance(p, str) and SOUND_PATH.match(p)), None)
+                what = say["alert"]
+            if path:
+                chosen.append((voice["id"], path, what))
+                listed.append(f"{voice['id']}: {what}")
+            else:
+                listed.append(f"{voice['id']}: {say['missing']}")
+        spoken = sum(1 for a in alerts if a.get("audio"))
+        row("files", "; ".join(listed) + f"; alerts {spoken}/{len(alerts)}")
+        if not chosen:
+            row("result", say["no_files"].format(lang=lang))
+            return 1
+        players = found_players()
+        row("players", ", ".join(name for name, _, _ in players) or say["none"])
+        if not players:
+            row("result", say["no_players"])
+            return 1
+        played = 0
+        for voice, path, _ in chosen:
+            label = names.get(f"kind_{voice}", voice)
+            try:
+                data = source.read(f"data/{path}", timeout=20)
+            except (OSError, ValueError, urllib.error.URLError) as exc:
+                row("play", f"{voice} ({label}): {say['not_got'].format(why=type(exc).__name__)}")
+                continue
+            kind_found = sound_kind(data)
+            if len(data) < 500 or not kind_found:
+                row("play", f"{voice} ({label}): {say['got'].format(n=len(data), kind=say['odd'])}")
+                continue
+            row("play", f"{voice} ({label}): {say['got'].format(n=len(data), kind=kind_found)} …")
+            length = sound_seconds(data)
+            tried = play_bytes(players, data, path.rsplit(".", 1)[-1], timeout=60)
+            for name, code, said, seconds, good in tried:
+                text = say["ended"].format(name=name, code=code, secs=seconds) if code is not None else say["no_end"].format(name=name or "?", why=said)
+                if said == EARLY:
+                    text += " — " + say["early"].format(secs=length or 0)
+                elif said and not good and code is not None:
+                    text += f" — {said}"
+                row("play", f"   {text}")
+            if tried and tried[-1][4]:
+                played += 1
+        state = output_state()
+        warn = []
+        if any("MUTED" in line or "Mute: yes" in line for line in state):
+            warn.append(say["muted"])
+        if any(re.search(r"Volume: 0\.00\b", line) for line in state):
+            warn.append(say["zero"])
+        row("output", "; ".join(state + warn) or "–")
+        row("result", (say["all_ok"] if played == len(chosen) else say["some_bad"]).format(n=played, m=len(chosen)))
+        return 0 if played else 1
+    finally:
+        link.close()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="renbode", description="Renbode in a terminal")
-    parser.add_argument("what", nargs="?", choices=("web",),
-                        help="web: open the web page in the browser instead of the terminal view")
+    parser.add_argument("what", nargs="?", choices=("web", "sound"),
+                        help="web: open the web page in the browser instead of the terminal view; "
+                             "sound: play every server voice once and say what worked")
     parser.add_argument("--server", metavar="USER@ADDRESS", action="append",
                         help="the SSH address of the Renbode server; give it more than once for several, tried in order "
                              "(remembered; replaces the addresses remembered before)")
@@ -1866,7 +2145,7 @@ def main() -> int:
     if args.once:
         cols, rows = args.once.lower().split("x")
         once = (int(cols), int(rows))
-    elif not (sys.stdin.isatty() and sys.stdout.isatty()):
+    elif args.what != "sound" and not (sys.stdin.isatty() and sys.stdout.isatty()):
         print("renbode: needs a terminal (or --once COLSxROWS)", file=sys.stderr)
         return 2
     link = Link(args.url, servers)
@@ -1890,6 +2169,8 @@ def main() -> int:
             return 130
     if args.what == "web":
         return show_web(link, lang)
+    if args.what == "sound":
+        return check_sound(link, lang, config)
     app = App(link, config, lang, bool(args.voice or config.get("voice")))
     app.show_server = app.show_server or args.show_server
     if args.lang or args.voice:

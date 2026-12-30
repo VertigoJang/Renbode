@@ -9,6 +9,9 @@ and names them in alerts.json (`audio`: voice -> language -> path, and `voices` 
 The app plays the file of the voice the listener chose and falls back to another server voice,
 then to the device's own voice, then to a chime.
 
+Every voice also gets one fixed sentence per language (<out>/audio/test/..., named in `voices`
+as `test`), so that a listener can try a voice at any time, also when there is no alert.
+
 Voices come from tts.json (`voices`). Two kinds:
 
   command   a local engine. It gets one JSON document on standard input,
@@ -46,6 +49,20 @@ FOLDER = "audio/alerts"
 VOICE_ID = re.compile(r"^[a-z0-9]{1,12}$")
 GEMINI_HOST = "generativelanguage.googleapis.com"
 GEMINI_URL = "https://" + GEMINI_HOST + "/v1beta/models/{model}:generateContent"
+TEST_FOLDER = "audio/test"
+# The sentence a listener hears when trying a voice.
+TEST_TEXT: dict[str, str] = {
+    "en": "This is a sound test. Breaking reports will be read to you in this voice.",
+    "ko": "음성 시험입니다. 속보가 들어오면 이 목소리로 알려 드립니다.",
+    "de": "Dies ist ein Tontest. Eilmeldungen werden Ihnen mit dieser Stimme vorgelesen.",
+    "ja": "音声のテストです。速報が入ると、この声でお知らせします。",
+    "fr": "Ceci est un essai sonore. Les dernières nouvelles vous seront lues avec cette voix.",
+    "zh": "这是语音测试。有突发新闻时，将用这个声音为您播报。",
+    "ru": "Это проверка звука. Срочные сообщения будут зачитаны этим голосом.",
+    "es": "Esta es una prueba de sonido. Las noticias de última hora se leerán con esta voz.",
+    "pt": "Este é um teste de som. As notícias urgentes serão lidas com esta voz.",
+    "ar": "هذا اختبار للصوت. ستُقرأ الأخبار العاجلة بهذا الصوت.",
+}
 # Spoken before and after the headline. {n} is the number of outlets.
 PHRASES: dict[str, tuple[str, str]] = {
     "en": ("Breaking.", "Reported by {n} outlets."),
@@ -136,8 +153,33 @@ def usable(voices: list[Voice], settings: Settings) -> list[Voice]:
     return found
 
 
-def listing(voices: list[Voice]) -> list[dict]:
-    return [{"id": voice.id, "languages": voice.languages} for voice in voices]
+def test_file(voice: Voice, lang: str) -> str:
+    """Where the voice's fixed sentence in this language is kept, below the data folder."""
+    return f"{TEST_FOLDER}/{file_stem(voice, lang, TEST_TEXT[lang])}.{voice.extension}"
+
+
+def listing(voices: list[Voice], out_dir: Path | None = None) -> list[dict]:
+    """What alerts.json says about the voices; with `out_dir`, also which test sentences exist."""
+    found = []
+    for voice in voices:
+        entry: dict = {"id": voice.id, "languages": voice.languages}
+        if out_dir is not None:
+            tests = {lang: test_file(voice, lang) for lang in voice.languages if (out_dir / test_file(voice, lang)).is_file()}
+            if tests:
+                entry["test"] = tests
+        found.append(entry)
+    return found
+
+
+def test_jobs(out_dir: Path, voices: list[Voice]) -> list[Job]:
+    """The test sentences still to be made: every voice's first language before the others."""
+    missing: list[tuple[tuple[int, int], Job]] = []
+    for voice_place, voice in enumerate(voices):
+        for lang_place, lang in enumerate(voice.languages):
+            path = out_dir / test_file(voice, lang)
+            if not path.is_file():
+                missing.append(((lang_place, voice_place), Job({}, voice, lang, TEST_TEXT[lang], path)))
+    return [job for _, job in sorted(missing, key=lambda pair: pair[0])]
 
 
 def alert_text(alert: dict, lang: str) -> str | None:
@@ -187,19 +229,23 @@ def attach(out_dir: Path, alerts: list[dict], voices: list[Voice]) -> list[Job]:
     return [job for _, job in sorted(missing, key=lambda pair: pair[0])]
 
 
-def prune(out_dir: Path, alerts: list[dict], now: float | None = None) -> int:
+def prune(out_dir: Path, alerts: list[dict], now: float | None = None, voices: list[Voice] | None = None) -> int:
     """Deletes sound files no alert names any more. A file made in the last few minutes stays:
-    the news stage may not have listed its alert yet."""
-    folder = out_dir / FOLDER
-    if not folder.is_dir():
-        return 0
+    the news stage may not have listed its alert yet. With `voices`, test sentences of voices
+    that are gone (or whose sentence changed) are deleted too."""
     wanted = {path.rsplit("/", 1)[-1] for alert in alerts for by_lang in (alert.get("audio") or {}).values() for path in by_lang.values()}
+    folders = [(out_dir / FOLDER, wanted)]
+    if voices is not None:
+        folders.append((out_dir / TEST_FOLDER, {test_file(voice, lang).rsplit("/", 1)[-1] for voice in voices for lang in voice.languages}))
     removed = 0
     limit = (now if now is not None else time.time()) - 600
-    for file in folder.iterdir():
-        if file.is_file() and file.name not in wanted and file.stat().st_mtime < limit:
-            file.unlink(missing_ok=True)
-            removed += 1
+    for folder, keep in folders:
+        if not folder.is_dir():
+            continue
+        for file in folder.iterdir():
+            if file.is_file() and file.name not in keep and file.stat().st_mtime < limit:
+                file.unlink(missing_ok=True)
+                removed += 1
     return removed
 
 
@@ -336,8 +382,9 @@ def make(settings: Settings, jobs: list[Job], memory: dict, now: datetime, clock
             report["left"] += len(group)
             continue
         group = group[:settings.speech_max_files_per_run]
-        folder = group[0].path.parent
-        folder.mkdir(parents=True, exist_ok=True)
+        folders = {job.path.parent for job in group}
+        for folder in folders:
+            folder.mkdir(parents=True, exist_ok=True)
         error = run_command(group, remaining, run)
         if error:
             report["errors"].append(f"{group[0].voice.id}: {error}")
@@ -347,8 +394,9 @@ def make(settings: Settings, jobs: list[Job], memory: dict, now: datetime, clock
             else:
                 job.path.unlink(missing_ok=True)
                 report["left"] += 1
-        for stray in folder.glob("*.part*"):
-            stray.unlink(missing_ok=True)
+        for folder in folders:
+            for stray in folder.glob("*.part*"):
+                stray.unlink(missing_ok=True)
         report["left"] += max(0, len(groups[tuple(group[0].voice.command)]) - len(group))
     report["seconds"] = round(clock() - started, 1)
     report["speech_model_calls_today"] = dict(calls)

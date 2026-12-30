@@ -40,7 +40,7 @@ if [ "${1:-}" = "--remove" ]; then
   say "removing the speech engine"
   systemctl stop renbode@speech.service 2>/dev/null || true
   rm -f /var/lib/renbode/state/speech.request /var/lib/renbode/state/speech.json /var/lib/renbode/state/last_report.speech.json
-  rm -rf "$BASE" /var/lib/renbode/data/audio/alerts
+  rm -rf "$BASE" /var/lib/renbode/data/audio/alerts /var/lib/renbode/data/audio/test
   if [ -f "$CONFIG" ] && grep -qF "$MARK" "$CONFIG"; then
     rm -f "$CONFIG"; echo "removed $CONFIG"
   elif [ -f "$CONFIG" ]; then
@@ -169,6 +169,6 @@ elif [ "$state" = activating ] || [ "$state" = active ] || [ -e /var/lib/renbode
 else
   echo "  no alert at the moment: the first sound files are made when the next alert arrives"
 fi
-echo "  sound files so far: $(find /var/lib/renbode/data/audio/alerts -type f 2>/dev/null | wc -l)"
+echo "  sound files so far: $(find /var/lib/renbode/data/audio/alerts -type f 2>/dev/null | wc -l) for alerts, $(find /var/lib/renbode/data/audio/test -type f 2>/dev/null | wc -l) sentences for trying a voice"
 echo
 echo "Voices are on. Check with: $DEPLOY/check.sh      Undo with: $0 --remove"

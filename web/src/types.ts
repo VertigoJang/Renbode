@@ -95,6 +95,8 @@ export interface Alert {
 export interface ServerVoice {
   id: string;
   languages: string[];
+  /** A fixed sentence in this voice, for trying it: language -> path below the data folder. */
+  test?: Record<string, string>;
 }
 export interface Meta {
   sample: boolean;

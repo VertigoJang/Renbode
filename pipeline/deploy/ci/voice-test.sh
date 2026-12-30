@@ -66,7 +66,7 @@ in_box 'cat > /tmp/alerts.json <<JSON
   "zh": "俄罗斯导弹袭击在新年停火前数小时重创乌克兰"}}]}
 JSON
 install -o renbode -g renbode -m 0644 /tmp/alerts.json /var/lib/renbode/data/alerts.json
-rm -rf /var/lib/renbode/data/audio/alerts; rm -f /var/lib/renbode/state/speech.json
+rm -rf /var/lib/renbode/data/audio/alerts /var/lib/renbode/data/audio/test; rm -f /var/lib/renbode/state/speech.json
 systemctl reset-failed renbode@speech.service 2>/dev/null || true
 started=$(date +%s)
 runuser -u renbode -- sh -c "date -u +%FT%TZ > /var/lib/renbode/state/speech.request"
@@ -99,10 +99,23 @@ ko=$(in_box 'python3 -c "import json; print(json.load(open(\"/var/lib/renbode/da
 in_box "curl -s -D - -o /tmp/ko.mp3 http://127.0.0.1:8787/data/$ko | tr -d '\r' | grep -i -E '^HTTP|content-type|cache-control|content-length'; head -c 3 /tmp/ko.mp3 | od -An -tx1"
 expect "the web server gives the file as MP3 sound" 'docker exec "$box" sh -c "curl -sI http://127.0.0.1:8787/data/$ko | tr -d \"\\r\" | grep -qi \"^content-type: audio/mpeg\""'
 expect "sound files may be kept by the browser for a day" 'docker exec "$box" sh -c "curl -sI http://127.0.0.1:8787/data/$ko | tr -d \"\\r\" | grep -qi \"max-age=86400\""'
+tests=$(in_box 'find /var/lib/renbode/data/audio/test -name "*.mp3" | wc -l')
+expect "18 sentences for trying a voice (2 voices x 9 languages), found $tests" '[ "$tests" -eq 18 ]'
+in_box 'python3 - <<PY
+import json
+doc = json.load(open("/var/lib/renbode/data/alerts.json"))
+tests = {v["id"]: sorted(v.get("test", {})) for v in doc["voices"]}
+print("can be tried:", tests)
+assert tests["f1"] == sorted(["ko", "en", "ja", "de", "fr", "es", "pt", "ru", "ar"]), tests
+assert tests["m1"] == tests["f1"], tests
+PY'
+try=$(in_box 'python3 -c "import json; print(json.load(open(\"/var/lib/renbode/data/alerts.json\"))[\"voices\"][0][\"test\"][\"ko\"])"')
+expect "the sentence for trying a voice is served as MP3 sound and may be kept" 'docker exec "$box" sh -c "curl -sI http://127.0.0.1:8787/data/$try | tr -d \"\\r\" | grep -i -E \"^content-type: audio/mpeg|max-age=86400\" | wc -l | grep -qx 2"'
 if [ "$voices" -eq 3 ]; then
   expect "the Gemini voice made its Korean file" '[ "$(docker exec "$box" sh -c "find /var/lib/renbode/data/audio/alerts -name \"*.gemini.ko.wav\" | wc -l")" -eq 1 ]'
 fi
 docker cp "$box:/var/lib/renbode/data/audio/alerts/." "$samples/" >/dev/null
+docker cp "$box:/var/lib/renbode/data/audio/test/." "$samples/" >/dev/null
 ls "$samples" | head -30
 
 step "asked again: nothing is made twice"
@@ -128,7 +141,7 @@ in_box '/opt/renbode/pipeline/deploy/check.sh | sed -n "/spoken alerts/,\$p"' ||
 
 step "install-voice.sh --remove"
 in_box '/opt/renbode/pipeline/deploy/install-voice.sh --remove; sleep 3'
-expect "engine, model and settings are gone" '! docker exec "$box" sh -c "test -e /var/lib/renbode/tts || test -e /etc/renbode/tts.json || test -e /var/lib/renbode/data/audio/alerts"'
+expect "engine, model and settings are gone" '! docker exec "$box" sh -c "test -e /var/lib/renbode/tts || test -e /etc/renbode/tts.json || test -e /var/lib/renbode/data/audio/alerts || test -e /var/lib/renbode/data/audio/test"'
 expect "the alert list offers no voice any more" '[ "$(docker exec "$box" python3 -c "import json; print(len(json.load(open(\"/var/lib/renbode/data/alerts.json\")).get(\"voices\", [])))")" = 0 ]'
 in_box '/opt/renbode/pipeline/deploy/check.sh | tail -6' || failed=1
 

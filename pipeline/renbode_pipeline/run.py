@@ -441,8 +441,9 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
     # Spoken alerts: name the sound files that exist; the speech stage makes the missing ones.
     voices = speech_mod.usable(speech_mod.load_voices(settings.tts_file), settings)
     unspoken = speech_mod.attach(settings.out_dir, alerts, voices) if voices else []
-    write_json(settings.out_dir / "alerts.json", {"generated_at": now.isoformat(), "voices": speech_mod.listing(voices), "alerts": alerts})
-    if unspoken and state.folder:
+    untried = speech_mod.test_jobs(settings.out_dir, voices)
+    write_json(settings.out_dir / "alerts.json", {"generated_at": now.isoformat(), "voices": speech_mod.listing(voices, settings.out_dir), "alerts": alerts})
+    if (unspoken or untried) and state.folder:
         state.folder.mkdir(parents=True, exist_ok=True)
         (state.folder / "speech.request").write_text(now.isoformat(), encoding="utf-8")
     # Breaking news asks for an extra briefing, at most once per cooldown period.
@@ -549,7 +550,8 @@ def stage_speech(settings: Settings, fixtures: Path | None, now: datetime, state
         doc = read_json(path, {})
         if not isinstance(doc, dict) or not isinstance(doc.get("alerts"), list):
             return {}, []
-        return doc, speech_mod.attach(settings.out_dir, doc["alerts"], voices)
+        # Alerts first; the sentences for trying a voice are made once and can wait behind them.
+        return doc, speech_mod.attach(settings.out_dir, doc["alerts"], voices) + speech_mod.test_jobs(settings.out_dir, voices)
 
     def publish() -> list:
         # The news stage may have written a newer list meanwhile: name the files in what is there now.
@@ -558,10 +560,10 @@ def stage_speech(settings: Settings, fixtures: Path | None, now: datetime, state
             return []
         before = json.dumps(doc, sort_keys=True)
         missing = speech_mod.attach(settings.out_dir, doc["alerts"], voices)
-        doc["voices"] = speech_mod.listing(voices)
+        doc["voices"] = speech_mod.listing(voices, settings.out_dir)
         if json.dumps(doc, sort_keys=True) != before:
             write_json(path, doc)
-        return missing
+        return missing + speech_mod.test_jobs(settings.out_dir, voices)
 
     if not voices:
         if request:
@@ -587,7 +589,7 @@ def stage_speech(settings: Settings, fixtures: Path | None, now: datetime, state
     missing = publish()
     doc = read_json(path, {})
     if isinstance(doc, dict) and isinstance(doc.get("alerts"), list):
-        report["removed"] = speech_mod.prune(settings.out_dir, doc["alerts"])
+        report["removed"] = speech_mod.prune(settings.out_dir, doc["alerts"], voices=voices)
     report["left"] = speech_mod.waiting(missing, memory, now)
     report["seconds"] = round(clock() - started, 1)
     report["speech_model_calls_today"] = dict(memory.get("calls", {}))
