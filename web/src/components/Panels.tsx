@@ -358,3 +358,42 @@ export function Signs({ data, lang }: { data: AppData; lang: Lang }) {
     </section>
   );
 }
+
+const MARKET_GROUPS = { indices: "mIndices", volatility: "mVolatility", energy: "mEnergy", rates: "mRates", fx: "mFx" } as const;
+
+/** The last days of a figure as a small line. */
+function Spark({ values, up }: { values: number[]; up: boolean }) {
+  if (values.length < 2) return <span className="spark" />;
+  const low = Math.min(...values);
+  const span = Math.max(...values) - low || 1;
+  const points = values.map((v, i) => `${((i / (values.length - 1)) * 78 + 1).toFixed(1)},${(21 - ((v - low) / span) * 18).toFixed(1)}`).join(" ");
+  return <svg className={`spark ${up ? "spark-up" : "spark-down"}`} viewBox="0 0 80 24" aria-hidden="true"><polyline points={points} fill="none" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" /></svg>;
+}
+
+/** Daily market figures: every number with the day it is from. */
+export function MarketsPanel({ data, lang }: { data: AppData; lang: Lang }) {
+  const markets = data.markets;
+  if (!markets || markets.groups.length === 0) return <p className="empty">{t(lang, "noReports")}</p>;
+  const number = (value: number, digits: number) => new Intl.NumberFormat(LANG_INFO[lang].bcp47, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+  return (
+    <section className="markets">
+      {markets.groups.map((group) => (
+        <div key={group.id} className="market-group">
+          <h3 className="signs-title">{group.id in MARKET_GROUPS ? t(lang, MARKET_GROUPS[group.id as keyof typeof MARKET_GROUPS]) : group.id}</h3>
+          {group.items.map((item) => {
+            const up = (item.change ?? 0) >= 0;
+            return (
+              <div key={item.id} className="market" dir="ltr">
+                <span className="market-name">{item.name}</span>
+                <Spark values={item.series} up={up} />
+                <span className="market-value num">{number(item.value, item.digits)}{item.unit && <i> {item.unit}</i>}</span>
+                <span className={`market-change num ${up ? "market-up" : "market-down"}`}>{item.change == null ? "" : `${up ? "+" : "−"}${number(Math.abs(item.change), 2)}%`}</span>
+                <time className="market-date num" dateTime={item.date}>{item.date.slice(5)}</time>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </section>
+  );
+}

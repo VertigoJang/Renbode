@@ -21,7 +21,7 @@ export function dataUrl(path: string): string {
 }
 
 export async function loadAll(): Promise<AppData> {
-  const [meta, stories, briefing, conflicts, aircraft, alerts, listen, advisories] = await Promise.all([
+  const [meta, stories, briefing, conflicts, aircraft, alerts, listen, advisories, markets] = await Promise.all([
     get<AppData["meta"]>("meta.json"),
     get<AppData["stories"]>("stories.json"),
     get<AppData["briefing"]>("briefing.json", null),
@@ -30,10 +30,12 @@ export async function loadAll(): Promise<AppData> {
     get<{ alerts: AppData["alerts"]; voices?: AppData["voices"] }>("alerts.json", { alerts: [] }),
     get<Partial<AppData["listen"]>>("listen.json", {}),
     get<AppData["advisories"]>("advisories.json", null),
+    get<AppData["markets"]>("markets.json", null),
   ]);
   return {
     meta, stories, briefing, conflicts: conflicts.conflicts, aircraft, alerts: alerts.alerts, voices: alerts.voices ?? [],
     listen: { briefing: listen.briefing ?? null, stories: listen.stories ?? {} },
     advisories: advisories && Array.isArray(advisories.countries) && Array.isArray(advisories.events) ? advisories : null,
+    markets: markets && Array.isArray(markets.groups) ? markets : null,
   };
 }

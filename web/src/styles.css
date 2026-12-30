@@ -451,3 +451,29 @@ button.stat:hover, .stat-planes[aria-expanded="true"] { background: var(--raised
   .statusbar b, .statusbar time { color: var(--ink); font-weight: 600; }
   .statusbar-credit { margin-inline-start: auto; overflow: hidden; text-overflow: ellipsis; }
 }
+
+/* Markets: one line per figure, numbers in the fixed-width face. */
+.market { display: grid; grid-template-columns: minmax(0, 1fr) 80px auto 68px 44px; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.market-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.market-value { font-weight: 700; text-align: end; white-space: nowrap; }
+.market-value i { font-style: normal; font-weight: 400; font-size: 11.5px; color: var(--dim); }
+.market-change { text-align: end; font-size: 12.5px; }
+.market-up, .spark-up { color: var(--cyan); }
+.market-down, .spark-down { color: var(--red); }
+.market-date { text-align: end; font-size: 11.5px; color: var(--dim); }
+.spark { width: 80px; height: 24px; display: block; stroke: currentColor; }
+@media (max-width: 599px) {
+  .market { grid-template-columns: minmax(0, 1fr) 56px auto 60px; }
+  .market-date { display: none; }
+  .spark { width: 56px; }
+  /* Five tabs on a narrow phone: equal shares, smaller letters, the count left out. */
+  .tabs { min-width: 0; gap: 1px; }
+  .tabs button { flex: 1 1 auto; min-width: 0; padding: 0 3px; font-size: 11.5px; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+  .tabs .tab-count { display: none; }
+}
+@media (max-width: 419px) {
+  .tabs button { padding: 0 1px; font-size: 11px; }
+  .market { grid-template-columns: minmax(0, 1fr) 40px auto 56px; gap: 8px; font-size: 13px; }
+  .spark { width: 40px; }
+  .market-value i { display: none; }
+}

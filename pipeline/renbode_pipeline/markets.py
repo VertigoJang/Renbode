@@ -36,14 +36,14 @@ ECB_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml"
 
 # (group, id, name, unit, digits). Names are the instruments' own names and are not translated.
 FRED_SERIES = [
-    ("indices", "SP500", "S&P 500", "", 2), ("indices", "NASDAQCOM", "Nasdaq Composite", "", 2),
-    ("indices", "DJIA", "Dow Jones Industrial Average", "", 2), ("indices", "NIKKEI225", "Nikkei 225", "", 2),
+    ("indices", "SP500", "S&P 500", "", 2), ("indices", "NASDAQCOM", "Nasdaq", "", 2),
+    ("indices", "DJIA", "Dow Jones", "", 2), ("indices", "NIKKEI225", "Nikkei 225", "", 2),
     ("volatility", "VIXCLS", "VIX", "", 2),
-    ("rates", "DGS10", "US 10-year Treasury yield", "%", 2), ("rates", "DTWEXBGS", "US dollar index (broad)", "", 2),
+    ("rates", "DGS10", "US 10Y yield", "%", 2), ("rates", "DTWEXBGS", "Dollar index", "", 2),
 ]
 EIA_SERIES = [
-    ("energy", "RBRTE", "Brent crude", "$/bbl", 2, EIA_OIL), ("energy", "RWTC", "WTI crude", "$/bbl", 2, EIA_OIL),
-    ("energy", "RNGWHHD", "Henry Hub natural gas", "$/MMBtu", 2, EIA_GAS),
+    ("energy", "RBRTE", "Brent", "$/bbl", 2, EIA_OIL), ("energy", "RWTC", "WTI", "$/bbl", 2, EIA_OIL),
+    ("energy", "RNGWHHD", "Henry Hub", "$/MMBtu", 2, EIA_GAS),
 ]
 # Currency pairs against the dollar: (id, name, the ECB's code, True when quoted as dollars per unit).
 FX_PAIRS = [
@@ -55,12 +55,21 @@ GROUPS = ["indices", "volatility", "energy", "rates", "fx"]
 KEEP = 30  # days of each series kept for the small chart
 
 
-def get(url: str, params: dict | list | None = None, timeout: float = 25) -> bytes:
+def get(url: str, params: dict | list | None = None, timeout: float = 40) -> bytes:
+    """One answer. A source that is slow or cut off is asked once more; one that refuses is not."""
     if params:
         url = url + "?" + urllib.parse.urlencode(params)
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
-    with urllib.request.urlopen(request, timeout=timeout) as reply:  # noqa: S310 (fixed https addresses)
-        return reply.read(3_000_000)
+    for last in (False, True):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as reply:  # noqa: S310 (fixed https addresses)
+                return reply.read(3_000_000)
+        except urllib.error.HTTPError:
+            raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if last:
+                raise
+    raise TimeoutError
 
 
 def problem(exc: BaseException) -> str:
@@ -152,8 +161,9 @@ def read_all(fred_key: str, eia_key: str, fetch=get) -> tuple[list[dict], dict[s
     else:
         errors["fred"] = "no key"
     if eia_key:
-        for url in (EIA_OIL, EIA_GAS):
-            wanted = [entry for entry in EIA_SERIES if entry[5] == url]
+        # One series a request: an answer with several series was slow enough to time out.
+        for entry in EIA_SERIES:
+            url, wanted = entry[5], [entry]
             params = [("api_key", eia_key), ("frequency", "daily"), ("data[0]", "value"), ("sort[0][column]", "period"),
                       ("sort[0][direction]", "desc"), ("length", str(45 * len(wanted)))] + [("facets[series][]", entry[1]) for entry in wanted]
             try:
@@ -165,7 +175,7 @@ def read_all(fred_key: str, eia_key: str, fetch=get) -> tuple[list[dict], dict[s
                     else:
                         errors[f"eia:{ident}"] = "no values"
             except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, ValueError, KeyError, AttributeError, TypeError) as exc:
-                errors["eia:" + ("oil" if url == EIA_OIL else "gas")] = problem(exc)
+                errors[f"eia:{entry[1]}"] = problem(exc)
     else:
         errors["eia"] = "no key"
     try:

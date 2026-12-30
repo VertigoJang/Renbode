@@ -2,15 +2,15 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import GlobeMap, { type Padding } from "./components/GlobeMap";
 import Info from "./components/Info";
-import { BriefingPanel, Conflicts, Reports, Signs, ago, headline, type PickSound, when } from "./components/Panels";
+import { ago, BriefingPanel, Conflicts, headline, MarketsPanel, Reports, Signs, when, type PickSound } from "./components/Panels";
 import { loadAll, dataUrl } from "./data";
 import { LANGS, LANG_INFO, initialLang, t, type Lang } from "./i18n";
 import { BrandMark, IconBell, IconVoice, IconVoiceOff, IconX } from "./icons";
 import type { Alert, AppData, ServerVoice } from "./types";
 import { announce, engineMissing, hasVoice, onSoundLog, onVoiceState, playNow, setVoice, soundLog, voiceState, voiceSupported, type Line, type Outcome, type SoundEvent, type VoiceState } from "./voice";
 
-type Tab = "briefing" | "reports" | "conflicts" | "signs";
-const TABS: Tab[] = ["briefing", "reports", "conflicts", "signs"];
+type Tab = "briefing" | "reports" | "conflicts" | "signs" | "markets";
+const TABS: Tab[] = ["briefing", "reports", "conflicts", "signs", "markets"];
 const REFRESH_MS = 30_000;
 const STALE_MS = 15 * 60_000; // news should refresh every 3 minutes; 15 means something is wrong
 const ALERT_MAX_AGE_MS = 6 * 3600_000;
@@ -222,7 +222,7 @@ export default function App() {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (event.ctrlKey || event.metaKey || event.altKey || (target && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName))) return;
-      const index = ["1", "2", "3", "4"].indexOf(event.key);
+      const index = ["1", "2", "3", "4", "5"].indexOf(event.key);
       if (index >= 0 && TABS[index]) {
         setTab(TABS[index]);
         setSheet((s) => (s === 0 ? 1 : s));
@@ -426,6 +426,21 @@ export default function App() {
           <p className="stamp">{t(lang, "updated")}: {when(data.stories.generated_at, lang)}</p>
         </>
       )}
+      {tab === "markets" && (
+        <>
+          <p>{t(lang, "marketsInfo")}</p>
+          {data.markets && (
+            <p className="sources">
+              {Object.entries(data.markets.sources).map(([id, source]) => (
+                <a key={id} href={source.url} target="_blank" rel="noopener noreferrer">{source.name}{source.error ? " –" : ""}</a>
+              ))}
+            </p>
+          )}
+          {/* A notice a source requires is shown in its own words. */}
+          {data.markets && Object.values(data.markets.sources).filter((source) => source.notice).map((source) => <p key={source.name} className="stamp" lang="en" dir="ltr">{source.notice}</p>)}
+          {data.markets && <p className="stamp">{t(lang, "updated")}: {when(data.markets.generated_at, lang)}</p>}
+        </>
+      )}
       {tab === "signs" && (
         <>
           <p>{t(lang, "signsInfo")}</p>
@@ -536,6 +551,7 @@ export default function App() {
           {data && tab === "briefing" && <BriefingPanel data={data} lang={lang} onOpenStory={openStory} pick={pickSound} />}
           {data && tab === "reports" && <Reports data={data} lang={lang} country={country} query={query} onClear={() => { setCountry(null); setQuery(""); }} onCountry={pickCountry} pick={pickSound} />}
           {data && tab === "signs" && <Signs data={data} lang={lang} />}
+          {data && tab === "markets" && <MarketsPanel data={data} lang={lang} />}
           {data && tab === "conflicts" && (
             <Conflicts data={data} lang={lang} onOpenStory={openStory} onPick={(c) => setCountry(c.countries.find((code) => data.stories.countries[code]) ?? null)} />
           )}
@@ -651,6 +667,7 @@ export default function App() {
         {data && <span>{t(lang, "reports")} <time dateTime={data.stories.generated_at}>{ago(data.stories.generated_at, lang)}</time></span>}
         {data?.briefing && <span>{t(lang, "briefing")} <time dateTime={data.briefing.generated_at}>{ago(data.briefing.generated_at, lang)}</time></span>}
         {data?.advisories && <span>{t(lang, "signs")} <time dateTime={data.advisories.generated_at}>{ago(data.advisories.generated_at, lang)}</time></span>}
+        {data?.markets && <span>{t(lang, "markets")} <time dateTime={data.markets.generated_at}>{ago(data.markets.generated_at, lang)}</time></span>}
         <span className="statusbar-credit">{(data?.meta.attribution ?? []).slice(0, 2).join(" | ")}</span>
       </div>
     </div>

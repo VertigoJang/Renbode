@@ -121,6 +121,7 @@ export interface AppData {
   voices: ServerVoice[];
   listen: Listen;
   advisories: Advisories | null;
+  markets: Markets | null;
 }
 
 /** What one government says about one country, on the common scale 0-3. */
@@ -136,4 +137,22 @@ export interface Advisories {
   governments: Record<string, { names: Record<string, string>; home: string; countries: number; error?: boolean }>;
   countries: { code: string; names: Record<string, string>; score: number; levels: Record<string, AdvisoryLevel> }[];
   events: { time: string; gov: string; code: string; kind: "raised" | "lowered" | "flag"; from?: number; to?: number; flag?: string; url?: string; names: Record<string, string> }[];
+}
+
+/** One daily market figure with the day it is from and the days before it. */
+export interface MarketItem {
+  id: string;
+  name: string;
+  unit: string;
+  digits: number;
+  source: string;
+  date: string;
+  value: number;
+  change: number | null;
+  series: number[];
+}
+export interface Markets {
+  generated_at: string;
+  groups: { id: string; items: MarketItem[] }[];
+  sources: Record<string, { name: string; url: string; notice?: string; error?: boolean }>;
 }

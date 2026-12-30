@@ -1,5 +1,5 @@
 {
-  "_note": "tier: 1 wire/official, 2 major newsroom, 3 specialist, 4 other. type: wire | official | independent | public_or_state_funded | state_media. Only state_media triggers the score cap. owner groups outlets that share one newsroom. verified=true means the URL returned a feed with dated items when fetched from a GitHub-hosted runner on 2026-12-29; a home connection may be treated differently.",
+  "_note": "tier: 1 wire/official, 2 major newsroom, 3 specialist, 4 other. type: wire | official | independent | public_or_state_funded | state_media. Only state_media triggers the score cap. owner groups outlets that share one newsroom. verified=true means the URL returned a feed with dated items when fetched from a GitHub-hosted runner on 2026-12-29; a home connection may be treated differently. The ten added on 2026-12-31 (defence ministries, IAEA, specialist defence outlets) were checked the same way that day; a ministry of a state that is party to a conflict is tier 2, not 1: it is first-hand about its own acts and one-sided about the rest.",
   "feeds": [
     {"id": "un-news", "name": "UN News", "url": "https://news.un.org/feed/subscribe/en/news/all/rss.xml", "tier": 1, "type": "official", "owner": "United Nations", "verified": true},
     {"id": "bbc-world", "name": "BBC News", "url": "https://feeds.bbci.co.uk/news/world/rss.xml", "tier": 2, "type": "public_or_state_funded", "owner": "BBC", "verified": true},
@@ -10,6 +10,16 @@
     {"id": "france24", "name": "France 24", "url": "https://www.france24.com/en/rss", "tier": 2, "type": "public_or_state_funded", "owner": "France Médias Monde", "verified": true},
     {"id": "aljazeera", "name": "Al Jazeera", "url": "https://www.aljazeera.com/xml/rss/all.xml", "tier": 2, "type": "public_or_state_funded", "owner": "Al Jazeera Media Network", "verified": true},
     {"id": "yonhap-en", "name": "Yonhap News Agency", "url": "https://en.yna.co.kr/RSS/news.xml", "tier": 2, "type": "public_or_state_funded", "owner": "Yonhap", "verified": true},
-    {"id": "breaking-defense", "name": "Breaking Defense", "url": "https://breakingdefense.com/feed/", "tier": 3, "type": "independent", "owner": "Breaking Media", "verified": true}
+    {"id": "breaking-defense", "name": "Breaking Defense", "url": "https://breakingdefense.com/feed/", "tier": 3, "type": "independent", "owner": "Breaking Media", "verified": true},
+    {"id": "iaea", "name": "IAEA", "url": "https://www.iaea.org/feeds/topnews", "tier": 1, "type": "official", "owner": "IAEA", "verified": true},
+    {"id": "us-dow", "name": "U.S. Department of War", "url": "https://www.defense.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=1&Site=945&max=10", "tier": 2, "type": "official", "owner": "U.S. Government", "verified": true},
+    {"id": "uk-mod", "name": "UK Ministry of Defence", "url": "https://www.gov.uk/government/organisations/ministry-of-defence.atom", "tier": 2, "type": "official", "owner": "UK Government", "verified": true},
+    {"id": "yonhap-en-nk", "name": "Yonhap News Agency", "url": "https://en.yna.co.kr/RSS/nk.xml", "tier": 2, "type": "public_or_state_funded", "owner": "Yonhap", "verified": true},
+    {"id": "usni-news", "name": "USNI News", "url": "https://news.usni.org/feed", "tier": 3, "type": "independent", "owner": "U.S. Naval Institute", "verified": true},
+    {"id": "defense-news", "name": "Defense News", "url": "https://www.defensenews.com/arc/outboundfeeds/rss/?outputType=xml", "tier": 3, "type": "independent", "owner": "Sightline Media Group", "verified": true},
+    {"id": "twz", "name": "The War Zone", "url": "https://www.twz.com/feed", "tier": 3, "type": "independent", "owner": "Recurrent Ventures", "verified": true},
+    {"id": "naval-news", "name": "Naval News", "url": "https://www.navalnews.com/feed/", "tier": 3, "type": "independent", "owner": "Naval News", "verified": true},
+    {"id": "nk-news", "name": "NK News", "url": "https://www.nknews.org/feed/", "tier": 3, "type": "independent", "owner": "Korea Risk Group", "verified": true},
+    {"id": "38north", "name": "38 North", "url": "https://www.38north.org/feed/", "tier": 3, "type": "independent", "owner": "Stimson Center", "verified": true}
   ]
 }
