@@ -49,7 +49,7 @@ import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.11.0"
+VERSION = "0.11.1"
 REFRESH_SECONDS = 30
 ALERT_MAX_AGE = 6 * 3600
 STALE_NEWS = 15 * 60
@@ -65,7 +65,7 @@ SGR = {NORMAL: "\x1b[0m", BOLD: "\x1b[0;1m", DIM: "\x1b[0;2m", REVERSE: "\x1b[0;
 
 TEXT = {
     "en": {
-        "signs": "Warnings", "markets": "Markets", "flag_ordered": "Staff ordered to leave", "flag_authorized": "Staff allowed to leave", "flag_leave": "Citizens told to leave now", "flag_closed": "Embassy closed", "partial": "parts", "signs_note": "A government pulling out its people is a strong warning, not a forecast of war.", "markets_note": "Daily values, not live prices. The date beside each figure is the day it is from; the change is against the value before it.", "g_indices": "Share indices", "g_volatility": "Volatility", "g_energy": "Oil and gas", "g_rates": "Interest and dollar", "g_fx": "Exchange rates",
+        "signs": "Warnings", "markets": "Markets", "flag_ordered": "Staff ordered to leave", "flag_authorized": "Staff allowed to leave", "flag_leave": "Citizens told to leave now", "flag_closed": "Embassy closed", "partial": "parts", "signs_note": "A government pulling out its people is a strong warning, not a forecast of war.", "markets_note": "Daily values, not live prices. The date beside each figure is the day it is from; the change is against the value before it.", "g_indices": "Share indices", "g_volatility": "Volatility", "g_energy": "Commodities", "g_rates": "Interest and dollar", "g_fx": "Exchange rates",
         "search": "Search reports",
         "briefing": "Briefing", "unverified": "Unverified", "reports": "Reports", "conflicts": "Conflicts", "breaking": "Breaking", "events": "Events",
         "aircraft": "Aircraft", "live": "live", "connecting": "connecting…", "offline": "no connection", "stale": "out of date",
@@ -86,7 +86,7 @@ TEXT = {
         "help": "Tab 1-5 view  ↑↓ move  PgUp PgDn scroll  Enter go  ←→ turn  +/- zoom  g globe  l language  v voice  s speaker  a aircraft  r rotate  o open  q quit",
     },
     "ko": {
-        "signs": "징후", "markets": "시장", "flag_ordered": "인원 철수 명령", "flag_authorized": "인원 자진 출국 허가", "flag_leave": "자국민 즉시 출국 권고", "flag_closed": "대사관 폐쇄", "partial": "일부 지역", "signs_note": "정부가 자국 인원을 빼는 것은 강한 경고이지, 전쟁 예고는 아닙니다.", "markets_note": "하루 단위 값이며 실시간 시세가 아닙니다. 각 값 옆의 날짜가 기준일이고, 변동률은 바로 앞 값과 비교한 것입니다.", "g_indices": "주가지수", "g_volatility": "변동성", "g_energy": "유가·가스", "g_rates": "금리·달러", "g_fx": "환율",
+        "signs": "징후", "markets": "시장", "flag_ordered": "인원 철수 명령", "flag_authorized": "인원 자진 출국 허가", "flag_leave": "자국민 즉시 출국 권고", "flag_closed": "대사관 폐쇄", "partial": "일부 지역", "signs_note": "정부가 자국 인원을 빼는 것은 강한 경고이지, 전쟁 예고는 아닙니다.", "markets_note": "하루 단위 값이며 실시간 시세가 아닙니다. 각 값 옆의 날짜가 기준일이고, 변동률은 바로 앞 값과 비교한 것입니다.", "g_indices": "주가지수", "g_volatility": "변동성", "g_energy": "원자재", "g_rates": "금리·달러", "g_fx": "환율",
         "search": "보도 검색",
         "briefing": "브리핑", "unverified": "미확인", "reports": "보도", "conflicts": "분쟁", "breaking": "속보", "events": "사건",
         "aircraft": "군용기", "live": "실시간", "connecting": "연결 중…", "offline": "연결 끊김", "stale": "갱신 지연",
@@ -107,7 +107,7 @@ TEXT = {
         "help": "Tab 1-5 화면  ↑↓ 이동  PgUp PgDn 넘기기  Enter 이동  ←→ 돌리기  +/- 확대  g 지구본  l 언어  v 음성  s 목소리  a 군용기  r 회전  o 열기  q 종료",
     },
     "de": {
-        "signs": "Warnungen", "markets": "Märkte", "flag_ordered": "Personal abgezogen", "flag_authorized": "Ausreise des Personals erlaubt", "flag_leave": "Bürger sollen sofort ausreisen", "flag_closed": "Botschaft geschlossen", "partial": "Teile", "signs_note": "Zieht eine Regierung ihre Leute ab, ist das eine starke Warnung, keine Vorhersage eines Krieges.", "markets_note": "Tageswerte, keine Echtzeitkurse. Das Datum neben jedem Wert ist sein Stichtag; die Veränderung bezieht sich auf den Wert davor.", "g_indices": "Aktienindizes", "g_volatility": "Volatilität", "g_energy": "Öl und Gas", "g_rates": "Zinsen und Dollar", "g_fx": "Wechselkurse",
+        "signs": "Warnungen", "markets": "Märkte", "flag_ordered": "Personal abgezogen", "flag_authorized": "Ausreise des Personals erlaubt", "flag_leave": "Bürger sollen sofort ausreisen", "flag_closed": "Botschaft geschlossen", "partial": "Teile", "signs_note": "Zieht eine Regierung ihre Leute ab, ist das eine starke Warnung, keine Vorhersage eines Krieges.", "markets_note": "Tageswerte, keine Echtzeitkurse. Das Datum neben jedem Wert ist sein Stichtag; die Veränderung bezieht sich auf den Wert davor.", "g_indices": "Aktienindizes", "g_volatility": "Volatilität", "g_energy": "Rohstoffe", "g_rates": "Zinsen und Dollar", "g_fx": "Wechselkurse",
         "search": "Meldungen suchen",
         "briefing": "Briefing", "unverified": "Unbestätigt", "reports": "Meldungen", "conflicts": "Konflikte", "breaking": "Eilmeldung", "events": "Ereignisse",
         "aircraft": "Flugzeuge", "live": "live", "connecting": "Verbindung…", "offline": "keine Verbindung", "stale": "veraltet",
@@ -128,7 +128,7 @@ TEXT = {
         "help": "Tab 1-5 Ansicht  ↑↓ bewegen  Bild↑↓ blättern  Enter hin  ←→ drehen  +/- Zoom  g Globus  l Sprache  v Stimme  s Sprecher  a Flugzeuge  r Drehung  o öffnen  q Ende",
     },
     "ja": {
-        "signs": "兆候", "markets": "市場", "flag_ordered": "職員に退避命令", "flag_authorized": "職員の自主退避を許可", "flag_leave": "自国民に即時出国を勧告", "flag_closed": "大使館閉鎖", "partial": "一部地域", "signs_note": "政府が自国の職員を退避させるのは強い警告であり、戦争の予告ではありません。", "markets_note": "日次の値であり、リアルタイムの相場ではありません。各値の横の日付が基準日で、変化率は直前の値との比較です。", "g_indices": "株価指数", "g_volatility": "ボラティリティ", "g_energy": "原油・ガス", "g_rates": "金利・ドル", "g_fx": "為替レート",
+        "signs": "兆候", "markets": "市場", "flag_ordered": "職員に退避命令", "flag_authorized": "職員の自主退避を許可", "flag_leave": "自国民に即時出国を勧告", "flag_closed": "大使館閉鎖", "partial": "一部地域", "signs_note": "政府が自国の職員を退避させるのは強い警告であり、戦争の予告ではありません。", "markets_note": "日次の値であり、リアルタイムの相場ではありません。各値の横の日付が基準日で、変化率は直前の値との比較です。", "g_indices": "株価指数", "g_volatility": "ボラティリティ", "g_energy": "商品", "g_rates": "金利・ドル", "g_fx": "為替レート",
         "search": "報道を検索",
         "briefing": "ブリーフィング", "unverified": "未確認", "reports": "報道", "conflicts": "紛争", "breaking": "速報", "events": "事案",
         "aircraft": "軍用機", "live": "ライブ", "connecting": "接続中…", "offline": "接続なし", "stale": "更新遅延",
@@ -149,7 +149,7 @@ TEXT = {
         "help": "Tab 1-5 画面  ↑↓ 移動  PgUp PgDn 送り  Enter 移動  ←→ 回す  +/- 拡大  g 地球儀  l 言語  v 音声  s 話者  a 軍用機  r 回転  o 開く  q 終了",
     },
     "fr": {
-        "signs": "Alertes", "markets": "Marchés", "flag_ordered": "Départ du personnel ordonné", "flag_authorized": "Départ du personnel autorisé", "flag_leave": "Citoyens appelés à partir immédiatement", "flag_closed": "Ambassade fermée", "partial": "certaines zones", "signs_note": "Un gouvernement qui retire son personnel donne un avertissement fort, pas une prévision de guerre.", "markets_note": "Valeurs quotidiennes, pas des cours en direct. La date à côté de chaque valeur est son jour de référence ; la variation est calculée par rapport à la valeur précédente.", "g_indices": "Indices boursiers", "g_volatility": "Volatilité", "g_energy": "Pétrole et gaz", "g_rates": "Taux et dollar", "g_fx": "Taux de change",
+        "signs": "Alertes", "markets": "Marchés", "flag_ordered": "Départ du personnel ordonné", "flag_authorized": "Départ du personnel autorisé", "flag_leave": "Citoyens appelés à partir immédiatement", "flag_closed": "Ambassade fermée", "partial": "certaines zones", "signs_note": "Un gouvernement qui retire son personnel donne un avertissement fort, pas une prévision de guerre.", "markets_note": "Valeurs quotidiennes, pas des cours en direct. La date à côté de chaque valeur est son jour de référence ; la variation est calculée par rapport à la valeur précédente.", "g_indices": "Indices boursiers", "g_volatility": "Volatilité", "g_energy": "Matières premières", "g_rates": "Taux et dollar", "g_fx": "Taux de change",
         "search": "Rechercher dans les articles",
         "briefing": "Briefing", "unverified": "Non confirmé", "reports": "Dépêches", "conflicts": "Conflits", "breaking": "Dernière minute", "events": "Événements",
         "aircraft": "Aéronefs", "live": "en direct", "connecting": "connexion…", "offline": "pas de connexion", "stale": "données anciennes",
@@ -170,7 +170,7 @@ TEXT = {
         "help": "Tab 1-5 vue  ↑↓ bouger  PgUp PgDn défiler  Entrée aller  ←→ tourner  +/- zoom  g globe  l langue  v voix  s locuteur  a aéronefs  r rotation  o ouvrir  q quitter",
     },
     "zh": {
-        "signs": "征兆", "markets": "市场", "flag_ordered": "下令撤离人员", "flag_authorized": "允许人员自愿撤离", "flag_leave": "要求公民立即离境", "flag_closed": "使馆关闭", "partial": "部分地区", "signs_note": "政府撤走本国人员是强烈的警告，并不是对战争的预告。", "markets_note": "这是每日数值，不是实时行情。每个数值旁的日期是其基准日，涨跌幅是与前一个数值相比。", "g_indices": "股指", "g_volatility": "波动率", "g_energy": "石油和天然气", "g_rates": "利率与美元", "g_fx": "汇率",
+        "signs": "征兆", "markets": "市场", "flag_ordered": "下令撤离人员", "flag_authorized": "允许人员自愿撤离", "flag_leave": "要求公民立即离境", "flag_closed": "使馆关闭", "partial": "部分地区", "signs_note": "政府撤走本国人员是强烈的警告，并不是对战争的预告。", "markets_note": "这是每日数值，不是实时行情。每个数值旁的日期是其基准日，涨跌幅是与前一个数值相比。", "g_indices": "股指", "g_volatility": "波动率", "g_energy": "大宗商品", "g_rates": "利率与美元", "g_fx": "汇率",
         "search": "搜索报道",
         "briefing": "简报", "unverified": "未证实", "reports": "报道", "conflicts": "冲突", "breaking": "突发", "events": "事件",
         "aircraft": "军机", "live": "实时", "connecting": "连接中…", "offline": "无连接", "stale": "数据过期",
@@ -191,7 +191,7 @@ TEXT = {
         "help": "Tab 1-5 画面  ↑↓ 移动  PgUp PgDn 翻页  Enter 前往  ←→ 转动  +/- 缩放  g 地球  l 语言  v 语音  s 发音人  a 军机  r 旋转  o 打开  q 退出",
     },
     "ru": {
-        "signs": "Признаки", "markets": "Рынки", "flag_ordered": "Персоналу приказано уехать", "flag_authorized": "Персоналу разрешено уехать", "flag_leave": "Гражданам советуют уехать немедленно", "flag_closed": "Посольство закрыто", "partial": "часть страны", "signs_note": "Когда правительство вывозит своих людей, это серьёзное предупреждение, а не прогноз войны.", "markets_note": "Это дневные значения, а не котировки в реальном времени. Дата рядом с каждым значением — день, к которому оно относится; изменение считается к предыдущему значению.", "g_indices": "Фондовые индексы", "g_volatility": "Волатильность", "g_energy": "Нефть и газ", "g_rates": "Ставки и доллар", "g_fx": "Курсы валют",
+        "signs": "Признаки", "markets": "Рынки", "flag_ordered": "Персоналу приказано уехать", "flag_authorized": "Персоналу разрешено уехать", "flag_leave": "Гражданам советуют уехать немедленно", "flag_closed": "Посольство закрыто", "partial": "часть страны", "signs_note": "Когда правительство вывозит своих людей, это серьёзное предупреждение, а не прогноз войны.", "markets_note": "Это дневные значения, а не котировки в реальном времени. Дата рядом с каждым значением — день, к которому оно относится; изменение считается к предыдущему значению.", "g_indices": "Фондовые индексы", "g_volatility": "Волатильность", "g_energy": "Сырьё", "g_rates": "Ставки и доллар", "g_fx": "Курсы валют",
         "search": "Поиск по сообщениям",
         "briefing": "Сводка", "unverified": "Не подтверждено", "reports": "Сообщения", "conflicts": "Конфликты", "breaking": "Срочно", "events": "События",
         "aircraft": "Авиация", "live": "эфир", "connecting": "соединение…", "offline": "нет связи", "stale": "данные устарели",
@@ -212,7 +212,7 @@ TEXT = {
         "help": "Tab 1-5 вид  ↑↓ движение  PgUp PgDn листать  Enter перейти  ←→ повернуть  +/- масштаб  g шар  l язык  v голос  s диктор  a авиация  r вращение  o открыть  q выход",
     },
     "es": {
-        "signs": "Señales", "markets": "Mercados", "flag_ordered": "Salida del personal ordenada", "flag_authorized": "Salida del personal autorizada", "flag_leave": "Piden a sus ciudadanos salir ya", "flag_closed": "Embajada cerrada", "partial": "algunas zonas", "signs_note": "Que un gobierno retire a su gente es una advertencia fuerte, no un pronóstico de guerra.", "markets_note": "Valores diarios, no precios en tiempo real. La fecha junto a cada cifra es su día de referencia; la variación es respecto al valor anterior.", "g_indices": "Índices bursátiles", "g_volatility": "Volatilidad", "g_energy": "Petróleo y gas", "g_rates": "Tipos y dólar", "g_fx": "Tipos de cambio",
+        "signs": "Señales", "markets": "Mercados", "flag_ordered": "Salida del personal ordenada", "flag_authorized": "Salida del personal autorizada", "flag_leave": "Piden a sus ciudadanos salir ya", "flag_closed": "Embajada cerrada", "partial": "algunas zonas", "signs_note": "Que un gobierno retire a su gente es una advertencia fuerte, no un pronóstico de guerra.", "markets_note": "Valores diarios, no precios en tiempo real. La fecha junto a cada cifra es su día de referencia; la variación es respecto al valor anterior.", "g_indices": "Índices bursátiles", "g_volatility": "Volatilidad", "g_energy": "Materias primas", "g_rates": "Tipos y dólar", "g_fx": "Tipos de cambio",
         "search": "Buscar noticias",
         "briefing": "Resumen", "unverified": "Sin confirmar", "reports": "Informes", "conflicts": "Conflictos", "breaking": "Última hora", "events": "Sucesos",
         "aircraft": "Aeronaves", "live": "en vivo", "connecting": "conectando…", "offline": "sin conexión", "stale": "datos antiguos",
@@ -233,7 +233,7 @@ TEXT = {
         "help": "Tab 1-5 vista  ↑↓ mover  PgUp PgDn pasar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  s locutor  a aeronaves  r rotación  o abrir  q salir",
     },
     "pt": {
-        "signs": "Sinais", "markets": "Mercados", "flag_ordered": "Saída do pessoal ordenada", "flag_authorized": "Saída do pessoal autorizada", "flag_leave": "Cidadãos orientados a sair já", "flag_closed": "Embaixada fechada", "partial": "algumas áreas", "signs_note": "Um governo retirar o seu pessoal é um alerta forte, não uma previsão de guerra.", "markets_note": "Valores diários, não cotações em tempo real. A data ao lado de cada número é o dia de referência; a variação é em relação ao valor anterior.", "g_indices": "Índices de ações", "g_volatility": "Volatilidade", "g_energy": "Petróleo e gás", "g_rates": "Juros e dólar", "g_fx": "Câmbio",
+        "signs": "Sinais", "markets": "Mercados", "flag_ordered": "Saída do pessoal ordenada", "flag_authorized": "Saída do pessoal autorizada", "flag_leave": "Cidadãos orientados a sair já", "flag_closed": "Embaixada fechada", "partial": "algumas áreas", "signs_note": "Um governo retirar o seu pessoal é um alerta forte, não uma previsão de guerra.", "markets_note": "Valores diários, não cotações em tempo real. A data ao lado de cada número é o dia de referência; a variação é em relação ao valor anterior.", "g_indices": "Índices de ações", "g_volatility": "Volatilidade", "g_energy": "Matérias-primas", "g_rates": "Juros e dólar", "g_fx": "Câmbio",
         "search": "Buscar notícias",
         "briefing": "Resumo", "unverified": "Não confirmado", "reports": "Relatos", "conflicts": "Conflitos", "breaking": "Urgente", "events": "Eventos",
         "aircraft": "Aeronaves", "live": "ao vivo", "connecting": "conectando…", "offline": "sem conexão", "stale": "dados antigos",
@@ -254,7 +254,7 @@ TEXT = {
         "help": "Tab 1-5 tela  ↑↓ mover  PgUp PgDn rolar  Enter ir  ←→ girar  +/- zoom  g globo  l idioma  v voz  s locutor  a aeronaves  r rotação  o abrir  q sair",
     },
     "ar": {
-        "signs": "مؤشرات", "markets": "الأسواق", "flag_ordered": "أمر بمغادرة الموظفين", "flag_authorized": "السماح بمغادرة الموظفين", "flag_leave": "دعوة المواطنين إلى المغادرة فورًا", "flag_closed": "السفارة مغلقة", "partial": "بعض المناطق", "signs_note": "سحب حكومةٍ لموظفيها تحذير قوي، وليس توقعًا بالحرب.", "markets_note": "قيم يومية وليست أسعارًا لحظية. التاريخ بجانب كل قيمة هو يومها المرجعي، والتغيّر محسوب مقارنةً بالقيمة السابقة.", "g_indices": "مؤشرات الأسهم", "g_volatility": "التقلب", "g_energy": "النفط والغاز", "g_rates": "الفائدة والدولار", "g_fx": "أسعار الصرف",
+        "signs": "مؤشرات", "markets": "الأسواق", "flag_ordered": "أمر بمغادرة الموظفين", "flag_authorized": "السماح بمغادرة الموظفين", "flag_leave": "دعوة المواطنين إلى المغادرة فورًا", "flag_closed": "السفارة مغلقة", "partial": "بعض المناطق", "signs_note": "سحب حكومةٍ لموظفيها تحذير قوي، وليس توقعًا بالحرب.", "markets_note": "قيم يومية وليست أسعارًا لحظية. التاريخ بجانب كل قيمة هو يومها المرجعي، والتغيّر محسوب مقارنةً بالقيمة السابقة.", "g_indices": "مؤشرات الأسهم", "g_volatility": "التقلب", "g_energy": "السلع", "g_rates": "الفائدة والدولار", "g_fx": "أسعار الصرف",
         "search": "ابحث في التقارير",
         "briefing": "الموجز", "unverified": "غير مؤكد", "reports": "التقارير", "conflicts": "النزاعات", "breaking": "عاجل", "events": "الأحداث",
         "aircraft": "الطائرات", "live": "مباشر", "connecting": "جارٍ الاتصال…", "offline": "لا اتصال", "stale": "بيانات قديمة",

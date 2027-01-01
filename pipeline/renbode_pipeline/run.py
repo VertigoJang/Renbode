@@ -719,6 +719,8 @@ def stage_markets(settings: Settings, fixtures: Path | None, now: datetime, stat
                 return (folder / f"fred-{dict(params)['series_id']}.json").read_bytes()
             if url.startswith(markets_mod.ECOS_URL):
                 return (folder / f"ecos-{url.rsplit('/', 1)[1]}.json").read_bytes()
+            if url in (markets_mod.NBP_GOLD, markets_mod.NBP_USD):
+                return (folder / ("nbp-gold.json" if url == markets_mod.NBP_GOLD else "nbp-usd.json")).read_bytes()
             return (folder / {markets_mod.EIA_OIL: "eia-oil.json", markets_mod.EIA_GAS: "eia-gas.json", markets_mod.ECB_URL: "ecb.xml"}[url]).read_bytes()
     items, errors = markets_mod.read_all(fred_key, eia_key, fetch or markets_mod.get, ecos_key=ecos_key, today=now.date())
     remembered = state.load("markets.json", {})

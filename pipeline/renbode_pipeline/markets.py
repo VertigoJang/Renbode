@@ -28,6 +28,7 @@ SOURCES = {
     "fred": {"name": "FRED, Federal Reserve Bank of St. Louis", "url": "https://fred.stlouisfed.org/",
              "notice": "This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis."},
     "eia": {"name": "U.S. Energy Information Administration (EIA)", "url": "https://www.eia.gov/opendata/"},
+    "nbp": {"name": "Narodowy Bank Polski (NBP), gold price calculated at NBP", "url": "https://api.nbp.pl/en.html"},
     "ecos": {"name": "Bank of Korea, Economic Statistics System (ECOS)", "url": "https://ecos.bok.or.kr/"},
     "ecb": {"name": "European Central Bank, euro foreign exchange reference rates", "url": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/"},
 }
@@ -36,11 +37,17 @@ EIA_OIL = "https://api.eia.gov/v2/petroleum/pri/spt/data/"
 EIA_GAS = "https://api.eia.gov/v2/natural-gas/pri/fut/data/"
 ECB_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml"
 
+# The Polish central bank publishes, every working day, the price of a gram of pure gold in zloty and its
+# dollar rate. No key. Dollars an ounce are worked out here from the two figures of the same day.
+NBP_GOLD = "https://api.nbp.pl/api/cenyzlota/last/40/"
+NBP_USD = "https://api.nbp.pl/api/exchangerates/rates/a/usd/last/40/"
+GRAMS_PER_TROY_OUNCE = 31.1034768
+
 ECOS_URL = "https://ecos.bok.or.kr/api/StatisticSearch"
 ECOS_TABLE = "802Y001"   # 1.5.1.1. stock market (daily)
 # (group, id, name, unit, digits, item code in the table)
 ECOS_SERIES = [("indices", "KOSPI", "KOSPI", "", 2, "0001000"), ("indices", "KOSDAQ", "KOSDAQ", "", 2, "0089000")]
-ORDER = ["SP500", "NASDAQCOM", "DJIA", "NIKKEI225", "KOSPI", "KOSDAQ", "VIXCLS", "RBRTE", "RWTC", "RNGWHHD", "DGS10", "DTWEXBGS"]
+ORDER = ["SP500", "NASDAQCOM", "DJIA", "NIKKEI225", "KOSPI", "KOSDAQ", "VIXCLS", "RBRTE", "RWTC", "RNGWHHD", "GOLD", "DGS10", "DTWEXBGS"]
 
 # (group, id, name, unit, digits). Names are the instruments' own names and are not translated.
 FRED_SERIES = [
@@ -117,6 +124,25 @@ def parse_eia(body: bytes) -> dict[str, list[tuple[str, float]]]:
         except (KeyError, TypeError, ValueError):
             continue
     return found
+
+
+def parse_nbp(gold: bytes, dollar: bytes) -> list[tuple[str, float]]:
+    """Dollars a troy ounce for every day that has both a gold price and a dollar rate."""
+    rate = {}
+    for row in json.loads(dollar).get("rates", []):
+        try:
+            rate[str(row["effectiveDate"])] = float(row["mid"])
+        except (KeyError, TypeError, ValueError):
+            continue
+    rows = []
+    for row in json.loads(gold):
+        try:
+            day, zloty = str(row["data"]), float(row["cena"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if rate.get(day, 0) > 0:
+            rows.append((day, zloty * GRAMS_PER_TROY_OUNCE / rate[day]))
+    return sorted(rows)
 
 
 def ecos_address(key: str, item: str, today) -> str:
@@ -208,6 +234,14 @@ def read_all(fred_key: str, eia_key: str, fetch=get, ecos_key: str = "", today=N
                 errors[f"eia:{entry[1]}"] = problem(exc)
     else:
         errors["eia"] = "no key"
+    try:
+        item = _item("energy", "GOLD", "Gold", "$/oz", 2, "nbp", parse_nbp(fetch(NBP_GOLD, {"format": "json"}), fetch(NBP_USD, {"format": "json"})))
+        if item:
+            items.append(item)
+        else:
+            errors["nbp"] = "no values"
+    except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, ValueError, KeyError, AttributeError, TypeError) as exc:
+        errors["nbp"] = problem(exc)
     if ecos_key and today:
         for group, ident, name, unit, digits, code in ECOS_SERIES:
             try:
