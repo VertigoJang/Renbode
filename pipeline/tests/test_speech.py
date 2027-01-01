@@ -74,7 +74,8 @@ class Case(unittest.TestCase):
         self.config.write_text(json.dumps({"voices": voices}))
 
     def settings(self, **more):
-        base = {"out_dir": self.out, "tts_file": self.config, "llm_base_url": GOOGLE, "llm_api_key": "secret-key", "llm_model": "m"}
+        # The greeting has its own test; the counts below are about alerts and test sentences.
+        base = {"out_dir": self.out, "tts_file": self.config, "llm_base_url": GOOGLE, "llm_api_key": "secret-key", "llm_model": "m", "speech_welcome": False}
         return Settings(**{**base, **more})
 
     def voices(self, settings=None):
@@ -399,18 +400,43 @@ class StageTests(Case):
         self.assertEqual(report["made"], 0)
         self.assertFalse((state_dir / "speech.request").exists())
 
+    def test_every_voice_gets_a_greeting_that_is_listed_and_kept(self):
+        state_dir = self.root / "state"
+        state_dir.mkdir()
+        self.write_config(gemini=False, languages=("ko", "en"))
+        self.write_alerts([])
+        jobs = speech.test_jobs(self.out, self.voices())
+        self.assertEqual([(job.voice.id, job.lang, job.text == speech.WELCOME_TEXT[job.lang]) for job in jobs],
+                         [("f1", "ko", False), ("f1", "ko", True), ("m1", "ko", False), ("m1", "ko", True),
+                          ("f1", "en", False), ("f1", "en", True), ("m1", "en", False), ("m1", "en", True)])
+        self.assertIn("렌보더", speech.WELCOME_TEXT["ko"])
+        self.assertEqual(set(speech.WELCOME_TEXT), set(speech.TEST_TEXT))               # a greeting in every language of the app
+        settings = self.settings(speech_welcome=True)
+        report = stage_speech(settings, None, NOW, State(state_dir))
+        self.assertEqual((report["made"], report["left"]), (8, 0))
+        doc = json.loads((self.out / "alerts.json").read_text())
+        for voice in doc["voices"]:
+            self.assertEqual(sorted(voice["welcome"]), ["en", "ko"])
+            for path in voice["welcome"].values():
+                self.assertRegex(path, r"^audio/test/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(mp3|wav)$")   # a path the terminal program accepts
+                self.assertTrue((self.out / path).is_file())
+            self.assertNotEqual(voice["welcome"]["ko"], voice["test"]["ko"])
+        # A later run makes nothing again and removes none of them.
+        again = stage_speech(settings, None, NOW, State(state_dir))
+        self.assertEqual((again["made"], again["removed"]), (0, 0))
+
     def test_a_voice_can_be_tried_when_there_is_no_alert(self):
         state_dir = self.root / "state"
         state_dir.mkdir()
         self.write_config(gemini=False, languages=("ko", "en"))
         self.write_alerts([])
-        self.assertEqual([(job.voice.id, job.lang) for job in speech.test_jobs(self.out, self.voices())],
+        self.assertEqual([(job.voice.id, job.lang) for job in speech.test_jobs(self.out, self.voices(), False)],
                          [("f1", "ko"), ("m1", "ko"), ("f1", "en"), ("m1", "en")])
         report = stage_speech(self.settings(), None, NOW, State(state_dir))
         self.assertEqual((report["made"], report["left"]), (4, 0))
         doc = json.loads((self.out / "alerts.json").read_text())
         self.assertEqual(sorted(doc["voices"][1]["test"]), ["en", "ko"])
-        self.assertEqual(speech.test_jobs(self.out, self.voices()), [])
+        self.assertEqual(speech.test_jobs(self.out, self.voices(), False), [])
         self.assertEqual(stage_speech(self.settings(), None, NOW, State(state_dir))["made"], 0)
 
     def test_news_stage_asks_for_the_test_sentences_too(self):

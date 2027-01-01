@@ -103,6 +103,8 @@ class Settings:
     speech_time_budget_seconds: float = field(default_factory=lambda: float(os.environ.get("RENBODE_SPEECH_TIME_BUDGET", "420")))
     speech_max_files_per_run: int = 60
     # One run of the speech engine works about this long, so that a new alert never waits long behind a briefing being read.
+    # The greeting spoken when the app is opened; 0 leaves it to the device's own voice.
+    speech_welcome: bool = field(default_factory=lambda: os.environ.get("RENBODE_SPEECH_WELCOME", "1") != "0")
     speech_slice_seconds: float = field(default_factory=lambda: float(os.environ.get("RENBODE_SPEECH_SLICE", "75")))
     title_time_budget_seconds: float = field(default_factory=lambda: float(os.environ.get("RENBODE_TITLE_TIME_BUDGET", "60")))
     # A new headline the AI has not answered for yet (busy model, time budget) is held back this

@@ -72,6 +72,20 @@ TEST_TEXT: dict[str, str] = {
     "pt": "Este é um teste de som. As notícias urgentes serão lidas com esta voz.",
     "ar": "هذا اختبار للصوت. ستُقرأ الأخبار العاجلة بهذا الصوت.",
 }
+# The greeting a listener hears when the app is opened with sound on. One fixed sentence per
+# language, made once for every voice and kept beside the test sentences.
+WELCOME_TEXT: dict[str, str] = {
+    "en": "Welcome to Renbode. Reports on conflicts around the world, as they come in.",
+    "ko": "렌보더에 오신 것을 환영합니다. 세계 분쟁 소식을 들어오는 대로 전해 드립니다.",
+    "de": "Willkommen bei Renbode. Meldungen zu Konflikten weltweit, sobald sie eintreffen.",
+    "ja": "Renbodeへようこそ。世界の紛争に関する報道を、届きしだいお伝えします。",
+    "fr": "Bienvenue sur Renbode. Les informations sur les conflits dans le monde, dès qu’elles arrivent.",
+    "zh": "欢迎使用 Renbode。世界各地的冲突报道，一有消息即为您播报。",
+    "ru": "Добро пожаловать в Renbode. Сообщения о конфликтах по всему миру — по мере поступления.",
+    "es": "Bienvenido a Renbode. Noticias sobre conflictos en todo el mundo, en cuanto llegan.",
+    "pt": "Bem-vindo ao Renbode. Notícias sobre conflitos em todo o mundo, assim que chegam.",
+    "ar": "مرحبًا بك في Renbode. أخبار النزاعات حول العالم فور ورودها.",
+}
 # Spoken before and after the headline. {n} is the number of outlets.
 PHRASES: dict[str, tuple[str, str]] = {
     "en": ("Breaking.", "Reported by {n} outlets."),
@@ -173,6 +187,11 @@ def test_file(voice: Voice, lang: str) -> str:
     return f"{TEST_FOLDER}/{file_stem(voice, lang, TEST_TEXT[lang])}.{voice.extension}"
 
 
+def welcome_file(voice: Voice, lang: str) -> str:
+    """Where the voice's greeting in this language is kept (the same folder as the test sentences)."""
+    return f"{TEST_FOLDER}/{file_stem(voice, lang, WELCOME_TEXT[lang])}.{voice.extension}"
+
+
 def listing(voices: list[Voice], out_dir: Path | None = None) -> list[dict]:
     """What alerts.json says about the voices; with `out_dir`, also which test sentences exist."""
     found = []
@@ -182,18 +201,24 @@ def listing(voices: list[Voice], out_dir: Path | None = None) -> list[dict]:
             tests = {lang: test_file(voice, lang) for lang in voice.languages if (out_dir / test_file(voice, lang)).is_file()}
             if tests:
                 entry["test"] = tests
+            greetings = {lang: welcome_file(voice, lang) for lang in voice.languages if (out_dir / welcome_file(voice, lang)).is_file()}
+            if greetings:
+                entry["welcome"] = greetings
         found.append(entry)
     return found
 
 
-def test_jobs(out_dir: Path, voices: list[Voice]) -> list[Job]:
-    """The test sentences still to be made: every voice's first language before the others."""
+def test_jobs(out_dir: Path, voices: list[Voice], greetings: bool = True) -> list[Job]:
+    """The test sentences and greetings still to be made: every voice's first language before the others."""
     missing: list[tuple[tuple[int, int], Job]] = []
     for voice_place, voice in enumerate(voices):
         for lang_place, lang in enumerate(voice.languages):
             path = out_dir / test_file(voice, lang)
             if not path.is_file():
                 missing.append(((lang_place, voice_place), Job({}, voice, lang, TEST_TEXT[lang], path)))
+            greeting = out_dir / welcome_file(voice, lang)
+            if greetings and not greeting.is_file():
+                missing.append(((lang_place, voice_place), Job({}, voice, lang, WELCOME_TEXT[lang], greeting)))
     return [job for _, job in sorted(missing, key=lambda pair: pair[0])]
 
 
@@ -349,7 +374,7 @@ def prune(out_dir: Path, alerts: list[dict], now: float | None = None, voices: l
     wanted = {path.rsplit("/", 1)[-1] for alert in alerts for by_lang in (alert.get("audio") or {}).values() for path in by_lang.values()}
     folders = [(out_dir / FOLDER, wanted)]
     if voices is not None:
-        folders.append((out_dir / TEST_FOLDER, {test_file(voice, lang).rsplit("/", 1)[-1] for voice in voices for lang in voice.languages}))
+        folders.append((out_dir / TEST_FOLDER, {name(voice, lang).rsplit("/", 1)[-1] for voice in voices for lang in voice.languages for name in (test_file, welcome_file)}))
     if listen is not None:
         named = [((listen.get("briefing") or {}).get("audio") or {})] + list((listen.get("stories") or {}).values())
         folders.append((out_dir / READ_FOLDER, {path.rsplit("/", 1)[-1] for by_voice in named for by_lang in by_voice.values() for path in by_lang.values()}))

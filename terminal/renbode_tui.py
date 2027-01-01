@@ -49,7 +49,7 @@ import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.11.1"
+VERSION = "0.12.0"
 REFRESH_SECONDS = 30
 ALERT_MAX_AGE = 6 * 3600
 STALE_NEWS = 15 * 60
@@ -67,6 +67,8 @@ TEXT = {
     "en": {
         "signs": "Warnings", "markets": "Markets", "flag_ordered": "Staff ordered to leave", "flag_authorized": "Staff allowed to leave", "flag_leave": "Citizens told to leave now", "flag_closed": "Embassy closed", "partial": "parts", "signs_note": "A government pulling out its people is a strong warning, not a forecast of war.", "markets_note": "Daily values, not live prices. The date beside each figure is the day it is from; the change is against the value before it.", "g_indices": "Share indices", "g_volatility": "Volatility", "g_energy": "Commodities", "g_rates": "Interest and dollar", "g_fx": "Exchange rates",
         "search": "Search reports",
+        "intensity": "Intensity", "lvl1": "Watch", "lvl2": "Tense", "lvl3": "Escalating", "lvl4": "Severe", "ipReports": "reports", "ipOutlets": "outlets", "ipUrgent": "urgent", "ipViolent": "fighting named", "intensityInfo": "Intensity is worked out by fixed rules from the reports of the last two days: how many there are, how many outlets carry them, how many were judged urgent and how many headlines name fighting or deaths. It measures reporting, not casualties, and it is not a forecast. On the map: cyan is level 1, amber 2, red 3, red with hatching 4.",
+        "welcome": "Welcome to Renbode. Reports on conflicts around the world, as they come in.",
         "briefing": "Briefing", "unverified": "Unverified", "reports": "Reports", "conflicts": "Conflicts", "breaking": "Breaking", "events": "Events",
         "aircraft": "Aircraft", "live": "live", "connecting": "connecting…", "offline": "no connection", "stale": "out of date",
         "status": "Status", "sources": "Sources", "server": "Server", "centre": "Centre", "detail": "Detail", "voice": "Voice",
@@ -88,6 +90,8 @@ TEXT = {
     "ko": {
         "signs": "징후", "markets": "시장", "flag_ordered": "인원 철수 명령", "flag_authorized": "인원 자진 출국 허가", "flag_leave": "자국민 즉시 출국 권고", "flag_closed": "대사관 폐쇄", "partial": "일부 지역", "signs_note": "정부가 자국 인원을 빼는 것은 강한 경고이지, 전쟁 예고는 아닙니다.", "markets_note": "하루 단위 값이며 실시간 시세가 아닙니다. 각 값 옆의 날짜가 기준일이고, 변동률은 바로 앞 값과 비교한 것입니다.", "g_indices": "주가지수", "g_volatility": "변동성", "g_energy": "원자재", "g_rates": "금리·달러", "g_fx": "환율",
         "search": "보도 검색",
+        "intensity": "강도", "lvl1": "관찰", "lvl2": "긴장", "lvl3": "격화", "lvl4": "극심", "ipReports": "보도", "ipOutlets": "언론사", "ipUrgent": "긴급", "ipViolent": "교전 언급", "intensityInfo": "강도는 최근 이틀의 보도를 정해진 규칙으로 계산한 값입니다. 보도 수, 보도한 언론사 수, 긴급으로 판정된 기사 수, 제목에 교전·사망이 언급된 기사 수를 더합니다. 보도의 양을 잰 것이지 사상자 수가 아니며 예측도 아닙니다. 지도에서는 1단계 청록, 2단계 주황, 3단계 빨강, 4단계 빨강에 빗금으로 표시합니다.",
+        "welcome": "렌보더에 오신 것을 환영합니다. 세계 분쟁 소식을 들어오는 대로 전해 드립니다.",
         "briefing": "브리핑", "unverified": "미확인", "reports": "보도", "conflicts": "분쟁", "breaking": "속보", "events": "사건",
         "aircraft": "군용기", "live": "실시간", "connecting": "연결 중…", "offline": "연결 끊김", "stale": "갱신 지연",
         "status": "상태", "sources": "출처", "server": "서버", "centre": "중심", "detail": "상세", "voice": "음성",
@@ -109,6 +113,8 @@ TEXT = {
     "de": {
         "signs": "Warnungen", "markets": "Märkte", "flag_ordered": "Personal abgezogen", "flag_authorized": "Ausreise des Personals erlaubt", "flag_leave": "Bürger sollen sofort ausreisen", "flag_closed": "Botschaft geschlossen", "partial": "Teile", "signs_note": "Zieht eine Regierung ihre Leute ab, ist das eine starke Warnung, keine Vorhersage eines Krieges.", "markets_note": "Tageswerte, keine Echtzeitkurse. Das Datum neben jedem Wert ist sein Stichtag; die Veränderung bezieht sich auf den Wert davor.", "g_indices": "Aktienindizes", "g_volatility": "Volatilität", "g_energy": "Rohstoffe", "g_rates": "Zinsen und Dollar", "g_fx": "Wechselkurse",
         "search": "Meldungen suchen",
+        "intensity": "Intensität", "lvl1": "Beobachtung", "lvl2": "Angespannt", "lvl3": "Eskalierend", "lvl4": "Schwer", "ipReports": "Berichte", "ipOutlets": "Medien", "ipUrgent": "dringend", "ipViolent": "Kämpfe genannt", "intensityInfo": "Die Intensität wird nach festen Regeln aus den Berichten der letzten zwei Tage berechnet: Zahl der Berichte, Zahl der Medien, als dringend eingestufte Meldungen und Schlagzeilen, die Kämpfe oder Tote nennen. Sie misst die Berichterstattung, nicht die Opferzahl, und ist keine Prognose. Auf der Karte: Cyan Stufe 1, Orange 2, Rot 3, Rot mit Schraffur 4.",
+        "welcome": "Willkommen bei Renbode. Meldungen zu Konflikten weltweit, sobald sie eintreffen.",
         "briefing": "Briefing", "unverified": "Unbestätigt", "reports": "Meldungen", "conflicts": "Konflikte", "breaking": "Eilmeldung", "events": "Ereignisse",
         "aircraft": "Flugzeuge", "live": "live", "connecting": "Verbindung…", "offline": "keine Verbindung", "stale": "veraltet",
         "status": "Status", "sources": "Quellen", "server": "Server", "centre": "Mitte", "detail": "Details", "voice": "Stimme",
@@ -130,6 +136,8 @@ TEXT = {
     "ja": {
         "signs": "兆候", "markets": "市場", "flag_ordered": "職員に退避命令", "flag_authorized": "職員の自主退避を許可", "flag_leave": "自国民に即時出国を勧告", "flag_closed": "大使館閉鎖", "partial": "一部地域", "signs_note": "政府が自国の職員を退避させるのは強い警告であり、戦争の予告ではありません。", "markets_note": "日次の値であり、リアルタイムの相場ではありません。各値の横の日付が基準日で、変化率は直前の値との比較です。", "g_indices": "株価指数", "g_volatility": "ボラティリティ", "g_energy": "商品", "g_rates": "金利・ドル", "g_fx": "為替レート",
         "search": "報道を検索",
+        "intensity": "強度", "lvl1": "注視", "lvl2": "緊張", "lvl3": "激化", "lvl4": "深刻", "ipReports": "報道", "ipOutlets": "媒体", "ipUrgent": "緊急", "ipViolent": "戦闘の言及", "intensityInfo": "強度は直近2日間の報道から決まった規則で計算した値です。報道の数、報じた媒体の数、緊急と判定された記事の数、見出しに戦闘や死者が出てくる記事の数を合計します。報道の量を測ったもので、死傷者数でも予測でもありません。地図では1がシアン、2がオレンジ、3が赤、4が赤に斜線です。",
+        "welcome": "Renbodeへようこそ。世界の紛争に関する報道を、届きしだいお伝えします。",
         "briefing": "ブリーフィング", "unverified": "未確認", "reports": "報道", "conflicts": "紛争", "breaking": "速報", "events": "事案",
         "aircraft": "軍用機", "live": "ライブ", "connecting": "接続中…", "offline": "接続なし", "stale": "更新遅延",
         "status": "状態", "sources": "出典", "server": "サーバー", "centre": "中心", "detail": "詳細", "voice": "音声",
@@ -151,6 +159,8 @@ TEXT = {
     "fr": {
         "signs": "Alertes", "markets": "Marchés", "flag_ordered": "Départ du personnel ordonné", "flag_authorized": "Départ du personnel autorisé", "flag_leave": "Citoyens appelés à partir immédiatement", "flag_closed": "Ambassade fermée", "partial": "certaines zones", "signs_note": "Un gouvernement qui retire son personnel donne un avertissement fort, pas une prévision de guerre.", "markets_note": "Valeurs quotidiennes, pas des cours en direct. La date à côté de chaque valeur est son jour de référence ; la variation est calculée par rapport à la valeur précédente.", "g_indices": "Indices boursiers", "g_volatility": "Volatilité", "g_energy": "Matières premières", "g_rates": "Taux et dollar", "g_fx": "Taux de change",
         "search": "Rechercher dans les articles",
+        "intensity": "Intensité", "lvl1": "Veille", "lvl2": "Tendu", "lvl3": "Escalade", "lvl4": "Grave", "ipReports": "articles", "ipOutlets": "médias", "ipUrgent": "urgents", "ipViolent": "combats cités", "intensityInfo": "L’intensité est calculée selon des règles fixes à partir des articles des deux derniers jours : leur nombre, le nombre de médias, les sujets jugés urgents et les titres qui mentionnent des combats ou des morts. Elle mesure la couverture, pas le nombre de victimes, et ce n’est pas une prévision. Sur la carte : cyan niveau 1, orange 2, rouge 3, rouge hachuré 4.",
+        "welcome": "Bienvenue sur Renbode. Les informations sur les conflits dans le monde, dès qu’elles arrivent.",
         "briefing": "Briefing", "unverified": "Non confirmé", "reports": "Dépêches", "conflicts": "Conflits", "breaking": "Dernière minute", "events": "Événements",
         "aircraft": "Aéronefs", "live": "en direct", "connecting": "connexion…", "offline": "pas de connexion", "stale": "données anciennes",
         "status": "État", "sources": "Sources", "server": "Serveur", "centre": "Centre", "detail": "Détail", "voice": "Voix",
@@ -172,6 +182,8 @@ TEXT = {
     "zh": {
         "signs": "征兆", "markets": "市场", "flag_ordered": "下令撤离人员", "flag_authorized": "允许人员自愿撤离", "flag_leave": "要求公民立即离境", "flag_closed": "使馆关闭", "partial": "部分地区", "signs_note": "政府撤走本国人员是强烈的警告，并不是对战争的预告。", "markets_note": "这是每日数值，不是实时行情。每个数值旁的日期是其基准日，涨跌幅是与前一个数值相比。", "g_indices": "股指", "g_volatility": "波动率", "g_energy": "大宗商品", "g_rates": "利率与美元", "g_fx": "汇率",
         "search": "搜索报道",
+        "intensity": "强度", "lvl1": "关注", "lvl2": "紧张", "lvl3": "升级", "lvl4": "严重", "ipReports": "报道", "ipOutlets": "媒体", "ipUrgent": "紧急", "ipViolent": "提及交战", "intensityInfo": "强度是按固定规则根据最近两天的报道计算的：报道数量、报道的媒体数量、被判定为紧急的新闻数量，以及标题提到交战或死亡的新闻数量。它衡量的是报道量，不是伤亡人数，也不是预测。地图上：青色为1级，橙色为2级，红色为3级，红色加斜线为4级。",
+        "welcome": "欢迎使用 Renbode。世界各地的冲突报道，一有消息即为您播报。",
         "briefing": "简报", "unverified": "未证实", "reports": "报道", "conflicts": "冲突", "breaking": "突发", "events": "事件",
         "aircraft": "军机", "live": "实时", "connecting": "连接中…", "offline": "无连接", "stale": "数据过期",
         "status": "状态", "sources": "来源", "server": "服务器", "centre": "中心", "detail": "详情", "voice": "语音",
@@ -193,6 +205,8 @@ TEXT = {
     "ru": {
         "signs": "Признаки", "markets": "Рынки", "flag_ordered": "Персоналу приказано уехать", "flag_authorized": "Персоналу разрешено уехать", "flag_leave": "Гражданам советуют уехать немедленно", "flag_closed": "Посольство закрыто", "partial": "часть страны", "signs_note": "Когда правительство вывозит своих людей, это серьёзное предупреждение, а не прогноз войны.", "markets_note": "Это дневные значения, а не котировки в реальном времени. Дата рядом с каждым значением — день, к которому оно относится; изменение считается к предыдущему значению.", "g_indices": "Фондовые индексы", "g_volatility": "Волатильность", "g_energy": "Сырьё", "g_rates": "Ставки и доллар", "g_fx": "Курсы валют",
         "search": "Поиск по сообщениям",
+        "intensity": "Интенсивность", "lvl1": "Наблюдение", "lvl2": "Напряжённость", "lvl3": "Эскалация", "lvl4": "Тяжёлая", "ipReports": "сообщения", "ipOutlets": "СМИ", "ipUrgent": "срочные", "ipViolent": "упомянуты бои", "intensityInfo": "Интенсивность рассчитывается по фиксированным правилам на основе сообщений за последние два дня: их число, число СМИ, число сообщений, признанных срочными, и число заголовков, где упомянуты бои или погибшие. Это мера освещения в СМИ, а не числа жертв, и не прогноз. На карте: бирюзовый — уровень 1, оранжевый — 2, красный — 3, красный со штриховкой — 4.",
+        "welcome": "Добро пожаловать в Renbode. Сообщения о конфликтах по всему миру — по мере поступления.",
         "briefing": "Сводка", "unverified": "Не подтверждено", "reports": "Сообщения", "conflicts": "Конфликты", "breaking": "Срочно", "events": "События",
         "aircraft": "Авиация", "live": "эфир", "connecting": "соединение…", "offline": "нет связи", "stale": "данные устарели",
         "status": "Состояние", "sources": "Источники", "server": "Сервер", "centre": "Центр", "detail": "Подробности", "voice": "Голос",
@@ -214,6 +228,8 @@ TEXT = {
     "es": {
         "signs": "Señales", "markets": "Mercados", "flag_ordered": "Salida del personal ordenada", "flag_authorized": "Salida del personal autorizada", "flag_leave": "Piden a sus ciudadanos salir ya", "flag_closed": "Embajada cerrada", "partial": "algunas zonas", "signs_note": "Que un gobierno retire a su gente es una advertencia fuerte, no un pronóstico de guerra.", "markets_note": "Valores diarios, no precios en tiempo real. La fecha junto a cada cifra es su día de referencia; la variación es respecto al valor anterior.", "g_indices": "Índices bursátiles", "g_volatility": "Volatilidad", "g_energy": "Materias primas", "g_rates": "Tipos y dólar", "g_fx": "Tipos de cambio",
         "search": "Buscar noticias",
+        "intensity": "Intensidad", "lvl1": "Vigilancia", "lvl2": "Tensión", "lvl3": "Escalada", "lvl4": "Grave", "ipReports": "noticias", "ipOutlets": "medios", "ipUrgent": "urgentes", "ipViolent": "combates citados", "intensityInfo": "La intensidad se calcula con reglas fijas a partir de las noticias de los dos últimos días: cuántas hay, cuántos medios las publican, cuántas se juzgaron urgentes y cuántos titulares mencionan combates o muertes. Mide la cobertura, no las víctimas, y no es una previsión. En el mapa: cian nivel 1, naranja 2, rojo 3, rojo rayado 4.",
+        "welcome": "Bienvenido a Renbode. Noticias sobre conflictos en todo el mundo, en cuanto llegan.",
         "briefing": "Resumen", "unverified": "Sin confirmar", "reports": "Informes", "conflicts": "Conflictos", "breaking": "Última hora", "events": "Sucesos",
         "aircraft": "Aeronaves", "live": "en vivo", "connecting": "conectando…", "offline": "sin conexión", "stale": "datos antiguos",
         "status": "Estado", "sources": "Fuentes", "server": "Servidor", "centre": "Centro", "detail": "Detalle", "voice": "Voz",
@@ -235,6 +251,8 @@ TEXT = {
     "pt": {
         "signs": "Sinais", "markets": "Mercados", "flag_ordered": "Saída do pessoal ordenada", "flag_authorized": "Saída do pessoal autorizada", "flag_leave": "Cidadãos orientados a sair já", "flag_closed": "Embaixada fechada", "partial": "algumas áreas", "signs_note": "Um governo retirar o seu pessoal é um alerta forte, não uma previsão de guerra.", "markets_note": "Valores diários, não cotações em tempo real. A data ao lado de cada número é o dia de referência; a variação é em relação ao valor anterior.", "g_indices": "Índices de ações", "g_volatility": "Volatilidade", "g_energy": "Matérias-primas", "g_rates": "Juros e dólar", "g_fx": "Câmbio",
         "search": "Buscar notícias",
+        "intensity": "Intensidade", "lvl1": "Vigilância", "lvl2": "Tensão", "lvl3": "Escalada", "lvl4": "Grave", "ipReports": "notícias", "ipOutlets": "veículos", "ipUrgent": "urgentes", "ipViolent": "combates citados", "intensityInfo": "A intensidade é calculada por regras fixas a partir das notícias dos últimos dois dias: quantas são, quantos veículos as publicam, quantas foram julgadas urgentes e quantos títulos mencionam combates ou mortes. Mede a cobertura, não as vítimas, e não é uma previsão. No mapa: ciano nível 1, laranja 2, vermelho 3, vermelho hachurado 4.",
+        "welcome": "Bem-vindo ao Renbode. Notícias sobre conflitos em todo o mundo, assim que chegam.",
         "briefing": "Resumo", "unverified": "Não confirmado", "reports": "Relatos", "conflicts": "Conflitos", "breaking": "Urgente", "events": "Eventos",
         "aircraft": "Aeronaves", "live": "ao vivo", "connecting": "conectando…", "offline": "sem conexão", "stale": "dados antigos",
         "status": "Estado", "sources": "Fontes", "server": "Servidor", "centre": "Centro", "detail": "Detalhe", "voice": "Voz",
@@ -256,6 +274,8 @@ TEXT = {
     "ar": {
         "signs": "مؤشرات", "markets": "الأسواق", "flag_ordered": "أمر بمغادرة الموظفين", "flag_authorized": "السماح بمغادرة الموظفين", "flag_leave": "دعوة المواطنين إلى المغادرة فورًا", "flag_closed": "السفارة مغلقة", "partial": "بعض المناطق", "signs_note": "سحب حكومةٍ لموظفيها تحذير قوي، وليس توقعًا بالحرب.", "markets_note": "قيم يومية وليست أسعارًا لحظية. التاريخ بجانب كل قيمة هو يومها المرجعي، والتغيّر محسوب مقارنةً بالقيمة السابقة.", "g_indices": "مؤشرات الأسهم", "g_volatility": "التقلب", "g_energy": "السلع", "g_rates": "الفائدة والدولار", "g_fx": "أسعار الصرف",
         "search": "ابحث في التقارير",
+        "intensity": "الشدة", "lvl1": "مراقبة", "lvl2": "توتر", "lvl3": "تصعيد", "lvl4": "شديد", "ipReports": "تقارير", "ipOutlets": "وسائل إعلام", "ipUrgent": "عاجلة", "ipViolent": "ذكر قتال", "intensityInfo": "تُحسب الشدة بقواعد ثابتة من تقارير اليومين الأخيرين: عددها، وعدد وسائل الإعلام التي نشرتها، وعدد الأخبار التي عُدّت عاجلة، وعدد العناوين التي تذكر قتالًا أو قتلى. هي مقياس لحجم التغطية لا لعدد الضحايا، وليست توقعًا. على الخريطة: السماوي للمستوى 1، والبرتقالي للمستوى 2، والأحمر للمستوى 3، والأحمر المخطط للمستوى 4.",
+        "welcome": "مرحبًا بك في Renbode. أخبار النزاعات حول العالم فور ورودها.",
         "briefing": "الموجز", "unverified": "غير مؤكد", "reports": "التقارير", "conflicts": "النزاعات", "breaking": "عاجل", "events": "الأحداث",
         "aircraft": "الطائرات", "live": "مباشر", "connecting": "جارٍ الاتصال…", "offline": "لا اتصال", "stale": "بيانات قديمة",
         "status": "الحالة", "sources": "المصادر", "server": "الخادم", "centre": "المركز", "detail": "التفاصيل", "voice": "الصوت",
@@ -1476,6 +1496,7 @@ class App:
         self.voice = Voice()
         self.voice.on = voice_on
         self.show_server = bool(config.get("show_server"))
+        self.welcomed = False           # the greeting is said once a session
         self.voice_kind = str(config.get("voice_kind") or "auto")   # auto, a server voice's id, or device
         self.no_sound_until = 0.0       # until then the Voice row says that the selected item has no reading yet
         self.globe_want = str(config.get("globe") or "auto")   # auto, picture, lines or dots
@@ -1636,6 +1657,27 @@ class App:
         else:
             self.no_sound_until = time.time() + 5
 
+    def welcome(self) -> bool:
+        """The greeting, once a session and only with sound on: in the chosen server voice when
+        the server has made it, in the computer's own voice when that is the chosen one. False
+        when nothing was said (a server voice is chosen and the server has no greeting yet)."""
+        if self.welcomed or not self.voice.on:
+            return False
+        words = (self.t("welcome"), self.lang)
+        offered = self.offered()
+        if self.voice_kind != "device" and offered and self.voice.players and self.link.source is not None:
+            greetings = {v.get("id"): (v.get("welcome") or {}).get(self.lang) for v in (self.data or {}).get("voices") or [] if isinstance(v, dict)}
+            wanted = self.voice_kind if self.voice_kind in offered else offered[0]
+            sound = next((path for path in (greetings.get(voice) for voice in [wanted] + offered) if isinstance(path, str) and self.voice.can_play(path)), None)
+            if not sound:
+                return False
+            self.welcomed = True
+            self.voice.play(self.link.source, sound, [words])
+            return True
+        self.welcomed = True
+        self.voice.say(*words)
+        return True
+
     def try_voice(self) -> None:
         """Lets the chosen voice be heard at once."""
         words = (f"{self.t('voice')} {self.t('on')}", self.lang)
@@ -1718,6 +1760,7 @@ class App:
             return False
         with self.lock:
             self.data, self.state = data, "live"
+            self.welcome()
             self.handle_news(data)
         return True
 
@@ -1744,6 +1787,16 @@ class App:
 
     def conflicts(self) -> list[dict]:
         return (self.data or {}).get("conflicts", [])
+
+    def levels(self) -> dict[str, int]:
+        """Country code to the intensity level (1-4) of the strongest listed conflict that takes place there."""
+        out: dict[str, int] = {}
+        for conflict in self.conflicts():
+            level = int((conflict.get("intensity") or {}).get("level") or 0)
+            if level > 0:
+                for code in conflict.get("areas") or conflict.get("countries") or []:
+                    out[code] = max(out.get(code, 0), level)
+        return out
 
     def signs(self) -> list[dict]:
         """Countries some government warns about, strongest first (the server's order)."""
@@ -1836,6 +1889,20 @@ class App:
             here = self.globe.project(place["lon"], place["lat"], cols, rows) if place else None
             if here and 0 <= int(here[0]) < cols and 0 <= int(here[1]) < rows:
                 dots.append((int(here[0]), int(here[1]), code, count, rank))
+        # Hatching around a country says how intense the conflict there is: the wider and denser, the higher the level.
+        for code, level in self.levels().items():
+            place = data["stories"].get("countries", {}).get(code)
+            here = self.globe.project(place["lon"], place["lat"], cols, rows) if place else None
+            if not here or not (0 <= int(here[0]) < cols and 0 <= int(here[1]) < rows):
+                continue
+            col, row = int(here[0]), int(here[1])
+            if not any(c == col and r == row for c, r, *_ in dots):
+                screen.put(x0 + col, y0 + row, "●", BOLD)      # a listed conflict without a story in the list still has its place
+            half_w, half_h = (1, 2, 3, 4)[level - 1], (0, 0, 1, 1)[level - 1]
+            for dy in range(-half_h, half_h + 1):
+                for dx in range(-half_w, half_w + 1):
+                    if (dx or dy) and (level == 4 or (dx + dy) % 2 == 0) and 0 <= col + dx < cols and 0 <= row + dy < rows:
+                        screen.put(x0 + col + dx, y0 + row + dy, "╱", BOLD if level >= 3 else NORMAL)
         for col, row, code, _count, rank in dots:
             blink = self.flash and self.flash[0] == code and now < self.flash[1] and int(now * 2) % 2 == 0
             mark = "◉" if blink or code in chosen else ("●", "◐", "○")[3 - rank]
@@ -2027,8 +2094,15 @@ class App:
         name = (conflict.get("names") or {}).get(self.lang) or (conflict.get("names") or {}).get("en", "")
         lines += [(part, BOLD) for part in wrap(name + (f" [{self.t('auto')}]" if conflict.get("status") == "auto" else ""), width)]
         lines.append(("", NORMAL))
+        label = max(label, text_width(self.t("intensity")))
         field(self.t("place"), ", ".join(self.country(c) for c in conflict.get("countries", [])) or "–")
         field(self.t("reports"), str(conflict.get("report_count") or conflict.get("story_count") or 0))
+        measured = conflict.get("intensity") or {}
+        if int(measured.get("level") or 0) > 0:
+            level, parts = int(measured["level"]), measured.get("factors") or {}
+            field(self.t("intensity"), f"{'▮' * level}{'▯' * (4 - level)} {self.t('lvl' + str(level))}  {measured.get('score', 0)}/100")
+            lines += [(part, DIM) for part in wrap(" · ".join(f"{self.t(key)} {parts.get(name, 0)}" for key, name in (
+                ("ipReports", "reports"), ("ipOutlets", "outlets"), ("ipUrgent", "urgent"), ("ipViolent", "violent"))), width)]
         stories = {s["id"]: s for s in self.all_stories()}
         for row in conflict.get("timeline", []):
             text, _ = self.title(stories.get(row["story_id"], {"title": row.get("title", "")}))
@@ -2083,7 +2157,9 @@ class App:
                 if conflict.get("status") == "auto":
                     name += f" [{self.t('auto')}]"
                 bar = round(10 * count / most)
-                tail = f" │ {count:>4} │ {'#' * bar}{'-' * (10 - bar)}" if inner_w >= 50 else f" │ {count:>4}"
+                level = int((conflict.get("intensity") or {}).get("level") or 0)
+                grade = "▮" * level + "▯" * (4 - level)          # how intense it is, four steps
+                tail = f" │ {grade} │ {count:>4} │ {'#' * bar}{'-' * (10 - bar)}" if inner_w >= 56 else f" │ {grade} │ {count:>4}" if inner_w >= 34 else f" │ {count:>4}"
                 head = f"{n:>2} "
                 rows.append(head + pad(name, inner_w - text_width(head) - text_width(tail)) + tail)
             title = f"{self.t('conflicts')} ({len(conflicts)})"
@@ -2302,7 +2378,8 @@ class App:
             self.voice.on = not self.voice.on
             self.voice.problem = None
             if self.voice.on:
-                self.try_voice()
+                if self.data is None or not self.welcome():   # the first time sound goes on, the greeting is the test
+                    self.try_voice()
             self.remember()
         elif name == "s":
             self.next_kind()

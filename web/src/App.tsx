@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import GlobeMap, { type Padding } from "./components/GlobeMap";
 import Info from "./components/Info";
 import { ago, BriefingPanel, Conflicts, headline, MarketsPanel, Reports, Signs, when, type PickSound } from "./components/Panels";
@@ -124,6 +124,7 @@ export default function App() {
 
   const langRef = useRef(lang);
   langRef.current = lang;
+  const welcomed = useRef(false);
   const voiceRef = useRef({ on: voiceOn, brief: voiceBrief, kind: voiceKind });
   voiceRef.current = { on: voiceOn, brief: voiceBrief, kind: voiceKind };
   const firstLoad = useRef(true);
@@ -347,14 +348,32 @@ export default function App() {
     const answer = await Notification.requestPermission();
     setNotify(answer === "granted" ? "on" : "denied");
   };
+  /** The greeting in the chosen voice: the server's recording when it has one, else the device's voice. */
+  const welcomeSound = (kind: string): string | undefined => {
+    if (kind === "device" || serverVoices.length === 0) return undefined;
+    const wanted = serverVoices.find((v) => v.id === kind) ?? serverVoices[0];
+    const path = wanted.welcome?.[lang] ?? serverVoices.map((v) => v.welcome?.[lang]).find(Boolean);
+    return path ? dataUrl(path) : undefined;
+  };
+  /** Said once after the page is opened, as soon as sound is on and the data is here. */
+  const sayWelcome = () => {
+    if (welcomed.current) return false;
+    const sound = welcomeSound(voiceKind);
+    // A server voice is chosen but the server has not made its greeting yet: say nothing in another voice.
+    if (!sound && voiceKind !== "device" && serverVoices.length > 0) return false;
+    welcomed.current = true;
+    announce([{ text: t(lang, "welcome"), bcp47: LANG_INFO[lang].bcp47 }], sound);
+    return true;
+  };
   const switchVoice = (on: boolean) => {
     setVoiceOn(on);
     save("renbode.voice", on ? "1" : "0");
     setVoice(on, true);
     if (!on) return;
-    // Heard at once in the voice that will read the alerts, when the server has one.
+    // Heard at once in the voice that will read the alerts, when the server has one: the greeting
+    // the first time, afterwards a short confirmation.
     const trial = trialSound(voiceKind);
-    announce([{ text: t(lang, "voiceReady"), bcp47: LANG_INFO[lang].bcp47 }], trial);
+    if (!sayWelcome()) announce([{ text: t(lang, "voiceReady"), bcp47: LANG_INFO[lang].bcp47 }], trial);
     const latest = data?.alerts[0];
     if (latest && Date.now() - Date.parse(latest.time) < ALERT_MAX_AGE_MS) {
       const sound = serverSound(latest, lang, voiceKind, data?.voices ?? []).url;
@@ -399,6 +418,22 @@ export default function App() {
   const alerts = data?.alerts ?? [];
   const top = alerts.length > 0 ? alerts[tick % alerts.length] : undefined;
   const topShown = top ? headline(top, lang) : null;
+  // The map colours a country by the strongest listed conflict that takes place there.
+  const levels = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const c of data?.conflicts ?? []) {
+      const level = c.intensity?.level ?? 0;
+      if (level > 0) for (const code of c.areas ?? c.countries) out[code] = Math.max(out[code] ?? 0, level);
+    }
+    return out;
+  }, [data?.conflicts]);
+  // A visitor who left sound on is greeted when the first data arrives. (A browser that allows no
+  // sound before a click keeps it until then, like any other spoken line.)
+  const hasData = Boolean(data);
+  useEffect(() => {
+    if (hasData && voiceOn) sayWelcome();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasData, voiceOn]);
   const isStale = data && !data.meta.sample && Date.now() - Date.parse(data.stories.generated_at) > STALE_MS;
   const cut = data ? data.stories.sources_reached === 0 && (data.stories.sources_total ?? 0) > 0 : false;
   const brief = data?.briefing;
@@ -458,6 +493,7 @@ export default function App() {
       )}
       {tab === "conflicts" && (
         <>
+          <p>{t(lang, "intensityInfo")}</p>
           <p>{t(lang, "autoAdded")}</p>
           <p>{t(lang, "unverified")}</p>
         </>
@@ -481,7 +517,7 @@ export default function App() {
       <main className="stage">
         {data ? (
           <GlobeMap
-            stories={data.stories} aircraft={data.aircraft} lang={lang} selected={country} focus={focus}
+            stories={data.stories} levels={levels} aircraft={data.aircraft} lang={lang} selected={country} focus={focus}
             onSelect={pickCountry} padding={padding} info={mapInfo} sample={data.meta.sample}
             slots={{ stats: statsSlot, tools: toolsSlot }}
           />

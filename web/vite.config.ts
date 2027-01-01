@@ -39,6 +39,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,mjs,css,html,svg,png}"],
+        // The app itself is one file of a little over 2 MB (the map library and the country shapes).
+        // It must be kept for offline use, so the limit is above the default of 2 MiB.
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         // Satellite tiles (about 120 MB) and font files are fetched when needed, never all at once.
         globIgnores: ["tiles/**", "earth/**"],
         navigateFallbackDenylist: [/\/data\//, /\/tiles\//],

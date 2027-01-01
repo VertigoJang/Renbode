@@ -32,6 +32,7 @@ from pathlib import Path
 from . import advisories as advisories_mod
 from . import ai_classify
 from . import aircraft as aircraft_mod
+from . import intensity as intensity_mod
 from . import briefing as briefing_mod
 from . import markets as markets_mod
 from . import social as social_mod
@@ -269,7 +270,8 @@ def _timeline_row(story: dict) -> dict:
             "credibility": story["credibility"]["score"], "priority": story["priority"]}
 
 
-def _auto_entry(key: str, pair: tuple[str, ...], names: dict[str, dict], members: list[dict], reports: int, outlets: int) -> dict:
+def _auto_entry(key: str, pair: tuple[str, ...], names: dict[str, dict], members: list[dict], reports: int, outlets: int,
+                owners: dict[str, str] | None = None) -> dict:
     """An automatic entry is named by its countries only, in every language, never as a "war"."""
     languages = names[pair[0]]["names"]
     return {
@@ -278,11 +280,13 @@ def _auto_entry(key: str, pair: tuple[str, ...], names: dict[str, dict], members
         "countries": list(pair), "keywords": [], "status": "auto", "parties": [], "background": {},
         "timeline": [_timeline_row(s) for s in members][:40], "story_count": len(members),
         "report_count": reports, "outlet_count": outlets,
+        "intensity": intensity_mod.measure(members, owners), "areas": intensity_mod.areas(list(pair), members),
     }
 
 
 def build_conflicts(registry: list[dict], stories: list[dict], names: dict[str, dict] | None = None,
-                    settings: Settings | None = None, remembered: dict | None = None, now: datetime | None = None) -> list[dict]:
+                    settings: Settings | None = None, remembered: dict | None = None, now: datetime | None = None,
+                    owners: dict[str, str] | None = None) -> list[dict]:
     """The conflict list: the hand-written entries, and before them entries added automatically
     for countries that are in the news now but in no hand-written entry.
 
@@ -299,6 +303,7 @@ def build_conflicts(registry: list[dict], stories: list[dict], names: dict[str, 
         keywords = [k.lower() for k in entry.get("keywords", [])]
         codes = set(entry.get("countries", []))
         timeline = []
+        members = []
         reports = 0
         for story in stories:
             title = story["title"].lower()
@@ -307,9 +312,12 @@ def build_conflicts(registry: list[dict], stories: list[dict], names: dict[str, 
             keyword_hit = any(k in title for k in keywords)
             if (country_hit and (keyword_hit or not keywords)) or (keyword_hit and not codes):
                 timeline.append(_timeline_row(story))
+                members.append(story)
                 reports += story.get("report_count", 1)
                 covered.add(story["id"])
-        result.append({**entry, "timeline": timeline[:40], "story_count": len(timeline), "report_count": reports})
+        result.append({**entry, "timeline": timeline[:40], "story_count": len(timeline), "report_count": reports,
+                       "intensity": intensity_mod.measure(members, owners),
+                       "areas": intensity_mod.areas(entry.get("countries", []), members, entry.get("theatre"))})
     if names is None:
         return result
 
@@ -330,7 +338,7 @@ def build_conflicts(registry: list[dict], stories: list[dict], names: dict[str, 
             remembered[key] = now.isoformat()
         if key not in remembered:
             continue
-        automatic.append(_auto_entry(key, pair, names, members, reports, len(outlets)))
+        automatic.append(_auto_entry(key, pair, names, members, reports, len(outlets), owners))
     # An entry whose reports have all aged out stays listed, empty, until its time is up.
     limit = (now - timedelta(days=settings.auto_conflict_keep_days)).isoformat()
     listed = {entry["id"] for entry in automatic}
@@ -507,7 +515,8 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
     }
     auto_memory = state.load("auto_conflicts.json", {})
     # The conflict list is made from what newsrooms report, not from unverified posts.
-    conflicts = build_conflicts(registry, [s for s in stories if not s.get("unverified")], gazetteer.countries, settings, auto_memory, now)
+    conflicts = build_conflicts(registry, [s for s in stories if not s.get("unverified")], gazetteer.countries, settings, auto_memory, now,
+                                owners={source["id"]: source.get("owner") or source["id"] for source in everyone})
     state.save("auto_conflicts.json", auto_memory)
     for entry in conflicts:  # the map needs the position of every country in the list
         for code in entry.get("countries", []):
@@ -527,7 +536,7 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
     voices = speech_mod.usable(speech_mod.load_voices(settings.tts_file), settings)
     with state.publishing():
         unspoken = speech_mod.attach(settings.out_dir, alerts, voices) if voices else []
-        untried = speech_mod.test_jobs(settings.out_dir, voices)
+        untried = speech_mod.test_jobs(settings.out_dir, voices, settings.speech_welcome)
         write_json(settings.out_dir / "alerts.json", {"generated_at": now.isoformat(), "voices": speech_mod.listing(voices, settings.out_dir), "alerts": alerts})
         unread = speech_mod.worth_trying(publish_listen(settings, voices, now)[1], state.load("speech.json", {}))
     if (unspoken or untried or unread) and state.folder:
@@ -759,7 +768,7 @@ def stage_speech(settings: Settings, fixtures: Path | None, now: datetime, state
                 return {}, []
             # Alerts first; the sentences for trying a voice are made once and can wait behind them;
             # last comes what is only heard when somebody asks for it.
-            return doc, speech_mod.worth_trying(speech_mod.attach(settings.out_dir, doc["alerts"], voices) + speech_mod.test_jobs(settings.out_dir, voices)
+            return doc, speech_mod.worth_trying(speech_mod.attach(settings.out_dir, doc["alerts"], voices) + speech_mod.test_jobs(settings.out_dir, voices, settings.speech_welcome)
                                                 + publish_listen(settings, voices, now)[1], memory)
 
     def publish() -> list:
@@ -774,7 +783,7 @@ def stage_speech(settings: Settings, fixtures: Path | None, now: datetime, state
             doc["voices"] = speech_mod.listing(voices, settings.out_dir)
             if json.dumps(doc, sort_keys=True) != before:
                 write_json(path, doc)
-            return missing + speech_mod.test_jobs(settings.out_dir, voices) + publish_listen(settings, voices, now)[1]
+            return missing + speech_mod.test_jobs(settings.out_dir, voices, settings.speech_welcome) + publish_listen(settings, voices, now)[1]
 
     if not voices:
         if request:

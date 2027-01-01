@@ -99,6 +99,33 @@ class SignsAndMarketsTests(unittest.TestCase):
         text, _ = self.frame("5", (120, 40), more="j")
         self.assertIn("European Central Bank –", text)                    # a source that did not answer is marked
 
+    def test_conflicts_show_how_intense_they_are_in_the_list_the_detail_and_on_the_globe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sample_folder(tmp)
+            path = os.path.join(tmp, "data", "conflicts.json")
+            code = sorted(json.load(open(os.path.join(tmp, "data", "stories.json")))["countries"])[0]
+            json.dump({"generated_at": "2026-12-31T00:00:00+00:00", "conflicts": [{
+                "id": "one", "names": {"en": "One conflict", "ko": "어떤 분쟁"}, "countries": [code, "ZZ"], "status": "auto", "timeline": [],
+                "story_count": 9, "report_count": 27, "areas": [code],
+                "intensity": {"level": 3, "score": 61, "factors": {"reports": 27, "outlets": 5, "urgent": 3, "violent": 4}}}]}, open(path, "w"))
+            old = {k: os.environ.get(k) for k in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME")}
+            os.environ.update(XDG_CONFIG_HOME=tmp, XDG_CACHE_HOME=tmp)
+            try:
+                app = tui.App(tui.Link(tmp, []), {}, "ko", False)
+                self.assertTrue(app.load_once())
+                app.key("3")
+                self.assertEqual(app.levels(), {code: 3})
+                screen = tui.Screen(140, 44)
+                app.draw(screen, 0.0)
+                text = "\n".join(re.sub(r"\x1b\[[0-9;]*m", "", screen.row_text(y)) for y in range(44))
+                self.assertIn("▮▮▮▯", text)                                       # in the list and in the detail
+                self.assertIn(app.t("lvl3"), text)
+                self.assertIn("61/100", text)
+                self.assertIn(f"{app.t('ipUrgent')} 3", text)
+            finally:
+                for k, v in old.items():
+                    os.environ.pop(k, None) if v is None else os.environ.update({k: v})
+
     def test_the_reports_list_can_be_searched(self):
         text, app = self.frame("/", (120, 40), more="공습")
         self.assertTrue(app.typing)
@@ -524,6 +551,17 @@ class ServerVoiceTests(unittest.TestCase):
         one.key("s")
         self.assertEqual(heard, [("audio/test/t.f1.ko.mp3", ["ko"]), ("audio/test/t.f1.ko.mp3", ["ko"]), ("audio/test/t.m1.ko.mp3", ["ko"])])
         self.assertEqual(one.voice_kind, "m1")
+        # With a greeting on the server, switching sound on says it once; after that the short test is heard.
+        two = app()
+        for voice in two.data["voices"]:
+            voice["welcome"] = {"ko": f"audio/test/w.{voice['id']}.ko.mp3"}
+        heard = []
+        two.voice.play = lambda source, path, instead: heard.append((path, [text for text, _ in instead]))
+        two.key("v")
+        two.key("v"), two.key("v")
+        self.assertEqual([path for path, _ in heard], ["audio/test/w.f1.ko.mp3", "audio/test/t.f1.ko.mp3"])
+        self.assertEqual(heard[0][1], [two.t("welcome")])                            # the same words, should the file not play
+        self.assertIn("렌보더", two.t("welcome"))
 
     def test_why_a_file_was_not_heard_is_kept(self):
         app = self.app()

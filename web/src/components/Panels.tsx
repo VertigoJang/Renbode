@@ -267,11 +267,22 @@ export function Conflicts({ data, lang, onPick, onOpenStory }: { data: AppData; 
                 {c.names[lang] ?? c.names.en}
                 {c.status === "auto" && <span className="auto-tag">{t(lang, "autoTag")}</span>}
               </span>
+              {(c.intensity?.level ?? 0) > 0 && (
+                <span className={`intensity intensity-${c.intensity!.level}`} title={`${t(lang, "intensity")}: ${c.intensity!.score}/100`}>
+                  <span className="intensity-bars" aria-hidden="true">{[1, 2, 3, 4].map((n) => <i key={n} className={n <= c.intensity!.level ? "on" : ""} />)}</span>
+                  {t(lang, `lvl${c.intensity!.level}` as "lvl1")}
+                </span>
+              )}
               <span className="conflict-count" title={t(lang, "reports48")}>{count}</span>
               <span className="volume" aria-hidden="true"><i style={{ inlineSize: `${count === 0 ? 0 : Math.max(3, (count / most) * 100)}%` }} /></span>
             </button>
             {open === c.id && (
               <div className="conflict-body">
+                {c.intensity && c.intensity.level > 0 && (
+                  <p className="intensity-parts num">
+                    {t(lang, "intensity")} {c.intensity.score}/100 · {t(lang, "ipReports")} {c.intensity.factors.reports} · {t(lang, "ipOutlets")} {c.intensity.factors.outlets} · {t(lang, "ipUrgent")} {c.intensity.factors.urgent} · {t(lang, "ipViolent")} {c.intensity.factors.violent}
+                  </p>
+                )}
                 {c.status === "unverified" && <p className="warn">{t(lang, "unverified")}</p>}
                 {c.status === "auto" && <p className="warn">{t(lang, "autoAdded")}</p>}
                 {c.timeline.length === 0 && <p className="empty">{t(lang, "noReports")}</p>}

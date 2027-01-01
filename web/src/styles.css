@@ -354,7 +354,7 @@ button.stat:hover, .stat-planes[aria-expanded="true"] { background: var(--raised
 /* ---- conflicts ----------------------------------------------------------------------------- */
 .conflict { border-bottom: 1px solid var(--line); }
 .conflict-head {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; width: 100%;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 12px; align-items: baseline; width: 100%;
   background: none; border: 0; padding: 13px 0 12px; text-align: start;
 }
 .conflict-name { font-size: 15px; font-weight: 650; }
@@ -477,3 +477,16 @@ button.stat:hover, .stat-planes[aria-expanded="true"] { background: var(--raised
   .spark { width: 40px; }
   .market-value i { display: none; }
 }
+
+/* How intense a conflict is: four bars and a word. Colours are the same as on the map. */
+.intensity { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; white-space: nowrap; color: var(--dim); }
+.intensity-bars { display: inline-flex; gap: 2px; }
+.intensity-bars i { inline-size: 5px; block-size: 12px; border-radius: 1px; background: rgba(148, 163, 184, 0.28); }
+.intensity-1 .on { background: var(--cyan); }
+.intensity-2 .on { background: var(--amber); }
+.intensity-3 .on, .intensity-4 .on { background: var(--red); }
+.intensity-4 { color: var(--red); font-weight: 700; }
+.intensity-4 .on { background-image: repeating-linear-gradient(135deg, transparent 0 2px, rgba(255, 255, 255, 0.75) 2px 3px); }
+.intensity-parts { font-size: 11.5px; color: var(--dim); margin: 0 0 8px; }
+.conflict-head .intensity { grid-column: 2; }
+.conflict-head .conflict-count { grid-column: 3; }

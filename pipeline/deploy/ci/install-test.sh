@@ -85,7 +85,7 @@ news_runs=$(in_box 'journalctl -q --no-pager -u renbode@news.service | grep -c "
 plane_runs=$(in_box 'journalctl -q --no-pager -u renbode@aircraft.service | grep -c "Finished" || true')
 echo "news runs: $news_runs, aircraft runs: $plane_runs"
 expect "news ran again on its timer" '[ "$news_runs" -ge 2 ]'
-expect "aircraft ran every minute" '[ "$plane_runs" -ge 4 ]'
+expect "aircraft ran every two minutes" '[ "$plane_runs" -ge 2 ]'
 
 step "extra briefing on a request file"
 in_box 'runuser -u renbode -- sh -c "date -u +%FT%TZ > /var/lib/renbode/state/briefing.request"'

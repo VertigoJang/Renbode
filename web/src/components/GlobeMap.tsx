@@ -34,7 +34,7 @@ const POLAR_CAPS: FeatureCollection = {
   ],
 };
 
-const STALE_AIRCRAFT_MS = 4 * 60_000; // the server refreshes every minute
+const STALE_AIRCRAFT_MS = 7 * 60_000; // the server refreshes every two minutes
 const MAX_GUESS_S = 150; // do not move an aircraft further than this past its last report
 const EARTH_RADIUS_NM = 3440.065;
 const RAD = Math.PI / 180;
@@ -48,6 +48,8 @@ export interface Padding {
 }
 interface Props {
   stories: StoriesFile;
+  /** Country code to the intensity level (1-4) of the strongest listed conflict that takes place there. */
+  levels: Record<string, number>;
   aircraft: AircraftFile | null;
   lang: Lang;
   selected: string | null;
@@ -197,7 +199,7 @@ function remember(key: string, value: boolean): void {
   }
 }
 
-export default function GlobeMap({ stories, aircraft, lang, selected, focus, onSelect, padding, info, sample = false, slots }: Props) {
+export default function GlobeMap({ stories, levels, aircraft, lang, selected, focus, onSelect, padding, info, sample = false, slots }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [ready, setReady] = useState(false);
@@ -215,6 +217,7 @@ export default function GlobeMap({ stories, aircraft, lang, selected, focus, onS
   rotateRef.current.on = rotate;
   const markers = useRef(new Map<string, { marker: maplibregl.Marker; el: HTMLButtonElement; hot: Hot }>());
   const hotIds = useRef(new Set<number>());
+  const levelIds = useRef(new Set<number>());
   const layoutQueued = useRef(false);
   const starsRef = useRef<HTMLCanvasElement>(null);
   const view = useRef<{ zoomed: boolean; fit?: (animate: boolean) => void; wholeZoom?: () => number }>({ zoomed: false });
@@ -296,8 +299,10 @@ export default function GlobeMap({ stories, aircraft, lang, selected, focus, onS
               {
                 id: "hot-fill", type: "fill", source: "land",
                 paint: {
-                  "fill-color": ["match", ["coalesce", ["feature-state", "rank"], 0], 3, "#ef4444", 2, "#f59e0b", "#94a3b8"],
-                  "fill-opacity": ["case", [">", ["coalesce", ["feature-state", "rank"], 0], 0], 0.2, 0],
+                  // Colour says how intense a conflict is (level 1-4, from the server). A country that
+                  // is only in the news, in no listed conflict, gets a faint grey.
+                  "fill-color": ["match", ["coalesce", ["feature-state", "level"], 0], 4, "#ef4444", 3, "#ef4444", 2, "#f59e0b", 1, "#06b6d4", "#94a3b8"],
+                  "fill-opacity": ["match", ["coalesce", ["feature-state", "level"], 0], 4, 0.42, 3, 0.3, 2, 0.24, 1, 0.16, ["case", [">", ["coalesce", ["feature-state", "rank"], 0], 0], 0.12, 0]],
                 },
               },
               {
@@ -311,8 +316,8 @@ export default function GlobeMap({ stories, aircraft, lang, selected, focus, onS
               {
                 id: "hot-line", type: "line", source: "outlines",
                 paint: {
-                  "line-color": ["match", ["coalesce", ["feature-state", "rank"], 0], 3, "#ef4444", 2, "#f59e0b", "#94a3b8"],
-                  "line-opacity": ["case", [">", ["coalesce", ["feature-state", "rank"], 0], 0], 0.9, 0],
+                  "line-color": ["match", ["coalesce", ["feature-state", "level"], 0], 4, "#ef4444", 3, "#ef4444", 2, "#f59e0b", 1, "#06b6d4", "#94a3b8"],
+                  "line-opacity": ["case", [">", ["coalesce", ["feature-state", "level"], 0], 0], 0.95, [">", ["coalesce", ["feature-state", "rank"], 0], 0], 0.55, 0],
                   "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.9, 6, 2],
                 },
               },
@@ -430,6 +435,25 @@ export default function GlobeMap({ stories, aircraft, lang, selected, focus, onS
           "hot-fill",
         );
         m.addLayer({ id: "caps", type: "fill", source: "caps", paint: { "fill-color": "#0e254e", "fill-antialias": false } }, "hot-fill");
+        // The highest level is hatched as well as coloured, so it stands out without relying on colour alone.
+        const hatch = document.createElement("canvas");
+        hatch.width = hatch.height = 16;
+        const pen = hatch.getContext("2d");
+        if (pen) {
+          pen.strokeStyle = "rgba(255, 255, 255, 0.9)";
+          pen.lineWidth = 2;
+          for (const shift of [-16, 0, 16]) {
+            pen.beginPath();
+            pen.moveTo(shift, 16);
+            pen.lineTo(shift + 16, 0);
+            pen.stroke();
+          }
+          m.addImage("hatch", pen.getImageData(0, 0, 16, 16));
+          m.addLayer(
+            { id: "hot-hatch", type: "fill", source: "land", paint: { "fill-pattern": "hatch", "fill-opacity": ["case", ["==", ["coalesce", ["feature-state", "level"], 0], 4], 0.5, 0] } },
+            "borders",
+          );
+        }
         repaintNight();
         setReady(true);
         void loadLights(`${BASE}earth/lights.webp`, lightsCanvas.width)
@@ -521,6 +545,7 @@ export default function GlobeMap({ stories, aircraft, lang, selected, focus, onS
       markers.current.forEach(({ marker }) => marker.remove());
       markers.current.clear();
       hotIds.current.clear();
+      levelIds.current.clear();
       mapRef.current = null;
       map?.remove();
     };
@@ -622,6 +647,23 @@ export default function GlobeMap({ stories, aircraft, lang, selected, focus, onS
     }
     requestAnimationFrame(() => (box.current as unknown as { __layout?: () => void } | null)?.__layout?.());
   }, [ready, hot, selected]);
+
+  // --- how intense the listed conflicts are ---------------------------------------------------
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!ready || !m) return;
+    const next = new Set<number>();
+    for (const [code, level] of Object.entries(levels)) {
+      const id = Number(stories.countries[code]?.n3);
+      if (!Number.isFinite(id) || id <= 0 || level <= 0) continue;
+      next.add(id);
+      for (const source of ["land", "outlines"]) m.setFeatureState({ source, id }, { level });
+    }
+    for (const id of levelIds.current) {
+      if (!next.has(id)) for (const source of ["land", "outlines"]) m.setFeatureState({ source, id }, { level: 0 });
+    }
+    levelIds.current = next;
+  }, [ready, levels, stories]);
 
   // --- turn to a selected country or to a breaking report -----------------------------------
   useEffect(() => {

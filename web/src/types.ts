@@ -57,6 +57,10 @@ export interface Conflict {
   story_count: number;
   report_count?: number;
   outlet_count?: number;
+  /** How intense the reports of the last two days show it to be: level 0 (nothing) to 4, with the parts of the score. */
+  intensity?: { level: number; score: number; factors: { reports: number; outlets: number; urgent: number; violent: number } };
+  /** The countries to mark on the map: where it happens, not every party. */
+  areas?: string[];
   timeline: { story_id: string; time: string; title: string; credibility: number; priority: Level }[];
 }
 export interface Plane {
@@ -103,6 +107,8 @@ export interface ServerVoice {
   languages: string[];
   /** A fixed sentence in this voice, for trying it: language -> path below the data folder. */
   test?: Record<string, string>;
+  /** The greeting in this voice, per language: a sound file below the data folder. */
+  welcome?: Record<string, string>;
 }
 /** Sound files of one text: voice -> language -> path below the data folder. */
 export type Sounds = Record<string, Record<string, string>>;

@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# Runs the aircraft stage every minute.
+# Runs the aircraft stage every two minutes. (Every minute until 2027-01-02: the source refused
+# requests for hours at a time, twice in two days.)
 [Unit]
-Description=Renbode aircraft schedule (every minute)
+Description=Renbode aircraft schedule (every two minutes)
 
 [Timer]
-OnCalendar=minutely
+OnCalendar=*:0/2
 Unit=renbode@aircraft.service
 AccuracySec=5s
 RandomizedDelaySec=5
