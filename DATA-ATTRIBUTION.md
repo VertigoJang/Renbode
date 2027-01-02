@@ -13,6 +13,7 @@ Renbode's code is AGPL-3.0-only (see `LICENSE`). The data it shows belongs to ot
 | KOSPI and KOSDAQ (daily values) | Bank of Korea, Economic Statistics System (ECOS) open API (`ecos.bok.or.kr`) | Listed on data.go.kr with no restriction on the scope of use; cite the Bank of Korea (ECOS). The index values originate from Korea Exchange |
 | Oil and gas spot and futures prices (daily values) | U.S. Energy Information Administration, open data API (`api.eia.gov`) | U.S. government work; cite EIA as the source |
 | Exchange rates | European Central Bank, euro foreign exchange reference rates | Free reuse with the source named. Rates against the dollar are computed here from the euro rates; they are reference rates of one moment a day, not trading prices |
+| Country outlines for the terminal globe (`pipeline/data/shapes.json`) | Natural Earth 1:110m, through the world-atlas package | Public domain |
 | Country names, coordinates, codes | mledoze/countries | ODbL 1.0 |
 | Country borders on the globe | Natural Earth via `world-atlas` | Public domain / ISC |
 | Satellite picture of the globe | NASA Earth Observatory, Blue Marble (shaded relief and bathymetry), as map tiles from the npm package `@freetiler/nasa-bluemarble` (MIT) | NASA imagery is free to use; credit "NASA Earth Observatory" |

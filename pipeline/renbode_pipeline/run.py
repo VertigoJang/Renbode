@@ -531,7 +531,8 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
     state.save("summaries.json", {s["id"]: s.pop("summary", "") for s in stories})
     write_json(settings.out_dir / "stories.json", {"generated_at": now.isoformat(), "sources_total": len(feeds),
                                                    "sources_reached": reached, "stories": stories, "countries": countries})
-    write_json(settings.out_dir / "conflicts.json", {"generated_at": now.isoformat(), "conflicts": conflicts})
+    write_json(settings.out_dir / "conflicts.json", {"generated_at": now.isoformat(), "conflicts": conflicts,
+                                                     "shapes": intensity_mod.shapes_for(conflicts)})
     # Spoken alerts: name the sound files that exist; the speech stage makes the missing ones.
     voices = speech_mod.usable(speech_mod.load_voices(settings.tts_file), settings)
     with state.publishing():

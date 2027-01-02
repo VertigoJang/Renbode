@@ -530,6 +530,7 @@ export default function App() {
       <div className="head" ref={headRef}>
         <header className="telemetry glass">
           <h1><BrandMark />Renbode</h1>
+          <span className="maker">made by VertigoJang</span>
           <span className={`badge${isStale || cut ? " badge-off" : ""}`} title={data ? when(data.stories.generated_at, lang) : ""}>
             <i aria-hidden="true" />
             {t(lang, "live")}

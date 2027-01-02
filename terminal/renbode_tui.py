@@ -49,7 +49,7 @@ import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.12.0"
+VERSION = "0.13.0"
 REFRESH_SECONDS = 30
 ALERT_MAX_AGE = 6 * 3600
 STALE_NEWS = 15 * 60
@@ -732,6 +732,17 @@ def load_coast() -> tuple[list[list[tuple[float, float, float]]], list[list[tupl
     return coasts, borders
 
 
+def inside(lon: float, lat: float, ring: list) -> bool:
+    """Is the point inside the closed line? (Crossings of a ray to the east, counted.)"""
+    hit = False
+    x0, y0 = ring[-1]
+    for x1, y1 in ring:
+        if (y0 > lat) != (y1 > lat) and lon < (x1 - x0) * (lat - y0) / (y1 - y0) + x0:
+            hit = not hit
+        x0, y0 = x1, y1
+    return hit
+
+
 def sphere(lon: float, lat: float) -> tuple[float, float, float]:
     return (math.cos(lat * RAD) * math.sin(lon * RAD), math.sin(lat * RAD), math.cos(lat * RAD) * math.cos(lon * RAD))
 
@@ -769,6 +780,22 @@ class Globe:
             return None
         radius = self.radius(cols, rows)
         return cols / 2 + x1 * radius / self.cell[0], rows / 2 - (y * cos_lat - z1 * sin_lat) * radius / self.cell[1]
+
+    def place(self, col: int, row: int, cols: int, rows: int) -> tuple[float, float] | None:
+        """Longitude and latitude under the middle of a character, or None outside the globe: `project` the other way round."""
+        radius = self.radius(cols, rows)
+        across = (col + 0.5 - cols / 2) * self.cell[0] / radius
+        up = -(row + 0.5 - rows / 2) * self.cell[1] / radius
+        depth = 1 - across * across - up * up
+        if depth <= 0.0025:                      # the same edge as in project()
+            return None
+        depth = math.sqrt(depth)
+        sin_lon, cos_lon, sin_lat, cos_lat = self._turn()
+        y = up * cos_lat + depth * sin_lat
+        z1 = -up * sin_lat + depth * cos_lat
+        x = across * cos_lon + z1 * sin_lon
+        z = -across * sin_lon + z1 * cos_lon
+        return math.atan2(x, z) / RAD, math.asin(max(-1.0, min(1.0, y))) / RAD
 
     def paths(self, cols: int, rows: int, borders: bool = True) -> list[tuple[int, list[tuple[float, float]]]]:
         """Everything to draw, as (kind, line of points) in the unit of `cell` (x to the right, y
@@ -1136,7 +1163,7 @@ class Source:
             "stories": self.json("data/stories.json"),
             **(lambda doc: {"alerts": doc.get("alerts", []), "voices": doc.get("voices", [])})(self.json("data/alerts.json", {"alerts": []})),
             "briefing": self.json("data/briefing.json", {}) or None,
-            "conflicts": self.json("data/conflicts.json", {"conflicts": []}).get("conflicts", []),
+            **(lambda doc: {"conflicts": doc.get("conflicts", []), "shapes": doc.get("shapes") or {}})(self.json("data/conflicts.json", {"conflicts": []})),
             "aircraft": self.json("data/aircraft.json", {}) or None,
             "listen": self.json("data/listen.json", {}),
             "advisories": self.json("data/advisories.json", {}) or None,
@@ -1497,6 +1524,7 @@ class App:
         self.voice.on = voice_on
         self.show_server = bool(config.get("show_server"))
         self.welcomed = False           # the greeting is said once a session
+        self._outlines: dict[str, tuple[list, tuple[float, float, float, float]]] = {}
         self.voice_kind = str(config.get("voice_kind") or "auto")   # auto, a server voice's id, or device
         self.no_sound_until = 0.0       # until then the Voice row says that the selected item has no reading yet
         self.globe_want = str(config.get("globe") or "auto")   # auto, picture, lines or dots
@@ -1798,6 +1826,17 @@ class App:
                     out[code] = max(out.get(code, 0), level)
         return out
 
+    def outline(self, code: str) -> tuple[tuple[float, float, float, float], list]:
+        """A country's outline from the server with the box around it (west, south, east, north); no rings when the server sent none."""
+        rings = ((self.data or {}).get("shapes") or {}).get(code) or []
+        known = self._outlines.get(code)
+        if known and known[0] is rings:
+            return known[1], rings
+        points = [point for ring in rings for point in ring]
+        bounds = (min(p[0] for p in points), min(p[1] for p in points), max(p[0] for p in points), max(p[1] for p in points)) if points else (0.0, 0.0, 0.0, 0.0)
+        self._outlines[code] = (rings, bounds)
+        return bounds, rings
+
     def signs(self) -> list[dict]:
         """Countries some government warns about, strongest first (the server's order)."""
         return ((self.data or {}).get("advisories") or {}).get("countries") or []
@@ -1829,10 +1868,10 @@ class App:
         """The frame that carries the name, with the mark to the left of the name where the
         terminal can show pictures."""
         if self.picture_cell and width >= 24:
-            screen.frame(x, y, width, height, " " * (ICON_COLS + 1) + "RENBODE")
+            screen.frame(x, y, width, height, " " * (ICON_COLS + 1) + ("RENBODE · made by VertigoJang" if width >= 48 else "RENBODE"))
             self.icon = (x + 3, y)
         else:
-            screen.frame(x, y, width, height, "RENBODE")
+            screen.frame(x, y, width, height, "RENBODE · made by VertigoJang" if width >= 44 else "RENBODE")
 
     # -- drawing: the globe --
     def globe_kind(self) -> str:
@@ -1890,7 +1929,22 @@ class App:
             if here and 0 <= int(here[0]) < cols and 0 <= int(here[1]) < rows:
                 dots.append((int(here[0]), int(here[1]), code, count, rank))
         # Hatching around a country says how intense the conflict there is: the wider and denser, the higher the level.
-        for code, level in self.levels().items():
+        # The hatching lies exactly inside the country's outline (sent by the server), so it never reaches a neighbour.
+        levels = self.levels()
+        outlines = [(level, bounds, rings) for code, level in levels.items() for bounds, rings in [self.outline(code)] if rings]
+        if outlines:
+            for row in range(rows):
+                for col in range(cols):
+                    spot = self.globe.place(col, row, cols, rows)
+                    if not spot:
+                        continue
+                    lon, lat = spot
+                    level = max((lv for lv, (west, south, east, north), rings in outlines
+                                 if west <= lon <= east and south <= lat <= north and any(inside(lon, lat, ring) for ring in rings)), default=0)
+                    # Denser with every level: every third character, every second, every one, then crossed.
+                    if level and (level >= 3 or (col + (2 if level == 1 else 1) * row) % (3 if level == 1 else 2) == 0):
+                        screen.put(x0 + col, y0 + row, "╳" if level == 4 else "╱", BOLD if level >= 3 else NORMAL)
+        for code, level in levels.items():
             place = data["stories"].get("countries", {}).get(code)
             here = self.globe.project(place["lon"], place["lat"], cols, rows) if place else None
             if not here or not (0 <= int(here[0]) < cols and 0 <= int(here[1]) < rows):
@@ -1898,11 +1952,6 @@ class App:
             col, row = int(here[0]), int(here[1])
             if not any(c == col and r == row for c, r, *_ in dots):
                 screen.put(x0 + col, y0 + row, "●", BOLD)      # a listed conflict without a story in the list still has its place
-            half_w, half_h = (1, 2, 3, 4)[level - 1], (0, 0, 1, 1)[level - 1]
-            for dy in range(-half_h, half_h + 1):
-                for dx in range(-half_w, half_w + 1):
-                    if (dx or dy) and (level == 4 or (dx + dy) % 2 == 0) and 0 <= col + dx < cols and 0 <= row + dy < rows:
-                        screen.put(x0 + col + dx, y0 + row + dy, "╱", BOLD if level >= 3 else NORMAL)
         for col, row, code, _count, rank in dots:
             blink = self.flash and self.flash[0] == code and now < self.flash[1] and int(now * 2) % 2 == 0
             mark = "◉" if blink or code in chosen else ("●", "◐", "○")[3 - rank]

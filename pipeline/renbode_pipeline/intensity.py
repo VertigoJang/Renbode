@@ -14,8 +14,11 @@ Levels: 0 nothing reported, 1 watch (score under 25), 2 tense (25-49), 3 escalat
 """
 from __future__ import annotations
 
+import json
 import re
 from collections import Counter
+from functools import lru_cache
+from pathlib import Path
 
 LEVELS = ((75, 4), (50, 3), (25, 2), (0, 1))
 _VIOLENCE_EN = re.compile(
@@ -63,3 +66,20 @@ def areas(countries: list[str], stories: list[dict], theatre: list[str] | None =
     floor = max(1, 0.3 * sum(first.values()))
     kept = [code for code in countries if first[code] >= floor]
     return kept or [first.most_common(1)[0][0]]
+
+
+@lru_cache(maxsize=1)
+def _all_shapes() -> dict:
+    path = Path(__file__).resolve().parent.parent / "data" / "shapes.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("shapes", {})
+    except (OSError, ValueError):
+        return {}
+
+
+def shapes_for(conflicts: list[dict]) -> dict[str, list]:
+    """Outlines of the countries that are marked for a conflict of level 1 or more. The terminal
+    program hatches exactly inside them; it has no map of its own to tell countries apart."""
+    wanted = {code for conflict in conflicts if (conflict.get("intensity") or {}).get("level", 0) > 0 for code in conflict.get("areas", [])}
+    shapes = _all_shapes()
+    return {code: shapes[code] for code in sorted(wanted) if code in shapes}

@@ -126,6 +126,47 @@ class SignsAndMarketsTests(unittest.TestCase):
                 for k, v in old.items():
                     os.environ.pop(k, None) if v is None else os.environ.update({k: v})
 
+    def test_hatching_stays_inside_the_outline_the_server_sent(self):
+        globe = tui.Globe()
+        globe.lon, globe.lat = 30.0, 45.0
+        # Looking up a character's place and projecting it again gives the same character.
+        for col, row in ((40, 12), (25, 6), (55, 18)):
+            lon, lat = globe.place(col, row, 80, 24)
+            back = globe.project(lon, lat, 80, 24)
+            self.assertEqual((int(back[0]), int(back[1])), (col, row))
+        self.assertIsNone(globe.place(0, 0, 80, 24))                       # a corner is outside the globe
+        square = [[20.0, 40.0], [40.0, 40.0], [40.0, 50.0], [20.0, 50.0]]
+        self.assertTrue(tui.inside(30.0, 45.0, square))
+        self.assertFalse(tui.inside(41.0, 45.0, square))
+        self.assertFalse(tui.inside(30.0, 51.0, square))
+        with tempfile.TemporaryDirectory() as tmp:
+            sample_folder(tmp)
+            code = sorted(json.load(open(os.path.join(tmp, "data", "stories.json")))["countries"])[0]
+            json.dump({"generated_at": "2026-12-31T00:00:00+00:00", "shapes": {code: [square]}, "conflicts": [{
+                "id": "one", "names": {"en": "One conflict"}, "countries": [code], "status": "auto", "timeline": [], "story_count": 9, "report_count": 27,
+                "areas": [code], "intensity": {"level": 4, "score": 90, "factors": {"reports": 27, "outlets": 5, "urgent": 3, "violent": 4}}}]},
+                open(os.path.join(tmp, "data", "conflicts.json"), "w"))
+            old = {k: os.environ.get(k) for k in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME")}
+            os.environ.update(XDG_CONFIG_HOME=tmp, XDG_CACHE_HOME=tmp)
+            try:
+                app = tui.App(tui.Link(tmp, []), {}, "en", False)
+                self.assertTrue(app.load_once())
+                app.rotate = False
+                app.globe.lon, app.globe.lat = 30.0, 45.0
+                screen = tui.Screen(80, 40)
+                app.key("g")
+                app.draw(screen, 0.0)
+                rows = [re.sub(r"\x1b\[[0-9;]*m", "", screen.row_text(y)) for y in range(40)]
+                crossed = [(x, y) for y, row in enumerate(rows) for x, ch in enumerate(row) if ch == "╳"]
+                self.assertGreater(len(crossed), 6)                        # level 4 is crossed
+                xs, ys = [x for x, _ in crossed], [y for _, y in crossed]
+                # A square of 20 by 10 degrees in the middle of the globe is a small block, not a band across it.
+                self.assertLess(max(xs) - min(xs), 30)
+                self.assertLess(max(ys) - min(ys), 12)
+            finally:
+                for k, v in old.items():
+                    os.environ.pop(k, None) if v is None else os.environ.update({k: v})
+
     def test_the_reports_list_can_be_searched(self):
         text, app = self.frame("/", (120, 40), more="공습")
         self.assertTrue(app.typing)
@@ -321,11 +362,15 @@ class GlobeTests(unittest.TestCase):
             screen = tui.Screen(120, 40)
             app.draw(screen, 0.0)
             self.assertIsNone(app.icon)
-            self.assertTrue(re.sub(r"\x1b\[[0-9;]*m", "", screen.row_text(0)).startswith("╭─ RENBODE ─"))
+            self.assertTrue(re.sub(r"\x1b\[[0-9;]*m", "", screen.row_text(0)).startswith("╭─ RENBODE · made by VertigoJang ─"))
+            narrow = tui.Screen(40, 14)                       # no room for the maker's name: the name alone
+            app.draw(narrow, 0.0)
+            self.assertIn("Renbode", re.sub(r"\x1b\[[0-9;]*m", "", narrow.row_text(0)))
+            self.assertNotIn("VertigoJang", re.sub(r"\x1b\[[0-9;]*m", "", narrow.row_text(0)))
             app.picture_cell = (10.0, 21.0)
             app.draw(screen, 0.0)
             self.assertEqual(app.icon, (3, 0))
-            self.assertTrue(re.sub(r"\x1b\[[0-9;]*m", "", screen.row_text(0)).startswith("╭─    RENBODE ─"))   # two empty characters for the mark
+            self.assertTrue(re.sub(r"\x1b\[[0-9;]*m", "", screen.row_text(0)).startswith("╭─    RENBODE · made by VertigoJang ─"))   # two empty characters for the mark
             app.only = "globe"
             app.draw(screen, 0.0)
             self.assertEqual(app.icon, (3, 0))
