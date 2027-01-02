@@ -49,7 +49,7 @@ import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.13.0"
+VERSION = "0.14.0"
 REFRESH_SECONDS = 30
 ALERT_MAX_AGE = 6 * 3600
 STALE_NEWS = 15 * 60
@@ -69,6 +69,7 @@ TEXT = {
         "search": "Search reports",
         "intensity": "Intensity", "lvl1": "Watch", "lvl2": "Tense", "lvl3": "Escalating", "lvl4": "Severe", "ipReports": "reports", "ipOutlets": "outlets", "ipUrgent": "urgent", "ipViolent": "fighting named", "intensityInfo": "Intensity is worked out by fixed rules from the reports of the last two days: how many there are, how many outlets carry them, how many were judged urgent and how many headlines name fighting or deaths. It measures reporting, not casualties, and it is not a forecast. On the map: cyan is level 1, amber 2, red 3, red with hatching 4.",
         "welcome": "Welcome to Renbode. Reports on conflicts around the world, as they come in.",
+        "notice": "Notice", "sumReports": "{n} reports, {u} of them urgent.", "sumConflicts": "{n} conflicts listed.", "sumConflictsTop": "Most intense: {name}, {word}.", "sumSigns": "{n} countries with warnings, {e} recent changes.",
         "briefing": "Briefing", "unverified": "Unverified", "reports": "Reports", "conflicts": "Conflicts", "breaking": "Breaking", "events": "Events",
         "aircraft": "Aircraft", "live": "live", "connecting": "connecting…", "offline": "no connection", "stale": "out of date",
         "status": "Status", "sources": "Sources", "server": "Server", "centre": "Centre", "detail": "Detail", "voice": "Voice",
@@ -92,6 +93,7 @@ TEXT = {
         "search": "보도 검색",
         "intensity": "강도", "lvl1": "관찰", "lvl2": "긴장", "lvl3": "격화", "lvl4": "극심", "ipReports": "보도", "ipOutlets": "언론사", "ipUrgent": "긴급", "ipViolent": "교전 언급", "intensityInfo": "강도는 최근 이틀의 보도를 정해진 규칙으로 계산한 값입니다. 보도 수, 보도한 언론사 수, 긴급으로 판정된 기사 수, 제목에 교전·사망이 언급된 기사 수를 더합니다. 보도의 양을 잰 것이지 사상자 수가 아니며 예측도 아닙니다. 지도에서는 1단계 청록, 2단계 주황, 3단계 빨강, 4단계 빨강에 빗금으로 표시합니다.",
         "welcome": "렌보더에 오신 것을 환영합니다. 세계 분쟁 소식을 들어오는 대로 전해 드립니다.",
+        "notice": "안내", "sumReports": "보도 {n}건, 그중 긴급 {u}건.", "sumConflicts": "분쟁 {n}건.", "sumConflictsTop": "가장 격한 곳은 {name}, {word} 단계.", "sumSigns": "경보가 있는 나라 {n}곳, 최근 변화 {e}건.",
         "briefing": "브리핑", "unverified": "미확인", "reports": "보도", "conflicts": "분쟁", "breaking": "속보", "events": "사건",
         "aircraft": "군용기", "live": "실시간", "connecting": "연결 중…", "offline": "연결 끊김", "stale": "갱신 지연",
         "status": "상태", "sources": "출처", "server": "서버", "centre": "중심", "detail": "상세", "voice": "음성",
@@ -115,6 +117,7 @@ TEXT = {
         "search": "Meldungen suchen",
         "intensity": "Intensität", "lvl1": "Beobachtung", "lvl2": "Angespannt", "lvl3": "Eskalierend", "lvl4": "Schwer", "ipReports": "Berichte", "ipOutlets": "Medien", "ipUrgent": "dringend", "ipViolent": "Kämpfe genannt", "intensityInfo": "Die Intensität wird nach festen Regeln aus den Berichten der letzten zwei Tage berechnet: Zahl der Berichte, Zahl der Medien, als dringend eingestufte Meldungen und Schlagzeilen, die Kämpfe oder Tote nennen. Sie misst die Berichterstattung, nicht die Opferzahl, und ist keine Prognose. Auf der Karte: Cyan Stufe 1, Orange 2, Rot 3, Rot mit Schraffur 4.",
         "welcome": "Willkommen bei Renbode. Meldungen zu Konflikten weltweit, sobald sie eintreffen.",
+        "notice": "Hinweis", "sumReports": "{n} Meldungen, davon {u} dringend.", "sumConflicts": "{n} Konflikte gelistet.", "sumConflictsTop": "Am heftigsten: {name}, {word}.", "sumSigns": "{n} Länder mit Warnungen, {e} neue Änderungen.",
         "briefing": "Briefing", "unverified": "Unbestätigt", "reports": "Meldungen", "conflicts": "Konflikte", "breaking": "Eilmeldung", "events": "Ereignisse",
         "aircraft": "Flugzeuge", "live": "live", "connecting": "Verbindung…", "offline": "keine Verbindung", "stale": "veraltet",
         "status": "Status", "sources": "Quellen", "server": "Server", "centre": "Mitte", "detail": "Details", "voice": "Stimme",
@@ -138,6 +141,7 @@ TEXT = {
         "search": "報道を検索",
         "intensity": "強度", "lvl1": "注視", "lvl2": "緊張", "lvl3": "激化", "lvl4": "深刻", "ipReports": "報道", "ipOutlets": "媒体", "ipUrgent": "緊急", "ipViolent": "戦闘の言及", "intensityInfo": "強度は直近2日間の報道から決まった規則で計算した値です。報道の数、報じた媒体の数、緊急と判定された記事の数、見出しに戦闘や死者が出てくる記事の数を合計します。報道の量を測ったもので、死傷者数でも予測でもありません。地図では1がシアン、2がオレンジ、3が赤、4が赤に斜線です。",
         "welcome": "Renbodeへようこそ。世界の紛争に関する報道を、届きしだいお伝えします。",
+        "notice": "お知らせ", "sumReports": "報道{n}件、うち緊急{u}件。", "sumConflicts": "紛争{n}件。", "sumConflictsTop": "最も激しいのは{name}、{word}。", "sumSigns": "警告のある国{n}か国、最近の変化{e}件。",
         "briefing": "ブリーフィング", "unverified": "未確認", "reports": "報道", "conflicts": "紛争", "breaking": "速報", "events": "事案",
         "aircraft": "軍用機", "live": "ライブ", "connecting": "接続中…", "offline": "接続なし", "stale": "更新遅延",
         "status": "状態", "sources": "出典", "server": "サーバー", "centre": "中心", "detail": "詳細", "voice": "音声",
@@ -161,6 +165,7 @@ TEXT = {
         "search": "Rechercher dans les articles",
         "intensity": "Intensité", "lvl1": "Veille", "lvl2": "Tendu", "lvl3": "Escalade", "lvl4": "Grave", "ipReports": "articles", "ipOutlets": "médias", "ipUrgent": "urgents", "ipViolent": "combats cités", "intensityInfo": "L’intensité est calculée selon des règles fixes à partir des articles des deux derniers jours : leur nombre, le nombre de médias, les sujets jugés urgents et les titres qui mentionnent des combats ou des morts. Elle mesure la couverture, pas le nombre de victimes, et ce n’est pas une prévision. Sur la carte : cyan niveau 1, orange 2, rouge 3, rouge hachuré 4.",
         "welcome": "Bienvenue sur Renbode. Les informations sur les conflits dans le monde, dès qu’elles arrivent.",
+        "notice": "Avis", "sumReports": "{n} articles, dont {u} urgents.", "sumConflicts": "{n} conflits répertoriés.", "sumConflictsTop": "Le plus intense : {name}, {word}.", "sumSigns": "{n} pays avec avertissements, {e} changements récents.",
         "briefing": "Briefing", "unverified": "Non confirmé", "reports": "Dépêches", "conflicts": "Conflits", "breaking": "Dernière minute", "events": "Événements",
         "aircraft": "Aéronefs", "live": "en direct", "connecting": "connexion…", "offline": "pas de connexion", "stale": "données anciennes",
         "status": "État", "sources": "Sources", "server": "Serveur", "centre": "Centre", "detail": "Détail", "voice": "Voix",
@@ -184,6 +189,7 @@ TEXT = {
         "search": "搜索报道",
         "intensity": "强度", "lvl1": "关注", "lvl2": "紧张", "lvl3": "升级", "lvl4": "严重", "ipReports": "报道", "ipOutlets": "媒体", "ipUrgent": "紧急", "ipViolent": "提及交战", "intensityInfo": "强度是按固定规则根据最近两天的报道计算的：报道数量、报道的媒体数量、被判定为紧急的新闻数量，以及标题提到交战或死亡的新闻数量。它衡量的是报道量，不是伤亡人数，也不是预测。地图上：青色为1级，橙色为2级，红色为3级，红色加斜线为4级。",
         "welcome": "欢迎使用 Renbode。世界各地的冲突报道，一有消息即为您播报。",
+        "notice": "通知", "sumReports": "报道{n}条，其中紧急{u}条。", "sumConflicts": "冲突{n}个。", "sumConflictsTop": "最激烈的是{name}，{word}。", "sumSigns": "有警告的国家{n}个，近期变化{e}项。",
         "briefing": "简报", "unverified": "未证实", "reports": "报道", "conflicts": "冲突", "breaking": "突发", "events": "事件",
         "aircraft": "军机", "live": "实时", "connecting": "连接中…", "offline": "无连接", "stale": "数据过期",
         "status": "状态", "sources": "来源", "server": "服务器", "centre": "中心", "detail": "详情", "voice": "语音",
@@ -207,6 +213,7 @@ TEXT = {
         "search": "Поиск по сообщениям",
         "intensity": "Интенсивность", "lvl1": "Наблюдение", "lvl2": "Напряжённость", "lvl3": "Эскалация", "lvl4": "Тяжёлая", "ipReports": "сообщения", "ipOutlets": "СМИ", "ipUrgent": "срочные", "ipViolent": "упомянуты бои", "intensityInfo": "Интенсивность рассчитывается по фиксированным правилам на основе сообщений за последние два дня: их число, число СМИ, число сообщений, признанных срочными, и число заголовков, где упомянуты бои или погибшие. Это мера освещения в СМИ, а не числа жертв, и не прогноз. На карте: бирюзовый — уровень 1, оранжевый — 2, красный — 3, красный со штриховкой — 4.",
         "welcome": "Добро пожаловать в Renbode. Сообщения о конфликтах по всему миру — по мере поступления.",
+        "notice": "Уведомление", "sumReports": "Сообщений: {n}, из них срочных: {u}.", "sumConflicts": "Конфликтов в списке: {n}.", "sumConflictsTop": "Самый интенсивный: {name}, {word}.", "sumSigns": "Стран с предупреждениями: {n}, недавних изменений: {e}.",
         "briefing": "Сводка", "unverified": "Не подтверждено", "reports": "Сообщения", "conflicts": "Конфликты", "breaking": "Срочно", "events": "События",
         "aircraft": "Авиация", "live": "эфир", "connecting": "соединение…", "offline": "нет связи", "stale": "данные устарели",
         "status": "Состояние", "sources": "Источники", "server": "Сервер", "centre": "Центр", "detail": "Подробности", "voice": "Голос",
@@ -230,6 +237,7 @@ TEXT = {
         "search": "Buscar noticias",
         "intensity": "Intensidad", "lvl1": "Vigilancia", "lvl2": "Tensión", "lvl3": "Escalada", "lvl4": "Grave", "ipReports": "noticias", "ipOutlets": "medios", "ipUrgent": "urgentes", "ipViolent": "combates citados", "intensityInfo": "La intensidad se calcula con reglas fijas a partir de las noticias de los dos últimos días: cuántas hay, cuántos medios las publican, cuántas se juzgaron urgentes y cuántos titulares mencionan combates o muertes. Mide la cobertura, no las víctimas, y no es una previsión. En el mapa: cian nivel 1, naranja 2, rojo 3, rojo rayado 4.",
         "welcome": "Bienvenido a Renbode. Noticias sobre conflictos en todo el mundo, en cuanto llegan.",
+        "notice": "Aviso", "sumReports": "{n} noticias, {u} urgentes.", "sumConflicts": "{n} conflictos en la lista.", "sumConflictsTop": "El más intenso: {name}, {word}.", "sumSigns": "{n} países con advertencias, {e} cambios recientes.",
         "briefing": "Resumen", "unverified": "Sin confirmar", "reports": "Informes", "conflicts": "Conflictos", "breaking": "Última hora", "events": "Sucesos",
         "aircraft": "Aeronaves", "live": "en vivo", "connecting": "conectando…", "offline": "sin conexión", "stale": "datos antiguos",
         "status": "Estado", "sources": "Fuentes", "server": "Servidor", "centre": "Centro", "detail": "Detalle", "voice": "Voz",
@@ -253,6 +261,7 @@ TEXT = {
         "search": "Buscar notícias",
         "intensity": "Intensidade", "lvl1": "Vigilância", "lvl2": "Tensão", "lvl3": "Escalada", "lvl4": "Grave", "ipReports": "notícias", "ipOutlets": "veículos", "ipUrgent": "urgentes", "ipViolent": "combates citados", "intensityInfo": "A intensidade é calculada por regras fixas a partir das notícias dos últimos dois dias: quantas são, quantos veículos as publicam, quantas foram julgadas urgentes e quantos títulos mencionam combates ou mortes. Mede a cobertura, não as vítimas, e não é uma previsão. No mapa: ciano nível 1, laranja 2, vermelho 3, vermelho hachurado 4.",
         "welcome": "Bem-vindo ao Renbode. Notícias sobre conflitos em todo o mundo, assim que chegam.",
+        "notice": "Aviso", "sumReports": "{n} notícias, {u} urgentes.", "sumConflicts": "{n} conflitos na lista.", "sumConflictsTop": "O mais intenso: {name}, {word}.", "sumSigns": "{n} países com alertas, {e} mudanças recentes.",
         "briefing": "Resumo", "unverified": "Não confirmado", "reports": "Relatos", "conflicts": "Conflitos", "breaking": "Urgente", "events": "Eventos",
         "aircraft": "Aeronaves", "live": "ao vivo", "connecting": "conectando…", "offline": "sem conexão", "stale": "dados antigos",
         "status": "Estado", "sources": "Fontes", "server": "Servidor", "centre": "Centro", "detail": "Detalhe", "voice": "Voz",
@@ -276,6 +285,7 @@ TEXT = {
         "search": "ابحث في التقارير",
         "intensity": "الشدة", "lvl1": "مراقبة", "lvl2": "توتر", "lvl3": "تصعيد", "lvl4": "شديد", "ipReports": "تقارير", "ipOutlets": "وسائل إعلام", "ipUrgent": "عاجلة", "ipViolent": "ذكر قتال", "intensityInfo": "تُحسب الشدة بقواعد ثابتة من تقارير اليومين الأخيرين: عددها، وعدد وسائل الإعلام التي نشرتها، وعدد الأخبار التي عُدّت عاجلة، وعدد العناوين التي تذكر قتالًا أو قتلى. هي مقياس لحجم التغطية لا لعدد الضحايا، وليست توقعًا. على الخريطة: السماوي للمستوى 1، والبرتقالي للمستوى 2، والأحمر للمستوى 3، والأحمر المخطط للمستوى 4.",
         "welcome": "مرحبًا بك في Renbode. أخبار النزاعات حول العالم فور ورودها.",
+        "notice": "تنبيه", "sumReports": "{n} تقريرًا، منها {u} عاجلة.", "sumConflicts": "{n} نزاعًا في القائمة.", "sumConflictsTop": "الأشد: {name}، {word}.", "sumSigns": "{n} دولة عليها تحذيرات، و{e} تغييرات حديثة.",
         "briefing": "الموجز", "unverified": "غير مؤكد", "reports": "التقارير", "conflicts": "النزاعات", "breaking": "عاجل", "events": "الأحداث",
         "aircraft": "الطائرات", "live": "مباشر", "connecting": "جارٍ الاتصال…", "offline": "لا اتصال", "stale": "بيانات قديمة",
         "status": "الحالة", "sources": "المصادر", "server": "الخادم", "centre": "المركز", "detail": "التفاصيل", "voice": "الصوت",
@@ -1685,6 +1695,33 @@ class App:
         else:
             self.no_sound_until = time.time() + 5
 
+    def tab_summary(self) -> str:
+        """One sentence on what the screen just chosen shows; said aloud when sound is on."""
+        data = self.data or {}
+        if self.mode == 1:
+            stories = self.all_stories()
+            return self.t("sumReports").format(n=len(stories), u=sum(1 for s in stories if s.get("priority") == "high"))
+        if self.mode == 2:
+            conflicts = self.conflicts()
+            text = self.t("sumConflicts").format(n=len(conflicts))
+            top = max(conflicts, key=lambda c: (c.get("intensity") or {}).get("score") or 0, default=None)
+            level = int(((top or {}).get("intensity") or {}).get("level") or 0)
+            if top and level > 0:
+                names = top.get("names") or {}
+                text += " " + self.t("sumConflictsTop").format(name=names.get(self.lang) or names.get("en", ""), word=self.t(f"lvl{level}"))
+            return text
+        if self.mode == 3:
+            return self.t("sumSigns").format(n=len(self.signs()), e=len((data.get("advisories") or {}).get("events") or []))
+        if self.mode == 4:
+            rows = {item.get("id"): item for _, item in self.market_rows()}
+            said = [rows[ident] for ident in ("SP500", "RBRTE", "VIXCLS") if ident in rows and rows[ident].get("change") is not None]
+            return self.t("markets") + ". " + ". ".join(f"{item.get('name', '')} {item['change']:+.1f}%" for item in said) + ("." if said else "")
+        return self.t("briefing")
+
+    def say_tab(self) -> None:
+        if self.voice.on and self.data is not None:
+            self.voice.say(self.tab_summary(), self.lang)
+
     def welcome(self) -> bool:
         """The greeting, once a session and only with sound on: in the chosen server voice when
         the server has made it, in the computer's own voice when that is the chosen one. False
@@ -1743,11 +1780,12 @@ class App:
                     continue  # the server is still making this alert's sound file
             self.pending.pop(alert["story_id"], None)
             self.heard.add(alert["story_id"])
+            label = self.t("notice" if alert.get("kind") else "breaking")   # a notice is not breaking news
             if translated or self.lang == alert.get("lang", "en"):
                 tail = f" {self.t('outlets').format(n=alert['outlets'])}" if (alert.get("outlets") or 0) >= 2 else ""
-                words = [(f"{self.t('breaking')}. {text}.{tail}", self.lang)]
+                words = [(f"{label}. {text}.{tail}", self.lang)]
             else:
-                words = [(self.t("breaking") + ".", self.lang), (alert["title"], alert.get("lang", "en"))]
+                words = [(label + ".", self.lang), (alert["title"], alert.get("lang", "en"))]
             if sound:
                 self.voice.play(self.link.source, sound, words)
             else:
@@ -2251,7 +2289,8 @@ class App:
         index = int(now // 7) % len(alerts)
         alert = alerts[index]
         tail = f"{self.ago(alert.get('time', ''))}  {index + 1}/{len(alerts)}"
-        screen.put(x + 2, y + 1, clip(self.title(alert)[0], width - 6 - text_width(tail)), BOLD)
+        shown = (f"[{self.t('notice')}] " if alert.get("kind") else "") + self.title(alert)[0]   # a notice is marked as one
+        screen.put(x + 2, y + 1, clip(shown, width - 6 - text_width(tail)), BOLD)
         screen.put(x + width - 2 - text_width(tail), y + 1, tail, DIM)
 
     def draw_top(self, screen: Screen, x: int, y: int, width: int, height: int, now: float) -> None:
@@ -2402,8 +2441,10 @@ class App:
             globe.zoom, self.target = 1.0, (globe.lon, 22.0)
         elif name in ("1", "2", "3", "4", "5"):
             self.mode, self.detail_scroll = int(name) - 1, 0
+            self.say_tab()
         elif name == "tab":
             self.mode, self.detail_scroll = (self.mode + 1) % 5, 0
+            self.say_tab()
         elif name == "enter":
             self.go()
             if self.single and self.mode != 0:   # a small terminal shows one thing at a time

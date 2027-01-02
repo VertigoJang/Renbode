@@ -59,7 +59,8 @@ function alertLines(alert: Alert, lang: Lang): Line[] {
   const shown = headline(alert, lang);
   const tail = (alert.outlets ?? 0) >= 2 ? ` ${t(lang, "reportedBy").replace("{n}", String(alert.outlets))}` : "";
   const here = LANG_INFO[lang].bcp47;
-  const label = t(lang, alert.unverified ? "tagUnverified" : "breaking");  // never "breaking" for what no newsroom reports yet
+  // Never "breaking" for a notice or for what no newsroom reports yet.
+  const label = t(lang, alert.kind ? "noticeWord" : alert.unverified ? "tagUnverified" : "breaking");
   const own = (alert.lang ?? "en") as Lang;
   if (shown.translated || lang === own) return [{ text: `${label}. ${shown.text}.${tail}`, bcp47: here }];
   // No translation yet: say the label in the app language, then the headline in its own.
@@ -434,6 +435,31 @@ export default function App() {
     if (hasData && voiceOn) sayWelcome();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasData, voiceOn]);
+  // Changing the screen says in one sentence what is on it (with sound on; in the device's own
+  // voice, because these numbers change too often for the server to record them).
+  const firstTab = useRef(true);
+  useEffect(() => {
+    if (firstTab.current) { firstTab.current = false; return; }
+    if (!voiceOn || !data) return;
+    let text = t(lang, tab);
+    if (tab === "reports") {
+      text = t(lang, "sumReports").replace("{n}", String(data.stories.stories.length)).replace("{u}", String(data.stories.stories.filter((s) => s.priority === "high").length));
+    } else if (tab === "conflicts") {
+      const top = [...data.conflicts].sort((a, b) => (b.intensity?.score ?? 0) - (a.intensity?.score ?? 0))[0];
+      text = t(lang, "sumConflicts").replace("{n}", String(data.conflicts.length));
+      if (top?.intensity && top.intensity.level > 0) {
+        text += " " + t(lang, "sumConflictsTop").replace("{name}", top.names[lang] ?? top.names.en ?? "").replace("{word}", t(lang, `lvl${top.intensity.level}` as "lvl1"));
+      }
+    } else if (tab === "signs" && data.advisories) {
+      text = t(lang, "sumSigns").replace("{n}", String(data.advisories.countries.length)).replace("{e}", String(data.advisories.events.length));
+    } else if (tab === "markets" && data.markets) {
+      const all = data.markets.groups.flatMap((g) => g.items);
+      const said = ["SP500", "RBRTE", "VIXCLS"].map((id) => all.find((item) => item.id === id)).filter((item) => item && item.change != null);
+      if (said.length) text = `${t(lang, "markets")}. ` + said.map((item) => `${item!.name} ${item!.change! > 0 ? "+" : ""}${item!.change!.toFixed(1)}%`).join(". ") + ".";
+    }
+    announce([{ text, bcp47: LANG_INFO[lang].bcp47 }]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
   const isStale = data && !data.meta.sample && Date.now() - Date.parse(data.stories.generated_at) > STALE_MS;
   const cut = data ? data.stories.sources_reached === 0 && (data.stories.sources_total ?? 0) > 0 : false;
   const brief = data?.briefing;
@@ -547,8 +573,14 @@ export default function App() {
         {isStale && !cut && <p className="notice notice-bad glass">{t(lang, "stale")} {when(data.stories.generated_at, lang)}</p>}
         {cut && <p className="notice notice-bad glass">{t(lang, "newsInterrupted")}</p>}
         {top && topShown && (
-          <button type="button" className="ticker glass" onClick={() => { openStory(top.story_id); const code = top.countries?.[0]; if (code) setFocus({ code, at: Date.now() }); }}>
-            <b className={top.unverified ? "ticker-unverified" : undefined}>{t(lang, top.unverified ? "tagUnverified" : "breaking")}</b>
+          <button type="button" className="ticker glass" onClick={() => {
+            // A notice opens the screen it is about; a report opens the report.
+            if (top.kind) setTab(top.kind === "market" ? "markets" : top.kind === "sign" ? "signs" : "conflicts");
+            else openStory(top.story_id);
+            const code = top.countries?.[0];
+            if (code) setFocus({ code, at: Date.now() });
+          }}>
+            <b className={top.unverified || top.kind ? "ticker-unverified" : undefined}>{t(lang, top.kind ? "noticeWord" : top.unverified ? "tagUnverified" : "breaking")}</b>
             <span key={top.story_id} className="ticker-text" dir="auto" lang={topShown.translated ? LANG_INFO[lang].bcp47 : "en"}>{topShown.text}</span>
             <time dateTime={top.time}>{ago(top.time, lang)}</time>
             {alerts.length > 1 && <span className="ticker-count">{(tick % alerts.length) + 1}/{alerts.length}</span>}

@@ -33,6 +33,7 @@ from . import advisories as advisories_mod
 from . import ai_classify
 from . import aircraft as aircraft_mod
 from . import intensity as intensity_mod
+from . import notices as notices_mod
 from . import briefing as briefing_mod
 from . import markets as markets_mod
 from . import social as social_mod
@@ -536,9 +537,15 @@ def stage_news(settings: Settings, fixtures: Path | None, now: datetime, state: 
     # Spoken alerts: name the sound files that exist; the speech stage makes the missing ones.
     voices = speech_mod.usable(speech_mod.load_voices(settings.tts_file), settings)
     with state.publishing():
-        unspoken = speech_mod.attach(settings.out_dir, alerts, voices) if voices else []
+        # Notices (a conflict that rose a level here; steps of governments and market moves from the
+        # other stages) are published with the breaking reports and spoken like them.
+        levels_before = state.load("intensity_levels.json", {})
+        said = notices_mod.remember(state, notices_mod.intensity_rises(conflicts, levels_before, now), now)
+        state.save("intensity_levels.json", levels_before)
+        published = sorted(alerts + said, key=lambda a: a["time"], reverse=True)
+        unspoken = speech_mod.attach(settings.out_dir, published, voices) if voices else []
         untried = speech_mod.test_jobs(settings.out_dir, voices, settings.speech_welcome)
-        write_json(settings.out_dir / "alerts.json", {"generated_at": now.isoformat(), "voices": speech_mod.listing(voices, settings.out_dir), "alerts": alerts})
+        write_json(settings.out_dir / "alerts.json", {"generated_at": now.isoformat(), "voices": speech_mod.listing(voices, settings.out_dir), "alerts": published})
         unread = speech_mod.worth_trying(publish_listen(settings, voices, now)[1], state.load("speech.json", {}))
     if (unspoken or untried or unread) and state.folder:
         state.folder.mkdir(parents=True, exist_ok=True)
@@ -713,8 +720,33 @@ def stage_advisories(settings: Settings, fixtures: Path | None, now: datetime, s
     state.save("advisories.json", memory)
     doc = advisories_mod.publish(memory.get("gov", {}), events, gazetteer.countries, errors, now)
     write_json(settings.out_dir / "advisories.json", doc)
-    return {"governments": {gov: len(memory.get("gov", {}).get(gov, {})) for gov in advisories_mod.GOVERNMENTS},
+    just_now = [event for event in memory.get("events", []) if event.get("time") == now.isoformat()]
+    noticed = publish_notices(settings, state, now, notices_mod.sign_events(just_now, doc.get("governments", {}), now))
+    return {"notices": noticed, "governments": {gov: len(memory.get("gov", {}).get(gov, {})) for gov in advisories_mod.GOVERNMENTS},
             "errors": errors, "listed": len(doc["countries"]), "events": len(doc["events"])}
+
+
+def publish_notices(settings: Settings, state: State, now: datetime, new: list[dict]) -> int:
+    """Puts notices made outside the news stage into alerts.json and asks for their sound files.
+    Returns how many of them were new."""
+    if not new:
+        return 0
+    voices = speech_mod.usable(speech_mod.load_voices(settings.tts_file), settings)
+    with state.publishing():
+        before = {item.get("story_id") for item in state.load("notices.json", {}).get("items", [])}
+        said = notices_mod.remember(state, new, now)
+        added = sum(1 for item in said if item["story_id"] not in before)
+        path = settings.out_dir / "alerts.json"
+        doc = read_json(path, {"alerts": []})
+        doc = doc if isinstance(doc, dict) else {"alerts": []}
+        reports = [alert for alert in doc.get("alerts", []) if not alert.get("kind")]
+        published = sorted(reports + said, key=lambda alert: alert.get("time", ""), reverse=True)
+        unspoken = speech_mod.attach(settings.out_dir, published, voices) if voices else []
+        write_json(path, {**doc, "generated_at": now.isoformat(), "voices": speech_mod.listing(voices, settings.out_dir), "alerts": published})
+    if unspoken and state.folder:
+        state.folder.mkdir(parents=True, exist_ok=True)
+        (state.folder / "speech.request").write_text(now.isoformat(), encoding="utf-8")
+    return added
 
 
 def stage_markets(settings: Settings, fixtures: Path | None, now: datetime, state: State, fetch=None) -> dict:
@@ -737,7 +769,8 @@ def stage_markets(settings: Settings, fixtures: Path | None, now: datetime, stat
     doc = markets_mod.publish(items, remembered, errors, now.isoformat())
     state.save("markets.json", remembered)
     write_json(settings.out_dir / "markets.json", doc)
-    return {"read": len(items), "shown": sum(len(group["items"]) for group in doc["groups"]), "errors": errors}
+    noticed = publish_notices(settings, state, now, notices_mod.market_moves(items, now))
+    return {"read": len(items), "shown": sum(len(group["items"]) for group in doc["groups"]), "errors": errors, "notices": noticed}
 
 
 def publish_listen(settings: Settings, voices: list, now: datetime) -> tuple[dict, list]:

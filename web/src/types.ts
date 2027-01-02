@@ -88,6 +88,8 @@ export interface AircraftFile {
   aircraft: Plane[];
 }
 export interface Alert {
+  /** Set for a notice (not a news report): a conflict that rose a level, a government's step, a market figure that moved far. */
+  kind?: "intensity" | "sign" | "market";
   story_id: string;
   title: string;
   /** Language of `title` when it is not English. */

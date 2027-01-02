@@ -137,7 +137,8 @@ function chime(): Promise<void> {
 
 function sentences(text: string): string[] {
   // One sentence per utterance: some browsers cut a single long utterance short.
-  return text.match(/[^.!?。！？؟]+[.!?。！？؟]*/g)?.map((s) => s.trim()).filter(Boolean) ?? [text];
+  // A point between two digits (18.0 percent) is part of a number, not the end of a sentence.
+  return text.match(/(?:[^.!?。！？؟]|\.(?=\d))+[.!?。！？؟]*/g)?.map((s) => s.trim()).filter(Boolean) ?? [text];
 }
 
 function speakLine(line: Line): Promise<"done" | "blocked" | "no-voice" | "unheard"> {

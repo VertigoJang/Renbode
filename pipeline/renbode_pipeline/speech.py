@@ -235,6 +235,10 @@ def _headline(item: dict, lang: str, outlets: int) -> str | None:
 
 def alert_text(alert: dict, lang: str) -> str | None:
     """What is said for this alert in this language, or None while its headline is not translated."""
+    if alert.get("kind"):   # a notice: its own sentence after the word for it, nothing about outlets
+        from . import notices
+        said = alert.get("title", "") if lang == alert.get("lang", "en") else (alert.get("titles") or {}).get(lang, "")
+        return f"{notices.words()[lang]['notice']} {said}" if said else None
     said = _headline(alert, lang, alert.get("outlets") or 0)
     return f"{UNVERIFIED[lang] if alert.get('unverified') else PHRASES[lang][0]} {said}" if said else None
 

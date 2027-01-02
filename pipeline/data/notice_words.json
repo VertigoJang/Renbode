@@ -1,0 +1,205 @@
+{
+ "_note": "Sentences for spoken notices (notices.py), in the ten languages of the app. The level and flag words are the ones the web app shows.",
+ "words": {
+  "en": {
+   "notice": "Notice.",
+   "intensity": "{name}: intensity has risen to level {n}, {word}.",
+   "step": "{gov}, on {country}: {what}.",
+   "raised": "{gov} has raised its travel warning for {country} to level {n} of 3.",
+   "up": "{name} rose {x} percent in a day.",
+   "down": "{name} fell {x} percent in a day.",
+   "levels": [
+    "Watch",
+    "Tense",
+    "Escalating",
+    "Severe"
+   ],
+   "flags": {
+    "ordered_departure": "Staff ordered to leave",
+    "authorized_departure": "Staff allowed to leave",
+    "leave_now": "Citizens told to leave now",
+    "embassy_closed": "Embassy closed"
+   }
+  },
+  "ko": {
+   "notice": "안내.",
+   "intensity": "{name}의 분쟁 강도가 {n}단계 {word}까지 올라갔습니다.",
+   "step": "{gov}, {country}에 대해: {what}.",
+   "raised": "{gov} 정부가 {country} 여행경보를 3단계 중 {n}단계로 올렸습니다.",
+   "up": "{name}, 하루 사이 {x}퍼센트 상승.",
+   "down": "{name}, 하루 사이 {x}퍼센트 하락.",
+   "levels": [
+    "관찰",
+    "긴장",
+    "격화",
+    "극심"
+   ],
+   "flags": {
+    "ordered_departure": "인원 철수 명령",
+    "authorized_departure": "인원 자진 출국 허가",
+    "leave_now": "자국민 즉시 출국 권고",
+    "embassy_closed": "대사관 폐쇄"
+   }
+  },
+  "de": {
+   "notice": "Hinweis.",
+   "intensity": "{name}: Die Intensität ist auf Stufe {n} gestiegen, {word}.",
+   "step": "{gov}, zu {country}: {what}.",
+   "raised": "{gov} hat die Reisewarnung für {country} auf Stufe {n} von 3 angehoben.",
+   "up": "{name} ist an einem Tag um {x} Prozent gestiegen.",
+   "down": "{name} ist an einem Tag um {x} Prozent gefallen.",
+   "levels": [
+    "Beobachtung",
+    "Angespannt",
+    "Eskalierend",
+    "Schwer"
+   ],
+   "flags": {
+    "ordered_departure": "Personal abgezogen",
+    "authorized_departure": "Ausreise des Personals erlaubt",
+    "leave_now": "Bürger sollen sofort ausreisen",
+    "embassy_closed": "Botschaft geschlossen"
+   }
+  },
+  "ja": {
+   "notice": "お知らせ。",
+   "intensity": "{name}：強度がレベル{n}、{word}に上がりました。",
+   "step": "{gov}、{country}について：{what}。",
+   "raised": "{gov}が{country}への渡航警告を3段階中レベル{n}に引き上げました。",
+   "up": "{name}が1日で{x}パーセント上昇しました。",
+   "down": "{name}が1日で{x}パーセント下落しました。",
+   "levels": [
+    "注視",
+    "緊張",
+    "激化",
+    "深刻"
+   ],
+   "flags": {
+    "ordered_departure": "職員に退避命令",
+    "authorized_departure": "職員の自主退避を許可",
+    "leave_now": "自国民に即時出国を勧告",
+    "embassy_closed": "大使館閉鎖"
+   }
+  },
+  "fr": {
+   "notice": "Avis.",
+   "intensity": "{name} : l’intensité est passée au niveau {n}, {word}.",
+   "step": "{gov}, au sujet de {country} : {what}.",
+   "raised": "{gov} a relevé son avertissement aux voyageurs pour {country} au niveau {n} sur 3.",
+   "up": "{name} a gagné {x} pour cent en un jour.",
+   "down": "{name} a perdu {x} pour cent en un jour.",
+   "levels": [
+    "Veille",
+    "Tendu",
+    "Escalade",
+    "Grave"
+   ],
+   "flags": {
+    "ordered_departure": "Départ du personnel ordonné",
+    "authorized_departure": "Départ du personnel autorisé",
+    "leave_now": "Citoyens appelés à partir immédiatement",
+    "embassy_closed": "Ambassade fermée"
+   }
+  },
+  "zh": {
+   "notice": "通知。",
+   "intensity": "{name}：强度升至{n}级，{word}。",
+   "step": "{gov}，关于{country}：{what}。",
+   "raised": "{gov}已将对{country}的旅行警告上调至3级中的{n}级。",
+   "up": "{name}一天内上涨{x}%。",
+   "down": "{name}一天内下跌{x}%。",
+   "levels": [
+    "关注",
+    "紧张",
+    "升级",
+    "严重"
+   ],
+   "flags": {
+    "ordered_departure": "下令撤离人员",
+    "authorized_departure": "允许人员自愿撤离",
+    "leave_now": "要求公民立即离境",
+    "embassy_closed": "使馆关闭"
+   }
+  },
+  "ru": {
+   "notice": "Уведомление.",
+   "intensity": "{name}: интенсивность выросла до уровня {n}, {word}.",
+   "step": "{gov}, о стране {country}: {what}.",
+   "raised": "{gov} повысило уровень предупреждения о поездках в страну {country} до {n} из 3.",
+   "up": "{name}: рост на {x} процента за день.",
+   "down": "{name}: падение на {x} процента за день.",
+   "levels": [
+    "Наблюдение",
+    "Напряжённость",
+    "Эскалация",
+    "Тяжёлая"
+   ],
+   "flags": {
+    "ordered_departure": "Персоналу приказано уехать",
+    "authorized_departure": "Персоналу разрешено уехать",
+    "leave_now": "Гражданам советуют уехать немедленно",
+    "embassy_closed": "Посольство закрыто"
+   }
+  },
+  "es": {
+   "notice": "Aviso.",
+   "intensity": "{name}: la intensidad ha subido al nivel {n}, {word}.",
+   "step": "{gov}, sobre {country}: {what}.",
+   "raised": "{gov} ha elevado su advertencia de viaje para {country} al nivel {n} de 3.",
+   "up": "{name} subió un {x} por ciento en un día.",
+   "down": "{name} bajó un {x} por ciento en un día.",
+   "levels": [
+    "Vigilancia",
+    "Tensión",
+    "Escalada",
+    "Grave"
+   ],
+   "flags": {
+    "ordered_departure": "Salida del personal ordenada",
+    "authorized_departure": "Salida del personal autorizada",
+    "leave_now": "Piden a sus ciudadanos salir ya",
+    "embassy_closed": "Embajada cerrada"
+   }
+  },
+  "pt": {
+   "notice": "Aviso.",
+   "intensity": "{name}: a intensidade subiu para o nível {n}, {word}.",
+   "step": "{gov}, sobre {country}: {what}.",
+   "raised": "{gov} elevou o alerta de viagem para {country} ao nível {n} de 3.",
+   "up": "{name} subiu {x} por cento em um dia.",
+   "down": "{name} caiu {x} por cento em um dia.",
+   "levels": [
+    "Vigilância",
+    "Tensão",
+    "Escalada",
+    "Grave"
+   ],
+   "flags": {
+    "ordered_departure": "Saída do pessoal ordenada",
+    "authorized_departure": "Saída do pessoal autorizada",
+    "leave_now": "Cidadãos orientados a sair já",
+    "embassy_closed": "Embaixada fechada"
+   }
+  },
+  "ar": {
+   "notice": "تنبيه.",
+   "intensity": "{name}: ارتفعت الشدة إلى المستوى {n}، {word}.",
+   "step": "{gov}، بشأن {country}: {what}.",
+   "raised": "{gov} رفعت تحذير السفر إلى {country} إلى المستوى {n} من 3.",
+   "up": "{name} ارتفع {x} بالمئة في يوم واحد.",
+   "down": "{name} انخفض {x} بالمئة في يوم واحد.",
+   "levels": [
+    "مراقبة",
+    "توتر",
+    "تصعيد",
+    "شديد"
+   ],
+   "flags": {
+    "ordered_departure": "أمر بمغادرة الموظفين",
+    "authorized_departure": "السماح بمغادرة الموظفين",
+    "leave_now": "دعوة المواطنين إلى المغادرة فورًا",
+    "embassy_closed": "السفارة مغلقة"
+   }
+  }
+ }
+}

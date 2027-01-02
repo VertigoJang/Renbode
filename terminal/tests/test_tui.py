@@ -167,6 +167,41 @@ class SignsAndMarketsTests(unittest.TestCase):
                 for k, v in old.items():
                     os.environ.pop(k, None) if v is None else os.environ.update({k: v})
 
+    def test_a_notice_is_said_and_shown_as_a_notice_and_a_screen_is_summed_up_aloud(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sample_folder(tmp)
+            path = os.path.join(tmp, "data", "alerts.json")
+            doc = json.load(open(path))
+            now = doc["alerts"][0]["time"] if doc.get("alerts") else "2026-12-31T00:00:00+00:00"
+            doc["alerts"] = [{"story_id": "notice-market-abc", "kind": "market", "title": "VIX rose 18.0 percent in a day.", "lang": "en",
+                              "titles": {"ko": "VIX, 하루 사이 18.0퍼센트 상승."}, "time": now, "credibility": 0, "countries": [], "outlets": 0}]
+            json.dump(doc, open(path, "w"))
+            old = {k: os.environ.get(k) for k in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME")}
+            os.environ.update(XDG_CONFIG_HOME=tmp, XDG_CACHE_HOME=tmp)
+            try:
+                app = tui.App(tui.Link(tmp, []), {}, "ko", False)
+                said = []
+                app.voice.say = lambda text, lang: said.append(text)
+                app.voice.play = lambda source, path, words: said.append(" ".join(text for text, _ in words))
+                app.voice.on = True
+                self.assertTrue(app.load_once())
+                screen = tui.Screen(120, 40)
+                app.draw(screen, 0.0)
+                text = "\n".join(re.sub(r"\x1b\[[0-9;]*m", "", screen.row_text(y)) for y in range(40))
+                self.assertIn("[안내] VIX, 하루 사이 18.0퍼센트 상승.", text)
+                said.clear()
+                app.key("2")
+                self.assertRegex(said[-1], r"^보도 \d+건, 그중 긴급 \d+건\.$")
+                app.key("5")
+                self.assertTrue(said[-1].startswith("시장. "))
+                app.voice.on = False
+                app.key("3")
+                self.assertEqual(len(said), 2)                                 # sound off: nothing is said
+                self.assertRegex(app.tab_summary(), r"^분쟁 \d+건\.")
+            finally:
+                for k, v in old.items():
+                    os.environ.pop(k, None) if v is None else os.environ.update({k: v})
+
     def test_the_reports_list_can_be_searched(self):
         text, app = self.frame("/", (120, 40), more="공습")
         self.assertTrue(app.typing)
